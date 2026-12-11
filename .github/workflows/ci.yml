@@ -41,15 +41,22 @@ jobs:
       - name: Surface errors as annotations
         if: failure()
         run: |
-          for f in gradle-test.log gradle-build.log; do
-            [ -f "$f" ] || continue
-            grep -E "^e: |error:|What went wrong|Execution failed" "$f" | head -40               | cut -c1-400 | sed 's/^/::error::/' || true
-          done
-          if ! grep -qE "^e: |error:|What went wrong" gradle-test.log gradle-build.log 2>/dev/null; then
-            for f in gradle-test.log gradle-build.log; do
-              [ -f "$f" ] && tail -40 "$f" | cut -c1-400 | sed 's/^/::error::/'
-            done
-          fi
+          python3 - << 'EOF'
+          import re, pathlib
+          out = []
+          for f in ("gradle-test.log", "gradle-build.log"):
+              p = pathlib.Path(f)
+              if p.exists():
+                  out += p.read_text(errors="replace").splitlines()
+          errs = [l for l in out if re.match(r"^e: |error:|What went wrong|Execution failed|FAILED", l)]
+          if not errs:
+              errs = out[-60:]
+          errs = [l[:300] for l in errs[:80]]
+          msg = "\n".join(errs).replace("%", "%25").replace("\r", "")
+          msg = msg.replace("\n", "%0A")
+          print("::error title=Gradle failed::" + msg)
+          EOF
+
 
       - name: Upload unit test report
         if: always()
