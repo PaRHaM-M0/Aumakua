@@ -51,10 +51,17 @@ jobs:
           errs = [l for l in out if re.match(r"^e: |error:|What went wrong|Execution failed|FAILED", l)]
           if not errs:
               errs = out[-60:]
-          errs = [l[:300] for l in errs[:80]]
-          msg = "\n".join(errs).replace("%", "%25").replace("\r", "")
-          msg = msg.replace("\n", "%0A")
-          print("::error title=Gradle failed::" + msg)
+          errs = [l[:240] for l in errs[:120]]
+          chunks, cur, size = [], [], 0
+          for l in errs:
+              if size + len(l) > 3500:
+                  chunks.append(cur); cur, size = [], 0
+              cur.append(l); size += len(l) + 3
+          if cur: chunks.append(cur)
+          for i, ch in enumerate(chunks, 1):
+              msg = "\n".join(ch).replace("%", "%25").replace("\r", "")
+              msg = msg.replace("\n", "%0A")
+              print(f"::error title=Gradle failed ({i}/{len(chunks)})::" + msg)
           EOF
 
 
