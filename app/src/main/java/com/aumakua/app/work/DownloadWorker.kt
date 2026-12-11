@@ -28,7 +28,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
 
     override suspend fun doWork(): Result {
         val taskId = inputData.getLong(KEY_TASK_ID, -1L)
-        val postsJson = inputData.getString(KEY_POSTS) ?: return failure()
+        val postsJson = inputData.getString(KEY_POSTS) ?: return Result.failure()
         val mode = inputData.getString(KEY_MODE) ?: MODE_FILES
         val qualityName = inputData.getString(KEY_QUALITY)
             ?: SettingsRepository.Quality.HIGHEST.name
@@ -44,9 +44,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             val arr = JSONArray(postsJson)
             (0 until arr.length()).map { PostInfo.fromJson(arr.getJSONObject(it)) }
         } catch (t: Throwable) {
-            return failure()
+            return Result.failure()
         }
-        if (posts.isEmpty()) return failure()
+        if (posts.isEmpty()) return Result.failure()
 
         val dao = container.db.downloadDao()
         val task = dao.getById(taskId)

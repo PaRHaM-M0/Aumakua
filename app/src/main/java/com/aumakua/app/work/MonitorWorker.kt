@@ -147,8 +147,8 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
         } else {
             posts.firstOrNull()?.mediaId ?: posts.firstOrNull()?.shortcode
         }
-        val storyIdSet = (oldStoryIds + stories.map { it.mediaId }).takeLast(200)
-        val highlightIdSet = (oldHighlightIds + highlights.map { it.id }).takeLast(100)
+        val storyIdSet = (oldStoryIds + stories.map { it.mediaId }).toList().takeLast(200)
+        val highlightIdSet = (oldHighlightIds + highlights.map { it.id }).toList().takeLast(100)
 
         val behavior = behaviorOverride ?: page.behavior
         val newCount = newPosts.size + newStories.size + newHighlights.size

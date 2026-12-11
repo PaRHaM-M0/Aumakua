@@ -343,7 +343,7 @@ fun ScheduleEditScreen(
             Button(
                 onClick = {
                     if (days.isEmpty()) return@Button
-                    val base = existing.value
+                    val base = existing
                     val entity = ScheduleEntity(
                         id = base?.id ?: 0,
                         name = name,
