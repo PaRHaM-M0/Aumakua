@@ -23,3 +23,6 @@ keystore.properties
 
 # Local-only secrets note (never commit)
 .local/
+
+# Local secrets note (values only on this machine)
+RELEASE_SECRETS_SETUP.txt
