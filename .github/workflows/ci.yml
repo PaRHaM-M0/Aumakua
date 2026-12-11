@@ -48,7 +48,8 @@ jobs:
               p = pathlib.Path(f)
               if p.exists():
                   out += p.read_text(errors="replace").splitlines()
-          errs = [l for l in out if re.match(r"^e: |error:|What went wrong|Execution failed|FAILED", l)]
+          pat = re.compile(r"^e: |FAILED$|FAILED\b|What went wrong|Execution failed|expected:|AssertionError|ComparisonFailure|^\s+(org\.junit|java\.lang|kotlin\.|at com\.aumakua)")
+          errs = [l for l in out if pat.search(l)]
           if not errs:
               errs = out[-60:]
           errs = [l[:240] for l in errs[:120]]
