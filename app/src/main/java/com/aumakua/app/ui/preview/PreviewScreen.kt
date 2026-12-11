@@ -1,0 +1,549 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
+package com.aumakua.app.ui.preview
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
+import com.aumakua.app.R
+import com.aumakua.app.core.SettingsRepository
+import com.aumakua.app.di.AppContainer
+import com.aumakua.app.engine.PostInfo
+import com.aumakua.app.ui.components.EmptyState
+import com.aumakua.app.ui.components.errorMessage
+import com.aumakua.app.core.DateTimeFormat
+import com.aumakua.app.core.AppError
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PreviewScreen(
+    container: AppContainer,
+    url: String,
+    onOpenLogin: () -> Unit,
+    onOpenMonitorPrefilled: (String) -> Unit,
+    onDownloadStarted: () -> Unit,
+) {
+    val vm: PreviewViewModel = viewModel(factory = PreviewViewModel.factory(container, url))
+    val state by vm.state.collectAsStateWithLifecycle()
+    val started by vm.started.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var selectionMode by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<Int>()) }
+    var zipMode by remember { mutableStateOf(false) }
+    var showDetails by remember { mutableStateOf(false) }
+    var showQualityNote by remember { mutableStateOf(false) }
+
+    LaunchedEffect(url) { vm.load() }
+    LaunchedEffect(started) {
+        if (started) onDownloadStarted()
+    }
+
+    val copyCaptionLabel = stringResource(R.string.preview_copy_caption)
+    val copiedLabel = stringResource(R.string.preview_caption_copied)
+    val startedLabel = stringResource(R.string.preview_started)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.preview_title)) },
+                actions = {
+                    if (selectionMode && state is PreviewViewModel.State.Loaded) {
+                        TextButton(onClick = {
+                            val post = (state as PreviewViewModel.State.Loaded).post
+                            selected = if (selected.size == post.items.size) emptySet()
+                            else post.items.map { it.index }.toSet()
+                        }) {
+                            Text(
+                                if (selected.size ==
+                                    (state as PreviewViewModel.State.Loaded).post.items.size
+                                ) {
+                                    stringResource(R.string.clear_selection)
+                                } else {
+                                    stringResource(R.string.select_all)
+                                },
+                            )
+                        }
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            when (val s = state) {
+                is PreviewViewModel.State.Loading -> Box(
+                    Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) { CircularProgressIndicator() }
+
+                is PreviewViewModel.State.Failed -> EmptyState(
+                    icon = Icons.Default.Refresh,
+                    title = stringResource(
+                        when (s.error.messageKey) {
+                            "err_invalid_link" -> R.string.err_invalid_link
+                            "err_private" -> R.string.err_private
+                            "err_deleted" -> R.string.err_deleted
+                            "err_not_found" -> R.string.err_not_found
+                            "err_login_required" -> R.string.err_login_required
+                            "err_rate_limited" -> R.string.err_rate_limited
+                            "err_expired_story" -> R.string.err_expired_story
+                            "login_challenge" -> R.string.login_challenge
+                            "error_network" -> R.string.error_network
+                            else -> R.string.err_unknown
+                        },
+                    ),
+                    subtitle = s.error.detail,
+                    modifier = Modifier.padding(top = 48.dp),
+                )
+
+                is PreviewViewModel.State.ProfileRedirect -> EmptyState(
+                    icon = Icons.Default.VideoLibrary,
+                    title = stringResource(R.string.monitor_username_hint),
+                    subtitle = "@" + s.username,
+                    modifier = Modifier.padding(top = 48.dp),
+                )
+
+                is PreviewViewModel.State.Loaded -> LoadedContent(
+                    post = s.post,
+                    container = container,
+                    selectionMode = selectionMode,
+                    selected = selected,
+                    zipMode = zipMode,
+                    showDetails = showDetails,
+                    onLongPress = { idx ->
+                        selectionMode = true
+                        selected = if (idx in selected) selected - idx else selected + idx
+                    },
+                    onTap = { idx ->
+                        if (selectionMode) {
+                            selected = if (idx in selected) selected - idx else selected + idx
+                        }
+                    },
+                    onToggleZip = { zipMode = it },
+                    onToggleDetails = { showDetails = !showDetails },
+                    onCopyCaption = { caption ->
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE)
+                            as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("caption", caption))
+                        scope.launch { snackbar.showSnackbar(copiedLabel) }
+                    },
+                    onOpenUrl = { u ->
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u)),
+                            )
+                        }
+                    },
+                    onDownload = {
+                        vm.download(s.post, selected, zipMode)
+                        scope.launch { snackbar.showSnackbar(startedLabel) }
+                    },
+                )
+            }
+        }
+
+        // Profile links route to the Monitor "add page" flow.
+        if (state is PreviewViewModel.State.ProfileRedirect) {
+            LaunchedEffect(state) {
+                val username = (state as PreviewViewModel.State.ProfileRedirect).username
+                onOpenMonitorPrefilled(username)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadedContent(
+    post: PostInfo,
+    container: AppContainer,
+    selectionMode: Boolean,
+    selected: Set<Int>,
+    zipMode: Boolean,
+    showDetails: Boolean,
+    onLongPress: (Int) -> Unit,
+    onTap: (Int) -> Unit,
+    onToggleZip: (Boolean) -> Unit,
+    onToggleDetails: () -> Unit,
+    onCopyCaption: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onDownload: () -> Unit,
+) {
+    val settings = container.settings
+    val locale = LocalContext.current.resources.configuration.locales[0]
+
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (selectionMode) {
+                Text(
+                    stringResource(R.string.preview_selected_count, selected.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            } else {
+                Text(
+                    stringResource(R.string.preview_select_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(
+                        ((post.items.size + 2) / 3 * 130).dp,
+                    ),
+                userScrollEnabled = false,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(post.items, key = { it.index }) { item ->
+                    val isSelected = item.index in selected
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .combinedClickable(
+                                onClick = { onTap(item.index) },
+                                onLongClick = { onLongPress(item.index) },
+                            ),
+                    ) {
+                        if (item.imageUrl != null) {
+                            AsyncImage(
+                                model = item.imageUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Default.VideoLibrary, contentDescription = null)
+                            }
+                        }
+                        if (item.isVideo) {
+                            Icon(
+                                Icons.Default.PlayArrow,
+                                contentDescription = stringResource(R.string.preview_type_video),
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .size(36.dp)
+                                    .background(
+                                        Color.Black.copy(alpha = 0.35f),
+                                        RoundedCornerShape(50),
+                                    ),
+                            )
+                        }
+                        Text(
+                            stringResource(
+                                R.string.preview_item_of,
+                                item.index,
+                                post.items.size,
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(4.dp)
+                                .background(
+                                    Color.Black.copy(alpha = 0.45f),
+                                    RoundedCornerShape(6.dp),
+                                )
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                        if (isSelected) {
+                            Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(24.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ---- Details (expandable) ----
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+                    ?: MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.preview_details),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        TextButton(onClick = onToggleDetails) {
+                            Text(
+                                if (showDetails) "▲" else "▼",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                    if (showDetails) {
+                        DetailsContent(
+                            post = post,
+                            settings = settings,
+                            locale = locale,
+                            onCopyCaption = onCopyCaption,
+                            onOpenUrl = onOpenUrl,
+                        )
+                    } else if (!post.caption.isNullOrBlank()) {
+                        Text(
+                            post.caption,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        // ---- Bottom action bar ----
+        Surface(tonalElevation = 3.dp) {
+            Column(Modifier.padding(12.dp)) {
+                if (post.items.size > 1) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = !zipMode,
+                            onClick = { onToggleZip(false) },
+                            shape = SegmentedButtonDefaults.itemShape(0, 2),
+                        ) { Text(stringResource(R.string.preview_mode_files)) }
+                        SegmentedButton(
+                            selected = zipMode,
+                            onClick = { onToggleZip(true) },
+                            shape = SegmentedButtonDefaults.itemShape(1, 2),
+                        ) { Text(stringResource(R.string.preview_mode_zip)) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Button(
+                    onClick = onDownload,
+                    enabled = selected.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (selected.size > 1) {
+                            stringResource(R.string.preview_download_selected)
+                        } else {
+                            stringResource(R.string.preview_download_all)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailsContent(
+    post: PostInfo,
+    settings: SettingsRepository,
+    locale: Locale,
+    onCopyCaption: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                stringResource(R.string.preview_details),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f),
+            )
+            if (!post.caption.isNullOrBlank()) {
+                IconButton(onClick = { onCopyCaption(post.caption) }) {
+                    Icon(
+                        Icons.Default.ContentCopy,
+                        contentDescription = stringResource(R.string.preview_copy_caption),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+        if (!post.caption.isNullOrBlank()) {
+            Text(post.caption, style = MaterialTheme.typography.bodyMedium)
+        }
+
+        val tz = java.util.TimeZone.getDefault()
+        val cal = settings.calendarType
+        DetailRow(
+            stringResource(
+                R.string.preview_published,
+                DateTimeFormat.format(post.takenAt?.let { it * 1000 }, cal, locale, tz),
+            ),
+        )
+        DetailRow(
+            stringResource(
+                R.string.preview_received,
+                DateTimeFormat.format(post.receivedAt, cal, locale, tz),
+            ),
+        )
+        post.mediaId?.let { DetailRow(stringResource(R.string.preview_post_id, it)) }
+
+        if (post.ownerUsername.isNotBlank()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onOpenUrl(post.ownerUrl) }) {
+                    Text("@${post.ownerUsername}")
+                }
+                if (post.permalink.isNotBlank()) {
+                    OutlinedButton(onClick = { onOpenUrl(post.permalink) }) {
+                        Text(stringResource(R.string.preview_open_post))
+                    }
+                }
+            }
+        }
+
+        if (settings.showStats) {
+            val stats = buildList {
+                post.likeCount?.let { add(stringResource(R.string.preview_likes, it.toString())) }
+                post.commentCount?.let {
+                    add(stringResource(R.string.preview_comments, it.toString()))
+                }
+                post.viewCount?.let {
+                    add(stringResource(R.string.preview_views, it.toString()))
+                }
+            }
+            if (stats.isNotEmpty()) {
+                DetailRow(stats.joinToString(" · "))
+            } else {
+                DetailRow(stringResource(R.string.preview_no_stats))
+            }
+        }
+
+        post.location?.takeIf { it.isNotBlank() }?.let {
+            DetailRow(stringResource(R.string.preview_location, it))
+        }
+
+        if (post.taggedUsers.isNotEmpty()) {
+            Text(
+                stringResource(
+                    R.string.preview_tagged,
+                    post.taggedUsers.joinToString(", ") { "@" + it.username },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+
+        if (post.hashtags.isNotEmpty()) {
+            Text(
+                stringResource(R.string.preview_hashtags),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                post.hashtags.take(8).forEach { tag ->
+                    FilterChip(selected = false, onClick = {}, label = { Text(tag) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailRow(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall)
+}

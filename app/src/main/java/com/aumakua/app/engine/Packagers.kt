@@ -1,0 +1,269 @@
+package com.aumakua.app.engine
+
+import com.aumakua.app.core.DateTimeFormat
+import com.aumakua.app.core.SettingsRepository
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.OutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/**
+ * Builds ZIP archives and metadata sidecars for downloads.
+ * Pure logic — unit tested (manifest CSV/JSON escaping, naming).
+ */
+object Packagers {
+
+    data class ItemFile(val postIndex: Int, val itemIndex: Int, val fileName: String, val path: String)
+
+    /** Sanitizes a string for use inside file names. */
+    fun sanitizeFileName(name: String): String {
+        val cleaned = name.replace(Regex("""[\\/:*?"<>|\s]+"""), "_")
+            .trim('_', '.', ' ')
+        return cleaned.ifBlank { "file" }
+    }
+
+    /** Extension guess from URL path (fallback by mime). */
+    fun extensionFor(url: String?, isVideo: Boolean): String {
+        val path = url?.substringBefore('?')?.substringAfterLast('/', "") ?: ""
+        val ext = path.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "jpg", "jpeg", "png", "webp", "mp4", "mov" -> if (ext == "mov") "mp4" else ext
+            else -> if (isVideo) "mp4" else "jpg"
+        }
+    }
+
+    fun mimeForExtension(ext: String): String = when (ext.lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "mp4" -> "video/mp4"
+        "zip" -> "application/zip"
+        else -> "application/octet-stream"
+    }
+
+    /** File name for one media item: <page>_<code>_<nn>.<ext> */
+    fun mediaFileName(
+        page: String,
+        code: String?,
+        index: Int,
+        isVideo: Boolean,
+        url: String?,
+    ): String {
+        val ext = extensionFor(url, isVideo)
+        val base = sanitizeFileName(
+            listOf(page.ifBlank { "post" }, code ?: "media", "%02d".format(index))
+                .joinToString("_"),
+        )
+        return "$base.$ext"
+    }
+
+    /** ZIP root folder: Aumakua_<date>_<page>_<id> */
+    fun zipRootName(
+        page: String,
+        id: String?,
+        epochMillis: Long,
+        calendar: SettingsRepository.CalendarType,
+        locale: Locale,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): String {
+        val date = when (calendar) {
+            SettingsRepository.CalendarType.JALALI -> {
+                val j = DateTimeFormat.epochToJalali(epochMillis, timeZone)
+                "%04d-%02d-%02d".format(Locale.ROOT, j.year, j.month, j.day)
+            }
+            SettingsRepository.CalendarType.GREGORIAN -> {
+                SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply {
+                    this.timeZone = timeZone
+                }.format(Date(epochMillis))
+            }
+        }
+        val safePage = sanitizeFileName(page.ifBlank { "collection" })
+        val safeId = sanitizeFileName(id ?: "all")
+        return sanitizeFileName("Aumakua_${date}_${safePage}_$safeId")
+    }
+
+    /** File name for a ZIP: <root>.zip */
+    fun zipFileName(rootName: String): String = "$rootName.zip"
+
+    // ------------------------------------------------------------------
+    // caption.txt
+    // ------------------------------------------------------------------
+
+    fun captionText(post: PostInfo): String = post.caption ?: ""
+
+    // ------------------------------------------------------------------
+    // manifest.csv (RFC 4180 quoting)
+    // ------------------------------------------------------------------
+
+    val CSV_HEADER = listOf(
+        "index", "media_id", "shortcode", "url", "type", "page", "page_url",
+        "published_at", "received_at", "likes", "comments", "location",
+        "tagged_users", "hashtags", "file_names", "caption_file",
+    )
+
+    fun csvEscape(value: String?): String {
+        val v = value ?: return ""
+        return if (v.contains(',') || v.contains('"') || v.contains('\n') || v.contains('\r')) {
+            "\"" + v.replace("\"", "\"\"") + "\""
+        } else {
+            v
+        }
+    }
+
+    fun manifestCsv(posts: List<PostInfo>, fileNames: List<List<String>>): String {
+        val sb = StringBuilder()
+        sb.append(CSV_HEADER.joinToString(",")).append("\r\n")
+        posts.forEachIndexed { i, p ->
+            val row = listOf(
+                (i + 1).toString(),
+                p.mediaId ?: "",
+                p.shortcode ?: "",
+                p.permalink,
+                p.type.name,
+                p.ownerUsername,
+                p.ownerUrl,
+                p.takenAt?.toString() ?: "",
+                p.receivedAt.toString(),
+                p.likeCount?.toString() ?: "",
+                p.commentCount?.toString() ?: "",
+                p.location ?: "",
+                p.taggedUsers.joinToString(";") { it.username },
+                p.hashtags.joinToString(";"),
+                fileNames.getOrNull(i)?.joinToString(";") ?: "",
+                captionFileName(i, posts.size),
+            )
+            sb.append(row.joinToString(",") { csvEscape(it) }).append("\r\n")
+        }
+        return sb.toString()
+    }
+
+    fun captionFileName(index: Int, total: Int): String =
+        if (total <= 1) "caption.txt" else "caption_${index + 1}.txt"
+
+    // ------------------------------------------------------------------
+    // manifest.json
+    // ------------------------------------------------------------------
+
+    fun manifestJson(
+        posts: List<PostInfo>,
+        fileNames: List<List<String>>,
+        generatedAt: Long = System.currentTimeMillis(),
+    ): String {
+        val root = JSONObject()
+        root.put("app", "Aumakua")
+        root.put("generated_at", generatedAt)
+        root.put("post_count", posts.size)
+        val arr = JSONArray()
+        posts.forEachIndexed { i, p ->
+            arr.put(
+                JSONObject().apply {
+                    put("index", i + 1)
+                    putOpt("media_id", p.mediaId)
+                    putOpt("shortcode", p.shortcode)
+                    put("url", p.permalink)
+                    put("type", p.type.name)
+                    put("page", p.ownerUsername)
+                    put("page_url", p.ownerUrl)
+                    putOpt("published_at", p.takenAt)
+                    put("received_at", p.receivedAt)
+                    putOpt("likes", p.likeCount)
+                    putOpt("comments", p.commentCount)
+                    putOpt("location", p.location)
+                    put(
+                        "tagged_users",
+                        JSONArray(p.taggedUsers.map { it.username }),
+                    )
+                    put("hashtags", JSONArray(p.hashtags))
+                    put("files", JSONArray(fileNames.getOrNull(i) ?: emptyList<String>()))
+                    put("caption_file", captionFileName(i, posts.size))
+                    putOpt("caption", p.caption)
+                    put("item_count", p.items.size)
+                },
+            )
+        }
+        root.put("posts", arr)
+        return root.toString(2)
+    }
+
+    // ------------------------------------------------------------------
+    // ZIP writing
+    // ------------------------------------------------------------------
+
+    /**
+     * Packs downloaded files + metadata into a ZIP on [out].
+     * @param posts one entry per post
+     * @param files files[i] = downloaded file paths for posts[i] (item order)
+     * @param fileNames fileNames[i] = final names for those files (same order)
+     */
+    fun writeZip(
+        out: OutputStream,
+        posts: List<PostInfo>,
+        files: List<List<String>>,
+        fileNames: List<List<String>>,
+        rootName: String,
+    ) {
+        ZipOutputStream(out.buffered()).use { zip ->
+            // Media files
+            files.forEachIndexed { pi, paths ->
+                paths.forEachIndexed { fi, path ->
+                    val name = fileNames[pi][fi]
+                    zip.putNextEntry(ZipEntry("$rootName/$name"))
+                    java.io.File(path).inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+            // Captions
+            posts.forEachIndexed { i, p ->
+                if (p.caption.isNullOrBlank()) return@forEachIndexed
+                zip.putNextEntry(ZipEntry("$rootName/${captionFileName(i, posts.size)}"))
+                zip.write(captionText(p).toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            // Manifests
+            zip.putNextEntry(ZipEntry("$rootName/manifest.csv"))
+            zip.write(manifestCsv(posts, fileNames).toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("$rootName/manifest.json"))
+            zip.write(manifestJson(posts, fileNames).toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+    }
+
+    /**
+     * Metadata sidecars for a batch of separately-downloaded files:
+     * one shared manifest.csv + manifest.json plus a per-post caption file
+     * named `<page>_<code>_caption.txt` (collision-free across posts).
+     */
+    fun batchSidecars(
+        posts: List<PostInfo>,
+        fileNames: List<String>,
+        batchName: String,
+    ): List<Pair<String, ByteArray>> {
+        val out = mutableListOf<Pair<String, ByteArray>>()
+        out.add(
+            "${sanitizeFileName(batchName)}_manifest.csv" to
+                manifestCsv(posts, fileNames.map { listOf(it) })
+                    .toByteArray(Charsets.UTF_8),
+        )
+        out.add(
+            "${sanitizeFileName(batchName)}_manifest.json" to
+                manifestJson(posts, fileNames.map { listOf(it) })
+                    .toByteArray(Charsets.UTF_8),
+        )
+        posts.forEachIndexed { i, p ->
+            if (p.caption.isNullOrBlank()) return@forEachIndexed
+            val base = sanitizeFileName(
+                listOf(p.ownerUsername.ifBlank { "post" }, p.shortcode ?: "caption")
+                    .joinToString("_"),
+            )
+            out.add("${base}_caption.txt" to captionText(p).toByteArray(Charsets.UTF_8))
+        }
+        return out
+    }
+}

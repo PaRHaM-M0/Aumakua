@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">اوماکوا</string>
+
+    <!-- Common -->
+    <string name="ok">تأیید</string>
+    <string name="cancel">لغو</string>
+    <string name="close">بستن</string>
+    <string name="retry">تلاش مجدد</string>
+    <string name="save">ذخیره</string>
+    <string name="delete">حذف</string>
+    <string name="confirm">تأیید</string>
+    <string name="yes">بله</string>
+    <string name="no">خیر</string>
+    <string name="select_all">انتخاب همه</string>
+    <string name="clear_selection">لغو انتخاب</string>
+    <string name="loading">در حال بارگذاری…</string>
+    <string name="empty_generic">هنوز چیزی اینجا نیست</string>
+    <string name="error_generic">مشکلی پیش آمد</string>
+    <string name="error_network">خطای شبکه. اتصال اینترنت را بررسی و دوباره تلاش کنید.</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">خانه</string>
+    <string name="nav_downloads">دانلودها</string>
+    <string name="nav_monitor">پایش</string>
+    <string name="nav_archive">آرشیو</string>
+    <string name="nav_settings">تنظیمات</string>
+
+    <!-- Home -->
+    <string name="home_link_hint">لینک پست یا ریلز اینستاگرام را بچسبانید</string>
+    <string name="home_paste">چسباندن</string>
+    <string name="home_preview">پیش‌نمایش</string>
+    <string name="home_clipboard_empty">لینک اینستاگرامی در کلیپ‌بورد پیدا نشد</string>
+    <string name="shortcut_monitor">پایش پیج‌ها</string>
+    <string name="shortcut_zip">دانلود ZIP</string>
+    <string name="shortcut_archive">آرشیو</string>
+    <string name="shortcut_schedule">زمان‌بندی</string>
+    <string name="home_recent_downloads">آخرین دانلودها</string>
+
+    <!-- Preview -->
+    <string name="preview_title">پیش‌نمایش</string>
+    <string name="preview_select_hint">برای انتخاب، روی آیتم لمس طولانی بزنید</string>
+    <string name="preview_selected_count">%1$d مورد انتخاب شد</string>
+    <string name="preview_download_selected">دانلود موارد انتخابی</string>
+    <string name="preview_download_all">دانلود همه</string>
+    <string name="preview_output_mode">خروجی</string>
+    <string name="preview_mode_files">فایل‌های جداگانه</string>
+    <string name="preview_mode_zip">ZIP</string>
+    <string name="preview_details">جزئیات</string>
+    <string name="preview_copy_caption">کپی کپشن</string>
+    <string name="preview_caption_copied">کپشن کپی شد</string>
+    <string name="preview_published">انتشار: %1$s</string>
+    <string name="preview_received">دریافت: %1$s</string>
+    <string name="preview_post_id">شناسه پست: %1$s</string>
+    <string name="preview_open_page">بازکردن پروفایل</string>
+    <string name="preview_open_post">بازکردن پست</string>
+    <string name="preview_likes">لایک: %1$s</string>
+    <string name="preview_comments">کامنت: %1$s</string>
+    <string name="preview_location">مکان: %1$s</string>
+    <string name="preview_tagged">تگ‌شده: %1$s</string>
+    <string name="preview_hashtags">هشتگ‌ها</string>
+    <string name="preview_views">بازدید: %1$s</string>
+    <string name="preview_no_stats">آمار در دسترس نیست</string>
+    <string name="preview_item_of">%1$d / %2$d</string>
+    <string name="preview_type_image">عکس</string>
+    <string name="preview_type_video">ویدیو</string>
+    <string name="preview_quality">کیفیت ویدیو</string>
+    <string name="preview_started">دانلود آغاز شد</string>
+
+    <!-- Quality -->
+    <string name="quality_highest">بالاترین کیفیت موجود</string>
+    <string name="quality_max_1080">حداکثر ۱۰۸۰p</string>
+    <string name="quality_max_720">حداکثر ۷۲۰p</string>
+    <string name="quality_max_480">حداکثر ۴۸۰p</string>
+    <string name="quality_fallback">کیفیت درخواستی موجود نبود؛ بهترین کیفیت پایین‌تر استفاده شد.</string>
+
+    <!-- Downloads -->
+    <string name="downloads_title">دانلودها</string>
+    <string name="status_queued">در صف</string>
+    <string name="status_running">در حال اجرا</string>
+    <string name="status_done">انجام‌شده</string>
+    <string name="status_failed">ناموفق</string>
+    <string name="status_canceled">لغوشده</string>
+    <string name="downloads_progress">٪%1$d</string>
+    <string name="downloads_cancel">لغو</string>
+    <string name="downloads_clear_history">پاک‌کردن تاریخچهٔ انجام‌شده‌ها</string>
+    <string name="downloads_clear_confirm">موارد انجام‌شده و ناموفق از فهرست حذف شوند؟ فایل‌ها روی دستگاه می‌مانند.</string>
+    <string name="downloads_filter">فیلتر</string>
+    <string name="downloads_sort_newest">جدیدترین</string>
+    <string name="downloads_sort_oldest">قدیمی‌ترین</string>
+    <string name="downloads_empty">هنوز دانلودی ندارید</string>
+    <string name="downloads_open_folder">بازکردن فایل</string>
+    <string name="downloads_failed_reason">دلیل: %1$s</string>
+
+    <!-- Archive -->
+    <string name="archive_title">آرشیو</string>
+    <string name="archive_search_hint">جست‌وجوی نام پیج، کپشن، شناسه، لینک، مکان</string>
+    <string name="archive_sort_received">تاریخ دریافت</string>
+    <string name="archive_sort_published">تاریخ انتشار</string>
+    <string name="archive_sort_page">نام پیج</string>
+    <string name="archive_sort_type">نوع محتوا</string>
+    <string name="archive_asc">صعودی</string>
+    <string name="archive_desc">نزولی</string>
+    <string name="archive_view_list">فهرست</string>
+    <string name="archive_view_grid">شبکه</string>
+    <string name="archive_delete_selected">حذف موارد انتخابی</string>
+    <string name="archive_export">خروجی JSON</string>
+    <string name="archive_exported">آرشیو خروجی گرفته شد</string>
+    <string name="archive_empty">هنوز پستی در آرشیو نیست</string>
+    <string name="archive_auto_save">ثبت خودکار فراداده</string>
+    <string name="archive_delete_confirm">موارد انتخابی از آرشیو حذف شوند؟ فایل‌های دانلودشده دست‌نخورده می‌مانند.</string>
+    <string name="archive_type_post">پست</string>
+    <string name="archive_type_reel">ریلز</string>
+    <string name="archive_type_story">استوری</string>
+    <string name="archive_type_highlight">هایلایت</string>
+
+    <!-- Monitor -->
+    <string name="monitor_title">پایش</string>
+    <string name="monitor_add_page">افزودن پیج</string>
+    <string name="monitor_username_hint">نام کاربری (بدون @)</string>
+    <string name="monitor_pages">پیج‌های تحت پایش</string>
+    <string name="monitor_active">فعال</string>
+    <string name="monitor_inactive">متوقف</string>
+    <string name="monitor_last_checked">آخرین بررسی: %1$s</string>
+    <string name="monitor_new_items">تازه: %1$s</string>
+    <string name="monitor_last_error">آخرین خطا: %1$s</string>
+    <string name="monitor_baseline_done">وضعیت فعلی پیج ثبت شد؛ فقط محتوای تازه‌تر گزارش می‌شود.</string>
+    <string name="monitor_behavior">رفتار</string>
+    <string name="monitor_behavior_notify">فقط اعلان</string>
+    <string name="monitor_behavior_autodownload">دانلود خودکار</string>
+    <string name="monitor_remove">توقف پایش</string>
+    <string name="monitor_remove_confirm">پایش این پیج متوقف شود؟</string>
+    <string name="monitor_empty">هنوز پیجی تحت پایش نیست</string>
+    <string name="monitor_requires_login">برای افزودن پیج باید وارد اینستاگرام شوید تا برنامه بتواند محتوای تازه را بررسی کند.</string>
+    <string name="monitor_check_now">بررسی الان</string>
+    <string name="monitor_post_new">پست جدید از %1$s</string>
+    <string name="monitor_story_new">استوری جدید از %1$s</string>
+    <string name="monitor_highlight_new">هایلایت جدید از %1$s</string>
+
+    <!-- Schedules -->
+    <string name="schedules_title">زمان‌بندی‌ها</string>
+    <string name="schedule_add">زمان‌بندی جدید</string>
+    <string name="schedule_time">ساعت</string>
+    <string name="schedule_days">روزها</string>
+    <string name="schedule_day_sun">یکشنبه</string>
+    <string name="schedule_day_mon">دوشنبه</string>
+    <string name="schedule_day_tue">سه‌شنبه</string>
+    <string name="schedule_day_wed">چهارشنبه</string>
+    <string name="schedule_day_thu">پنجشنبه</string>
+    <string name="schedule_day_fri">جمعه</string>
+    <string name="schedule_day_sat">شنبه</string>
+    <string name="schedule_behavior">رفتار</string>
+    <string name="schedule_target">هدف</string>
+    <string name="schedule_target_all">همهٔ پیج‌های تحت پایش</string>
+    <string name="schedule_enabled">فعال</string>
+    <string name="schedule_next_run">اجرای بعدی: %1$s</string>
+    <string name="schedule_edit">ویرایش</string>
+    <string name="schedule_delete">حذف زمان‌بندی</string>
+    <string name="schedule_delete_confirm">این زمان‌بندی حذف شود؟</string>
+    <string name="schedule_empty">هنوز زمان‌بندی‌ای ندارید</string>
+    <string name="schedule_pick_day">دست‌کم یک روز انتخاب کنید.</string>
+    <string name="schedule_name_hint">نام (اختیاری)</string>
+    <string name="schedule_no_pages">ابتدا یک پیج تحت پایش اضافه کنید.</string>
+
+    <!-- Login -->
+    <string name="login_title">ورود</string>
+    <string name="login_explanation">ورود از طریق صفحهٔ رسمی اینستاگرام انجام می‌شود. رمز عبور فقط در صفحهٔ اینستاگرام وارد می‌شود — برنامه هرگز آن را نمی‌بیند و ذخیره نمی‌کند؛ فقط یک کوکی نشست رمزنگاری‌شده نگه داشته می‌شود.</string>
+    <string name="login_button">ورود با اینستاگرام</string>
+    <string name="login_logout">خروج از حساب</string>
+    <string name="login_logout_confirm">خروج و حذف نشست ذخیره‌شده از این دستگاه؟</string>
+    <string name="login_session_active">ورود‌شده به‌عنوان %1$s</string>
+    <string name="login_session_none">ورود نکرده‌اید</string>
+    <string name="login_verifying">در حال بررسی نشست…</string>
+    <string name="login_success">ورود با موفقیت انجام شد</string>
+    <string name="login_failed">ورود ناموفق بود. صفحه را بررسی و دوباره تلاش کنید.</string>
+    <string name="login_session_expired">نشست شما منقضی شده؛ دوباره وارد شوید.</string>
+    <string name="login_challenge">اینستاگرام بررسی امنیتی خواسته؛ آن را در پنجره تمام کنید و دوباره تلاش کنید.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">تنظیمات</string>
+    <string name="settings_language">زبان</string>
+    <string name="settings_lang_system">پیروی از سیستم</string>
+    <string name="settings_lang_fa">فارسی</string>
+    <string name="settings_lang_en">انگلیسی</string>
+    <string name="settings_theme">ظاهر</string>
+    <string name="settings_theme_system">پیروی از سیستم</string>
+    <string name="settings_theme_light">روشن</string>
+    <string name="settings_theme_dark">تیره</string>
+    <string name="settings_calendar">تقویم</string>
+    <string name="settings_calendar_jalali">شمسی</string>
+    <string name="settings_calendar_gregorian">میلادی</string>
+    <string name="settings_timezone">منطقهٔ زمانی</string>
+    <string name="settings_timezone_system">منطقهٔ زمانی دستگاه (%1$s)</string>
+    <string name="settings_show_stats">نمایش آمار همراه محتوا</string>
+    <string name="settings_default_quality">کیفیت پیش‌فرض ویدیو</string>
+    <string name="settings_zip_count">تعداد پست در هر ZIP</string>
+    <string name="settings_auto_metadata">ثبت خودکار فراداده</string>
+    <string name="settings_notify_post">اعلان پست جدید</string>
+    <string name="settings_notify_story">اعلان استوری جدید</string>
+    <string name="settings_update">به‌روزرسانی</string>
+    <string name="settings_check_update">بررسی به‌روزرسانی</string>
+    <string name="settings_update_none">به‌روز هستید (%1$s)</string>
+    <string name="settings_update_available">نسخهٔ %1$s موجود است</string>
+    <string name="settings_download_update">دانلود به‌روزرسانی</string>
+    <string name="settings_install_update">نصب</string>
+    <string name="settings_update_downloading">در حال دانلود به‌روزرسانی… ٪%1$d</string>
+    <string name="settings_update_ready">به‌روزرسانی دانلود شد. برای نصب بزنید.</string>
+    <string name="settings_version">نسخهٔ %1$s (%2$d)</string>
+    <string name="settings_privacy">حریم خصوصی</string>
+    <string name="settings_privacy_text">اوماکوا هیچ آنالیتیکسی جمع نمی‌کند و هیچ داده‌ای از شما به شخص ثالث نمی‌فرستد. دانلودها، آرشیو و تنظیمات روی دستگاه شما می‌مانند. کوکی نشست رمزنگاری‌شده ذخیره می‌شود. بررسی به‌روزرسانی فقط انتشارهای عمومی GitHub را می‌خواند.</string>
+    <string name="settings_about">درباره</string>
+    <string name="settings_clear_archive">پاک‌کردن آرشیو</string>
+    <string name="settings_clear_archive_confirm">همهٔ فراداده‌های آرشیو حذف شوند؟ فایل‌های دانلودشده دست‌نخورده می‌مانند.</string>
+    <string name="settings_storage">پوشهٔ ذخیره</string>
+    <string name="settings_storage_value">Download/Aumakua</string>
+    <string name="settings_section_appearance">ظاهر</string>
+    <string name="settings_section_downloads">دانلودها</string>
+    <string name="settings_section_notifications">اعلان‌ها</string>
+    <string name="settings_section_account">حساب</string>
+
+    <!-- Errors -->
+    <string name="err_invalid_link">این نشانی لینک پست یا ریلز اینستاگرام نیست.</string>
+    <string name="err_private">این محتوا خصوصی است یا حساب شما دسترسی ندارد.</string>
+    <string name="err_deleted">این محتوا حذف شده یا دیگر در دسترس نیست.</string>
+    <string name="err_not_found">محتوا پیدا نشد. لینک را بررسی کنید.</string>
+    <string name="err_login_required">اینستاگرام برای این محتوا نشست ورود می‌خواهد.</string>
+    <string name="err_rate_limited">اینستاگرام درخواست‌ها را محدود کرده؛ چند دقیقه صبر کنید و دوباره تلاش کنید.</string>
+    <string name="err_expired_story">این استوری منقضی شده (بیش از ۲۴ ساعت).</string>
+    <string name="err_unknown">پاسخ غیرمنتظره از اینستاگرام.</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_posts">پست‌های جدید</string>
+    <string name="notif_channel_posts_desc">اعلان هنگام انتشار پست جدید در پیج‌های تحت پایش</string>
+    <string name="notif_channel_stories">استوری‌های جدید</string>
+    <string name="notif_channel_stories_desc">اعلان هنگام انتشار استوری جدید در پیج‌های تحت پایش</string>
+    <string name="notif_channel_downloads">دانلودها</string>
+    <string name="notif_channel_downloads_desc">پیشرفت و نتیجهٔ دانلودها</string>
+    <string name="notif_channel_errors">مشکلات</string>
+    <string name="notif_channel_errors_desc">خطاهای نشست، پایش و دانلود</string>
+    <string name="notif_session_expired_title">نشست اینستاگرام منقضی شد</string>
+    <string name="notif_session_expired_text">برای ادامهٔ پایش دوباره وارد شوید.</string>
+    <string name="notif_monitor_failed_title">پایش ناموفق بود</string>
+    <string name="notif_download_done_text">%1$s تمام شد</string>
+    <string name="notif_download_failed_text">%1$s ناموفق: %2$s</string>
+
+    <!-- Update -->
+    <string name="update_release_notes">یادداشت‌های نسخه</string>
+    <string name="update_checksum_mismatch">بررسی checksum ناموفق بود؛ فایل نصب نشد.</string>
+    <string name="update_signer_mismatch">امضای APK با این برنامه هم‌خوان نیست؛ فایل نصب نشد.</string>
+    <string name="update_install_blocked">نصب از منبع ناشناس را در تنظیمات سیستم مجاز کنید و دوباره تلاش کنید.</string>
+    <string name="update_no_compatible_apk">APK سازگاری در این انتشار پیدا نشد.</string>
+    <string name="update_repo_private">این مخزن خصوصی است و بدون توکن قابل بررسی نیست.</string>
+
+    <!-- Share entry -->
+    <string name="share_received">لینک از برنامهٔ دیگری دریافت شد</string>
+</resources>

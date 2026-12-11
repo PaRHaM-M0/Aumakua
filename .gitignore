@@ -1,0 +1,25 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android Studio
+.idea/
+*.iml
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing material — NEVER commit
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+# Misc
+.DS_Store
+*.log
+
+# Local-only secrets note (never commit)
+.local/

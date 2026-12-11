@@ -1,0 +1,284 @@
+package com.aumakua.app.ui.login
+
+import android.annotation.SuppressLint
+import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.aumakua.app.R
+import com.aumakua.app.core.AppError
+import com.aumakua.app.data.session.SessionStore
+import com.aumakua.app.di.AppContainer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Instagram login through the official login page inside a WebView.
+ * The app never handles the password: it only reads the session cookies the
+ * official page sets, stores them encrypted and verifies them immediately.
+ */
+class LoginViewModel(private val container: AppContainer) : ViewModel() {
+
+    sealed class State {
+        data object Idle : State()
+        data object Verifying : State()
+        data class Success(val username: String) : State()
+        data class Failed(val error: AppError) : State()
+    }
+
+    private val _state = MutableStateFlow<State>(State.Idle)
+    val state: StateFlow<State> = _state
+
+    val loggedInUsername = MutableStateFlow(container.session.username())
+
+    /** Called by the WebView when instagram.com cookies appear. */
+    fun onCookiesDetected() {
+        if (_state.value is State.Verifying || _state.value is State.Success) return
+        _state.value = State.Verifying
+        viewModelScope.launch {
+            try {
+                val cookieManager = CookieManager.getInstance()
+                val sessionid = cookieManager.getCookie("https://www.instagram.com/")
+                    ?.split("; ")
+                    ?.mapNotNull { pair ->
+                        val idx = pair.indexOf('=')
+                        if (idx > 0) pair.substring(0, idx) to pair.substring(idx + 1) else null
+                    }
+                    ?.toMap()
+                    ?: emptyMap()
+                if (sessionid.isEmpty() || sessionid["sessionid"] == null) {
+                    _state.value = State.Failed(AppError.LoginRequired)
+                    return@launch
+                }
+                val saved = container.session.get()
+                container.session.save(
+                    SessionStore.Session(
+                        username = saved?.username ?: "",
+                        userId = saved?.userId ?: "",
+                        cookies = sessionid,
+                    ),
+                )
+                val profile = withContext(Dispatchers.IO) { container.sessionApi.validate() }
+                container.session.save(
+                    SessionStore.Session(
+                        username = profile.username,
+                        userId = profile.id,
+                        cookies = sessionid,
+                    ),
+                )
+                loggedInUsername.value = profile.username
+                _state.value = State.Success(profile.username)
+            } catch (e: AppError) {
+                container.session.clear()
+                _state.value = State.Failed(e)
+            } catch (t: Throwable) {
+                container.session.clear()
+                _state.value = State.Failed(AppError.fromThrowable(t))
+            }
+        }
+    }
+
+    fun logout() {
+        viewModelScope.launch(Dispatchers.IO) {
+            // Best-effort server-side logout, then wipe local state.
+            runCatching {
+                val cookies = container.session.cookieHeader() ?: return@runCatching
+                val csrf = container.session.get()?.cookies?.get("csrftoken") ?: return@runCatching
+                okhttp3.Request.Builder()
+                    .url("https://www.instagram.com/accounts/logout/")
+                    .header("Cookie", cookies)
+                    .header("X-CSRFToken", csrf)
+                    .header("User-Agent", com.aumakua.app.engine.Http.WEB_USER_AGENT)
+                    .post(okhttp3.RequestBody.create(null, ByteArray(0)))
+                    .build()
+                    .let { com.aumakua.app.engine.Http.client.newCall(it).execute() }
+                    .close()
+            }
+            container.session.clear()
+            runCatching { CookieManager.getInstance().removeAllCookies(null) }
+            loggedInUsername.value = null
+            _state.value = State.Idle
+        }
+    }
+
+    fun resetError() {
+        if (_state.value is State.Failed) _state.value = State.Idle
+    }
+
+    companion object {
+        fun factory(container: AppContainer) = object : androidx.lifecycle.ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                LoginViewModel(container) as T
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LoginScreen(
+    container: AppContainer,
+    onDone: () -> Unit,
+) {
+    val vm: LoginViewModel = viewModel(factory = LoginViewModel.factory(container))
+    val state by vm.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(state) {
+        if (state is LoginViewModel.State.Success) {
+            scope.launch {
+                kotlinx.coroutines.delay(600)
+                onDone()
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.login_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onDone) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.close),
+                        )
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                stringResource(R.string.login_explanation),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(16.dp),
+            )
+
+            when (val s = state) {
+                is LoginViewModel.State.Failed -> {
+                    Text(
+                        stringResource(
+                            when (s.error.messageKey) {
+                                "login_challenge" -> R.string.login_challenge
+                                "err_rate_limited" -> R.string.err_rate_limited
+                                "error_network" -> R.string.error_network
+                                else -> R.string.login_failed
+                            },
+                        ),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                LoginViewModel.State.Verifying -> {
+                    CircularProgressIndicator(Modifier.padding(8.dp))
+                    Text(
+                        stringResource(R.string.login_verifying),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                else -> Unit
+            }
+
+            InstagramLoginWebView(
+                onSessionDetected = { vm.onCookiesDetected() },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun InstagramLoginWebView(
+    onSessionDetected: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val currentOnDetected by androidx.compose.runtime.rememberUpdatedState(onSessionDetected)
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            WebView(context).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.userAgentString = com.aumakua.app.engine.Http.WEB_USER_AGENT
+                // Cookies must be readable for the session capture.
+                CookieManager.getInstance().setAcceptCookie(true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        val cookies = CookieManager.getInstance()
+                            .getCookie("https://www.instagram.com/") ?: ""
+                        if (cookies.contains("sessionid=") &&
+                            cookies.contains("ds_user_id=") &&
+                            !url.orEmpty().contains("/accounts/login")
+                        ) {
+                            currentOnDetected()
+                        }
+                    }
+
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                    ): Boolean {
+                        // Keep navigation inside the WebView for instagram.com.
+                        val host = request?.url?.host ?: return false
+                        return !(host.endsWith("instagram.com") || host.endsWith("cdninstagram.com"))
+                    }
+                }
+                loadUrl("https://www.instagram.com/accounts/login/")
+            }
+        },
+    )
+}

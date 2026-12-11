@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    name: Unit tests + debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest --stacktrace 2>&1 | tee gradle-test.log
+
+      - name: Build debug APK
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --stacktrace 2>&1 | tee gradle-build.log
+
+      - name: Surface errors as annotations
+        if: failure()
+        run: |
+          python3 - << 'EOF'
+          import re, pathlib
+          out = []
+          for f in ("gradle-test.log", "gradle-build.log"):
+              p = pathlib.Path(f)
+              if p.exists():
+                  out += p.read_text(errors="replace").splitlines()
+          pat = re.compile(r"^e: |FAILED$|FAILED\b|What went wrong|Execution failed|expected:|AssertionError|ComparisonFailure|^\s+(org\.junit|java\.lang|kotlin\.|at com\.aumakua)")
+          errs = [l for l in out if pat.search(l)]
+          if not errs:
+              errs = out[-60:]
+          errs = [l[:240] for l in errs[:120]]
+          chunks, cur, size = [], [], 0
+          for l in errs:
+              if size + len(l) > 3500:
+                  chunks.append(cur); cur, size = [], 0
+              cur.append(l); size += len(l) + 3
+          if cur: chunks.append(cur)
+          for i, ch in enumerate(chunks, 1):
+              msg = "\n".join(ch).replace("%", "%25").replace("\r", "")
+              msg = msg.replace("\n", "%0A")
+              print(f"::error title=Gradle failed ({i}/{len(chunks)})::" + msg)
+          EOF
+
+
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: |
+            app/build/reports/tests/testDebugUnitTest
+            gradle-test.log
+            gradle-build.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aumakua-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
