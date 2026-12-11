@@ -73,22 +73,31 @@ jobs:
         run: ./gradlew assembleRelease --stacktrace 2>&1 | tee gradle-release.log
 
       - name: Verify APK signature matches pinned signer
+        shell: bash
         run: |
-          set -euo pipefail
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -n1)
-          echo "Checking $APK"
-          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n1)
-          "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/certs.txt"
-          EXPECTED=$(tr -d '[:space:]' < signer.sha256)
-          ACTUAL=$(grep -i "Signer #1 certificate SHA-256 digest" "$RUNNER_TEMP/certs.txt" | awk '{print tolower($NF)}')
-          if [ -z "$ACTUAL" ]; then
-            echo "::error::APK is not signed (no Signer #1 certificate found)"
-            exit 1
-          fi
-          if [ "$ACTUAL" != "$EXPECTED" ]; then
-            echo "::error::APK signer $ACTUAL does not match pinned signer.sha256 ($EXPECTED)"
-            exit 1
-          fi
+          set -uo pipefail
+          exec 2>&1
+          echo "== diagnostics =="
+          ls -la app/build/outputs/apk/release/ || true
+          APK=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -n1 || true)
+          echo "APK=${APK:-<none>}"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(find "$SDK/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n1 || true)
+          echo "APKSIGNER=${APKSIGNER:-<not found>}"
+          EXPECTED=$(tr -d '[:space:]' < signer.sha256 2>/dev/null || true)
+          echo "EXPECTED=$EXPECTED"
+          fail() { echo "::error title=Signature check failed::$1"; exit 1; }
+          [ -n "$APK" ] || fail "no APK found in app/build/outputs/apk/release/"
+          case "$APK" in *unsigned*) fail "APK is unsigned: $APK";; esac
+          [ -n "$APKSIGNER" ] || fail "apksigner not found under $SDK/build-tools"
+          "$APKSIGNER" verify --print-certs "$APK" > verify.log 2>&1
+          RC=$?
+          cat verify.log
+          [ "$RC" -eq 0 ] || fail "apksigner verify exited $RC (see verify.log)"
+          ACTUAL=$(grep -i "certificate SHA-256 digest" verify.log | head -n1 | awk '{print tolower($NF)}' || true)
+          echo "ACTUAL=${ACTUAL:-<none>}"
+          [ -n "$ACTUAL" ] || fail "no certificate digest in apksigner output (APK not signed?)"
+          [ "$ACTUAL" = "$EXPECTED" ] || fail "signer mismatch: actual=$ACTUAL expected=$EXPECTED"
           echo "Signature OK: $ACTUAL"
 
       - name: Package artifacts
@@ -142,7 +151,7 @@ jobs:
           python3 - << 'EOF'
           import re, pathlib
           out = []
-          for f in ("gradle-test-release.log", "gradle-release.log"):
+          for f in ("gradle-test-release.log", "gradle-release.log", "verify.log"):
               p = pathlib.Path(f)
               if p.exists():
                   out += p.read_text(errors="replace").splitlines()
