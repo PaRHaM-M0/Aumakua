@@ -49,7 +49,7 @@ class SessionApi(private val session: SessionStore) {
         }
         resp.use {
             val body = it.body?.string() ?: ""
-            if (!it.isSuccessful) throw AppError.fromHttp(it.code(), body)
+            if (!it.isSuccessful) throw AppError.fromHttp(it.code, body)
             // Instagram often returns 200 with an error payload.
             if (body.contains("\"status\":\"fail\"") ||
                 body.contains("login_required") ||
@@ -58,7 +58,7 @@ class SessionApi(private val session: SessionStore) {
                 throw when {
                     body.contains("challenge_required") -> AppError.Challenge
                     body.contains("login_required") -> AppError.LoginRequired
-                    else -> AppError.fromHttp(it.code(), body)
+                    else -> AppError.fromHttp(it.code, body)
                 }
             }
             return try {

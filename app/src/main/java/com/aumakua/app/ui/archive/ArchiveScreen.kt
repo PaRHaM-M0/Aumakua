@@ -77,6 +77,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -157,7 +158,7 @@ class ArchiveViewModel(private val container: AppContainer) : ViewModel() {
 @kotlinx.coroutines.ExperimentalCoroutinesApi
 private fun <A, B, C, R> kotlinx.coroutines.flow.Flow<Triple<A, B, C>>.flatMapLatestCompat(
     transform: suspend (Triple<A, B, C>) -> kotlinx.coroutines.flow.Flow<R>,
-): kotlinx.coroutines.flow.Flow<R> = kotlinx.coroutines.flow.flatMapLatest { transform(it) }
+): kotlinx.coroutines.flow.Flow<R> = flatMapLatest { transform(it) }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable

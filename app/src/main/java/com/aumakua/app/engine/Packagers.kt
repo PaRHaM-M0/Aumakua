@@ -1,5 +1,6 @@
 package com.aumakua.app.engine
 
+import com.aumakua.app.core.DateTimeFormat
 import com.aumakua.app.core.SettingsRepository
 import org.json.JSONArray
 import org.json.JSONObject
@@ -28,7 +29,7 @@ object Packagers {
 
     /** Extension guess from URL path (fallback by mime). */
     fun extensionFor(url: String?, isVideo: Boolean): String {
-        val path = url?.substringBefore('?')?.substringAfterLast('/', "")
+        val path = url?.substringBefore('?')?.substringAfterLast('/', "") ?: ""
         val ext = path.substringAfterLast('.', "").lowercase()
         return when (ext) {
             "jpg", "jpeg", "png", "webp", "mp4", "mov" -> if (ext == "mov") "mp4" else ext

@@ -42,5 +42,5 @@ object QualitySelector {
     }
 
     private fun score(v: VideoVariant): Long =
-        dimensionOf(v).toLong() * 1_000_000L + (v.bitrate ?: 0L)
+        dimensionOf(v).toLong() * 1_000_000L + (v.bitrate ?: 0).toLong()
 }
