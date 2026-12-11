@@ -38,6 +38,19 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --stacktrace 2>&1 | tee gradle-build.log
 
+      - name: Surface errors as annotations
+        if: failure()
+        run: |
+          for f in gradle-test.log gradle-build.log; do
+            [ -f "$f" ] || continue
+            grep -E "^e: |error:|What went wrong|Execution failed" "$f" | head -40               | cut -c1-400 | sed 's/^/::error::/' || true
+          done
+          if ! grep -qE "^e: |error:|What went wrong" gradle-test.log gradle-build.log 2>/dev/null; then
+            for f in gradle-test.log gradle-build.log; do
+              [ -f "$f" ] && tail -40 "$f" | cut -c1-400 | sed 's/^/::error::/'
+            done
+          fi
+
       - name: Upload unit test report
         if: always()
         uses: actions/upload-artifact@v4
