@@ -36,7 +36,7 @@ object LinkParser {
         RegexOption.IGNORE_CASE,
     )
     private val PROFILE_REGEX = Regex(
-        """instagram\.com/([A-Za-z0-9_.]+)/?(?:\?[^]*)?$""",
+        """instagram\.com/([A-Za-z0-9_.]+)/?(?:\?.*)?$""",
         RegexOption.IGNORE_CASE,
     )
     private val SHARE_REGEX = Regex(

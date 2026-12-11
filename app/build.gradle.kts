@@ -17,6 +17,17 @@ val appProps = Properties().apply {
 val appVersionName: String = appProps.getProperty("VERSION_NAME", "0.0.0")
 val appVersionCode: Int = appProps.getProperty("VERSION_CODE", "1").toInt()
 
+
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("failed", "skipped")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStackTraces = true
+        showCauses = true
+        showStandardStreams = false
+    }
+}
+
 android {
     namespace = "com.aumakua.app"
     compileSdk = 35

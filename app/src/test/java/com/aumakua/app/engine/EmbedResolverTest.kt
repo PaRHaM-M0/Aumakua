@@ -33,7 +33,9 @@ class EmbedResolverTest {
           ]}
         }}}
         """.trimIndent()
-        val node = org.json.JSONObject(mediaJson).getJSONObject("data")
+        val node = org.json.JSONObject(mediaJson)
+            .getJSONObject("data")
+            .getJSONObject("shortcode_media")
         val post = EmbedResolver.nodeToPost(
             n = node,
             permalink = "https://www.instagram.com/p/CarouselCode1/",
