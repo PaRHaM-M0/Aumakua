@@ -17,6 +17,19 @@ val appProps = Properties().apply {
 val appVersionName: String = appProps.getProperty("VERSION_NAME", "0.0.0")
 val appVersionCode: Int = appProps.getProperty("VERSION_CODE", "1").toInt()
 
+// ---------------------------------------------------------------------------
+// Release signing. Values live in keystore.properties at the repo root
+// (gitignored). CI generates it from the RELEASE_KEYSTORE_* secrets; local
+// developers may create it manually. No file = release variant stays
+// unsigned (only assembleDebug runs on plain CI).
+// ---------------------------------------------------------------------------
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
 
 tasks.withType<Test>().configureEach {
     testLogging {
@@ -51,6 +64,17 @@ android {
         buildConfigField("String", "EXPECTED_SIGNER_SHA256", "\"${signerSha256()}\"")
     }
 
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile", ""))
+                storePassword = keystoreProperties.getProperty("storePassword", "")
+                keyAlias = keystoreProperties.getProperty("keyAlias", "")
+                keyPassword = keystoreProperties.getProperty("keyPassword", "")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -59,6 +83,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             applicationIdSuffix = ".debug"
