@@ -4,7 +4,10 @@ package com.aumakua.app.core
  * Typed application errors. Every variant maps to a localized user-facing
  * message (see err_* strings) so the UI never shows raw exceptions.
  */
-sealed class AppError(val messageKey: String, val detail: String? = null) {
+sealed class AppError(
+    val messageKey: String,
+    val detail: String? = null,
+) : Exception(detail ?: messageKey) {
     data class InvalidLink(val raw: String) : AppError("err_invalid_link", raw)
     data object PrivateContent : AppError("err_private")
     data object Deleted : AppError("err_deleted")
