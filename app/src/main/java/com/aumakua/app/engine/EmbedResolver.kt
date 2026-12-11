@@ -32,8 +32,11 @@ class EmbedResolver {
                 if (!resp.isSuccessful) throw AppError.fromHttp(resp.code, resp.body?.string())
                 resp.body?.string() ?: throw AppError.Unknown("empty embed body")
             }
-        } catch (e: AppError) throw e
-        catch (t: Throwable) throw AppError.fromThrowable(t)
+        } catch (e: AppError) {
+            throw e
+        } catch (t: Throwable) {
+            throw AppError.fromThrowable(t)
+        }
 
         val permalink = LinkParser.permalink(code, kind)
         val mediaNode = extractMediaNode(html)

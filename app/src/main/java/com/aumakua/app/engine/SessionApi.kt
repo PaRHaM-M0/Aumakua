@@ -42,8 +42,11 @@ class SessionApi(private val session: SessionStore) {
     private fun getJson(url: String, web: Boolean = true): JSONObject {
         val resp = try {
             Http.get(url, authHeaders(web))
-        } catch (e: AppError) throw e
-        catch (t: Throwable) throw AppError.fromThrowable(t)
+        } catch (e: AppError) {
+            throw e
+        } catch (t: Throwable) {
+            throw AppError.fromThrowable(t)
+        }
         resp.use {
             val body = it.body?.string() ?: ""
             if (!it.isSuccessful) throw AppError.fromHttp(it.code(), body)
