@@ -1,0 +1,205 @@
+package com.aumakua.app.ui.nav
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.aumakua.app.R
+import com.aumakua.app.core.SettingsRepository
+import com.aumakua.app.di.AppContainer
+import com.aumakua.app.ui.archive.ArchiveScreen
+import com.aumakua.app.ui.downloads.DownloadsScreen
+import com.aumakua.app.ui.home.HomeScreen
+import com.aumakua.app.ui.login.LoginScreen
+import com.aumakua.app.ui.monitor.MonitorDetailScreen
+import com.aumakua.app.ui.monitor.MonitorScreen
+import com.aumakua.app.ui.monitor.ScheduleEditScreen
+import com.aumakua.app.ui.preview.PreviewScreen
+import com.aumakua.app.ui.settings.SettingsScreen
+import java.net.URLDecoder
+import java.net.URLEncoder
+
+private data class Tab(
+    val route: String,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+)
+
+private val tabs = listOf(
+    Tab("home", R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home),
+    Tab("downloads", R.string.nav_downloads, Icons.Filled.Download, Icons.Outlined.Download),
+    Tab("monitor", R.string.nav_monitor, Icons.Filled.Visibility, Icons.Outlined.Visibility),
+    Tab("archive", R.string.nav_archive, Icons.Filled.Archive, Icons.Outlined.Archive),
+    Tab("settings", R.string.nav_settings, Icons.Filled.Settings, Icons.Outlined.Settings),
+)
+
+object Routes {
+    const val HOME = "home"
+    const val DOWNLOADS = "downloads"
+    const val MONITOR = "monitor"
+    const val ARCHIVE = "archive"
+    const val SETTINGS = "settings"
+    const val LOGIN = "login"
+    const val PREVIEW = "preview/{url}"
+    const val MONITOR_DETAIL = "monitor/{pageId}"
+    const val SCHEDULE_EDIT = "schedule/{scheduleId}"
+
+    fun preview(url: String): String =
+        "preview/" + URLEncoder.encode(url, "UTF-8")
+
+    fun monitorDetail(pageId: Long): String = "monitor/$pageId"
+
+    fun scheduleEdit(scheduleId: Long): String = "schedule/$scheduleId"
+}
+
+@Composable
+fun AumakuaAppUi(
+    container: AppContainer,
+    startRoute: String,
+    onThemeChanged: (SettingsRepository.ThemeMode) -> Unit,
+) {
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    Scaffold(
+        bottomBar = {
+            if (tabs.any { it.route == currentRoute }) {
+                NavigationBar {
+                    tabs.forEach { tab ->
+                        val selected = currentRoute == tab.route
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                navController.navigate(tab.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = {
+                                Icon(
+                                    if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                    contentDescription = stringResource(tab.labelRes),
+                                )
+                            },
+                            label = { Text(stringResource(tab.labelRes)) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(
+            navController = navController,
+            startDestination = startRoute,
+            modifier = Modifier.padding(padding),
+        ) {
+            composable(Routes.HOME) {
+                HomeScreen(
+                    container = container,
+                    onPreview = { url -> navController.navigate(Routes.preview(url)) },
+                    onOpenMonitor = { navController.navigate(Routes.MONITOR) },
+                    onOpenArchive = { navController.navigate(Routes.ARCHIVE) },
+                    onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
+                )
+            }
+            composable(
+                route = Routes.PREVIEW,
+                arguments = listOf(navArgument("url") { type = NavType.StringType }),
+            ) { entry ->
+                val raw = URLDecoder.decode(entry.arguments?.getString("url") ?: "", "UTF-8")
+                PreviewScreen(
+                    container = container,
+                    url = raw,
+                    onOpenLogin = { navController.navigate(Routes.LOGIN) },
+                    onOpenMonitorPrefilled = { username ->
+                        MonitorPrefilledHolder.username.value = username
+                        navController.navigate(Routes.MONITOR)
+                    },
+                    onDownloadStarted = { navController.navigate(Routes.DOWNLOADS) },
+                )
+            }
+            composable(Routes.DOWNLOADS) {
+                DownloadsScreen(container = container)
+            }
+            composable(Routes.MONITOR) {
+                MonitorScreen(
+                    container = container,
+                    onOpenPage = { id -> navController.navigate(Routes.monitorDetail(id)) },
+                    onEditSchedule = { id -> navController.navigate(Routes.scheduleEdit(id)) },
+                )
+            }
+            composable(
+                route = Routes.MONITOR_DETAIL,
+                arguments = listOf(navArgument("pageId") { type = NavType.LongType }),
+            ) { entry ->
+                MonitorDetailScreen(
+                    container = container,
+                    pageId = entry.arguments?.getLong("pageId") ?: -1L,
+                    onBack = { navController.popBackStack() },
+                    onOpenLogin = { navController.navigate(Routes.LOGIN) },
+                    onDownloadStarted = { navController.navigate(Routes.DOWNLOADS) },
+                )
+            }
+            composable(
+                route = Routes.SCHEDULE_EDIT,
+                arguments = listOf(navArgument("scheduleId") { type = NavType.LongType }),
+            ) { entry ->
+                ScheduleEditScreen(
+                    container = container,
+                    scheduleId = entry.arguments?.getLong("scheduleId") ?: -1L,
+                    onDone = { navController.popBackStack() },
+                )
+            }
+            composable(Routes.ARCHIVE) {
+                ArchiveScreen(container = container)
+            }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    container = container,
+                    onThemeChanged = onThemeChanged,
+                    onOpenLogin = { navController.navigate(Routes.LOGIN) },
+                )
+            }
+            composable(Routes.LOGIN) {
+                LoginScreen(
+                    container = container,
+                    onDone = { navController.popBackStack() },
+                )
+            }
+        }
+    }
+}
+
+/** One-shot prefilled username for the Monitor "add page" flow. */
+object MonitorPrefilledHolder {
+    val username = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+}

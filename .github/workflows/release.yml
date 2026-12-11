@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Signed release APK + GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Resolve version
+        id: version
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          VERSION_NAME=$(grep '^VERSION_NAME=' gradle.properties | cut -d= -f2)
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          # The tag must match gradle.properties (v-prefixed).
+          if [ "$TAG" != "v$VERSION_NAME" ]; then
+            echo "::warning::Tag $TAG does not match VERSION_NAME=$VERSION_NAME"
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore keystore from secret
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 secret is not set"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          cat > keystore.properties <<EOF
+          storeFile=$RUNNER_TEMP/release.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+          echo "Keystore restored."
+
+      - name: Unit tests
+        run: ./gradlew testReleaseUnitTest --stacktrace
+
+      - name: Build signed release APK
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Package artifacts
+        id: package
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n1)
+          OUT="dist/Aumakua-${TAG}.apk"
+          mkdir -p dist
+          cp "$APK" "$OUT"
+          # Also keep the plain Aumakua-vX.Y.Z.apk canonical name inside the asset.
+          SHA=$(sha256sum "$OUT" | cut -d' ' -f1)
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "asset=Aumakua-${TAG}.apk" >> "$GITHUB_OUTPUT"
+          printf '%s  %s\n' "$SHA" "Aumakua-${TAG}.apk" > "dist/Aumakua-${TAG}.apk.sha256"
+          echo "Built $OUT"
+          echo "SHA256: $SHA"
+
+      - name: Extract release notes from CHANGELOG
+        id: notes
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          TAG="${TAG#v}"
+          if [ -f CHANGELOG.md ]; then
+            awk -v tag="$TAG" '
+              $0 ~ "^## \\[?"tag {f=1; next}
+              /^## / && f {exit}
+              f {print}
+            ' CHANGELOG.md > dist/notes.md || true
+          fi
+          if [ ! -s dist/notes.md ]; then
+            echo "Release $TAG — see CHANGELOG.md for details." > dist/notes.md
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Aumakua ${{ steps.version.outputs.tag }}
+          body_path: dist/notes.md
+          files: |
+            dist/Aumakua-${{ steps.version.outputs.tag }}.apk
+            dist/Aumakua-${{ steps.version.outputs.tag }}.apk.sha256
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

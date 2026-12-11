@@ -1,0 +1,115 @@
+package com.aumakua.app.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LinkParserTest {
+
+    @Test
+    fun `parses single photo post`() {
+        val p = LinkParser.parse("https://www.instagram.com/p/Cxample123/")
+        assertTrue(p is LinkParser.Parsed.Post)
+        p as LinkParser.Parsed.Post
+        assertEquals("Cxample123", p.code)
+        assertEquals(LinkParser.Parsed.Post.Kind.P, p.kind)
+    }
+
+    @Test
+    fun `parses reel link`() {
+        val p = LinkParser.parse("https://www.instagram.com/reel/DEF456ghi/")
+        assertTrue(p is LinkParser.Parsed.Post)
+        assertEquals(LinkParser.Parsed.Post.Kind.REEL, (p as LinkParser.Parsed.Post).kind)
+    }
+
+    @Test
+    fun `parses reels plural path`() {
+        val p = LinkParser.parse("https://instagram.com/reels/XYZ789abc/")
+        assertTrue(p is LinkParser.Parsed.Post)
+        assertEquals(LinkParser.Parsed.Post.Kind.REEL, (p as LinkParser.Parsed.Post).kind)
+    }
+
+    @Test
+    fun `extracts url from messy text`() {
+        val text = "Check this https://www.instagram.com/p/AbCdEf123/?igsh=xyz out!"
+        val url = LinkParser.extractUrl(text)
+        assertEquals("https://www.instagram.com/p/AbCdEf123/?igsh=xyz", url)
+        val parsed = LinkParser.parse(text)
+        assertTrue(parsed is LinkParser.Parsed.Post)
+    }
+
+    @Test
+    fun `parses story link`() {
+        val p = LinkParser.parse("https://www.instagram.com/stories/user.name/1234567890/")
+        assertTrue(p is LinkParser.Parsed.Story)
+        p as LinkParser.Parsed.Story
+        assertEquals("user.name", p.username)
+        assertEquals("1234567890", p.mediaId)
+    }
+
+    @Test
+    fun `parses highlight link before story regex`() {
+        val p = LinkParser.parse("https://www.instagram.com/stories/highlights/9876543210/")
+        assertTrue(p is LinkParser.Parsed.Highlight)
+        assertEquals("9876543210", (p as LinkParser.Parsed.Highlight).highlightId)
+    }
+
+    @Test
+    fun `parses profile link`() {
+        val p = LinkParser.parse("https://www.instagram.com/some.user_name/")
+        assertTrue(p is LinkParser.Parsed.Profile)
+        assertEquals("some.user_name", (p as LinkParser.Parsed.Profile).username)
+    }
+
+    @Test
+    fun `rejects explore and non instagram`() {
+        assertTrue(LinkParser.parse("https://www.instagram.com/explore/tags/cats/") is LinkParser.Parsed.Invalid)
+        assertTrue(LinkParser.parse("https://example.com/p/abc/") is LinkParser.Parsed.Invalid)
+        assertTrue(LinkParser.parse("hello world") is LinkParser.Parsed.Invalid)
+    }
+
+    @Test
+    fun `bare username detection`() {
+        assertEquals("alice_2024", LinkParser.looksLikeUsername("@alice_2024"))
+        assertEquals("bob", LinkParser.looksLikeUsername("bob"))
+        assertNull(LinkParser.looksLikeUsername("not a name!"))
+    }
+
+    @Test
+    fun `shortcode media id conversions roundtrip`() {
+        val code = "CxKJ9nAbCd"
+        val id = LinkParser.mediaIdFromShortcode(code)
+        assertTrue(id.all { it.isDigit() })
+        assertEquals(code, LinkParser.shortcodeFromMediaId(id))
+        // Known conversion: shortcode "2" ↔ id 1? No: '2' index 54 → 54.
+        assertEquals("54", LinkParser.mediaIdFromShortcode("2"))
+    }
+
+    @Test
+    fun `permalink and embed path builders`() {
+        assertEquals(
+            "https://www.instagram.com/p/abc/",
+            LinkParser.permalink("abc", LinkParser.Parsed.Post.Kind.P),
+        )
+        assertEquals(
+            "https://www.instagram.com/reel/abc/",
+            LinkParser.permalink("abc", LinkParser.Parsed.Post.Kind.REEL),
+        )
+        assertEquals(
+            "/p/abc/embed/captioned/",
+            LinkParser.embedPath("abc", LinkParser.Parsed.Post.Kind.P),
+        )
+        assertEquals(
+            "/reel/abc/embed/captioned/",
+            LinkParser.embedPath("abc", LinkParser.Parsed.Post.Kind.REEL),
+        )
+    }
+
+    @Test
+    fun `share link parses`() {
+        val p = LinkParser.parse("https://www.instagram.com/share/AbC123/")
+        assertTrue(p is LinkParser.Parsed.Share)
+        assertEquals("AbC123", (p as LinkParser.Parsed.Share).token)
+    }
+}

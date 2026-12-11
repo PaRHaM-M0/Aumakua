@@ -1,0 +1,229 @@
+package com.aumakua.app.ui.home
+
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import com.aumakua.app.R
+import com.aumakua.app.SharedLinkHolder
+import com.aumakua.app.di.AppContainer
+import com.aumakua.app.engine.LinkParser
+import kotlinx.coroutines.flow.collectLatest
+
+@Composable
+fun HomeScreen(
+    container: AppContainer,
+    onPreview: (String) -> Unit,
+    onOpenMonitor: () -> Unit,
+    onOpenArchive: () -> Unit,
+    onOpenDownloads: () -> Unit,
+) {
+    val context = LocalContext.current
+    var link by remember { mutableStateOf("") }
+    var clipboardHint by remember { mutableStateOf(false) }
+
+    fun readClipboard(): String? {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val clip = cm?.primaryClip
+        if (clip != null && clip.itemCount > 0) {
+            val text = clip.getItemAt(0).coerceToText(context)?.toString() ?: return null
+            if (LinkParser.extractUrl(text) != null) return text
+        }
+        return null
+    }
+
+    fun refreshClipboard() {
+        val text = readClipboard()
+        clipboardHint = text != null && link.isBlank()
+        if (text != null && link.isBlank()) {
+            link = LinkParser.extractUrl(text) ?: ""
+        }
+    }
+
+    // Consume a link shared from another app.
+    LaunchedEffect(Unit) {
+        SharedLinkHolder.link.collectLatest { shared ->
+            if (shared != null) {
+                link = shared
+                SharedLinkHolder.link.value = null
+            }
+        }
+    }
+
+    // Refresh clipboard suggestion when the screen resumes.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshClipboard()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(Unit) { refreshClipboard() }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            stringResource(R.string.app_name),
+            style = MaterialTheme.typography.headlineSmall,
+        )
+
+        OutlinedTextField(
+            value = link,
+            onValueChange = { link = it },
+            label = { Text(stringResource(R.string.home_link_hint)) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = {
+                val url = LinkParser.extractUrl(link)
+                if (url != null) onPreview(url)
+            }),
+            trailingIcon = {
+                IconButton(onClick = {
+                    val text = readClipboard()
+                    if (text != null) {
+                        link = LinkParser.extractUrl(text) ?: link
+                        clipboardHint = false
+                    } else {
+                        clipboardHint = true
+                    }
+                }) {
+                    Icon(
+                        Icons.Default.ContentPaste,
+                        contentDescription = stringResource(R.string.home_paste),
+                    )
+                }
+            },
+        )
+
+        if (clipboardHint && link.isBlank()) {
+            Text(
+                stringResource(R.string.home_clipboard_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                onClick = {
+                    val url = LinkParser.extractUrl(link) ?: return@Button
+                    onPreview(url)
+                },
+                modifier = Modifier.weight(1f),
+                enabled = LinkParser.extractUrl(link) != null,
+            ) {
+                Icon(Icons.Default.Search, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.home_preview))
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ShortcutCard(
+                title = stringResource(R.string.shortcut_monitor),
+                icon = { Icon(Icons.Default.Visibility, contentDescription = null) },
+                onClick = onOpenMonitor,
+                modifier = Modifier.weight(1f),
+            )
+            ShortcutCard(
+                title = stringResource(R.string.shortcut_zip),
+                icon = { Icon(Icons.Default.Download, contentDescription = null) },
+                onClick = onOpenDownloads,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ShortcutCard(
+                title = stringResource(R.string.shortcut_archive),
+                icon = { Icon(Icons.Default.Archive, contentDescription = null) },
+                onClick = onOpenArchive,
+                modifier = Modifier.weight(1f),
+            )
+            ShortcutCard(
+                title = stringResource(R.string.shortcut_schedule),
+                icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                onClick = onOpenMonitor,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShortcutCard(
+    title: String,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(modifier = modifier.clickable(onClick = onClick)) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            icon()
+            Spacer(Modifier.width(10.dp))
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.weight(1f))
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.outline,
+            )
+        }
+    }
+}

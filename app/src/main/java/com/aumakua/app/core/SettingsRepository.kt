@@ -1,0 +1,89 @@
+package com.aumakua.app.core
+
+import android.content.Context
+import android.content.SharedPreferences
+import java.util.Locale
+
+/**
+ * User settings. Backed by plain SharedPreferences; every default matches the
+ * product spec table (section 12) with system time zone / language / theme.
+ */
+class SettingsRepository(context: Context) {
+
+    enum class ThemeMode { SYSTEM, LIGHT, DARK }
+    enum class Language { SYSTEM, FA, EN }
+    enum class CalendarType { JALALI, GREGORIAN }
+    enum class Quality { HIGHEST, MAX_1080, MAX_720, MAX_480 }
+
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences("aumakua_settings", Context.MODE_PRIVATE)
+
+    var themeMode: ThemeMode
+        get() = runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, ThemeMode.SYSTEM.name)!!) }
+            .getOrDefault(ThemeMode.SYSTEM)
+        set(v) = prefs.edit().putString(KEY_THEME, v.name).apply()
+
+    var language: Language
+        get() = runCatching { Language.valueOf(prefs.getString(KEY_LANG, Language.SYSTEM.name)!!) }
+            .getOrDefault(Language.SYSTEM)
+        set(v) = prefs.edit().putString(KEY_LANG, v.name).apply()
+
+    var calendarType: CalendarType
+        get() = runCatching {
+            CalendarType.valueOf(prefs.getString(KEY_CALENDAR, CalendarType.JALALI.name)!!)
+        }.getOrDefault(CalendarType.JALALI)
+        set(v) = prefs.edit().putString(KEY_CALENDAR, v.name).apply()
+
+    val timeZoneId: String
+        get() = prefs.getString(KEY_TZ, null) ?: java.util.TimeZone.getDefault().id
+
+    var showStats: Boolean
+        get() = prefs.getBoolean(KEY_STATS, true)
+        set(v) = prefs.edit().putBoolean(KEY_STATS, v).apply()
+
+    var defaultQuality: Quality
+        get() = runCatching { Quality.valueOf(prefs.getString(KEY_QUALITY, Quality.HIGHEST.name)!!) }
+            .getOrDefault(Quality.HIGHEST)
+        set(v) = prefs.edit().putString(KEY_QUALITY, v.name).apply()
+
+    var zipPostCount: Int
+        get() = prefs.getInt(KEY_ZIP_COUNT, 12)
+        set(v) = prefs.edit().putInt(KEY_ZIP_COUNT, v).apply()
+
+    var autoMetadata: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_META, true)
+        set(v) = prefs.edit().putBoolean(KEY_AUTO_META, v).apply()
+
+    var notifyNewPost: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFY_POST, true)
+        set(v) = prefs.edit().putBoolean(KEY_NOTIFY_POST, v).apply()
+
+    var notifyNewStory: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFY_STORY, true)
+        set(v) = prefs.edit().putBoolean(KEY_NOTIFY_STORY, v).apply()
+
+    var lastUpdateCheckAt: Long
+        get() = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+        set(v) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, v).apply()
+
+    companion object {
+        private const val KEY_THEME = "theme_mode"
+        private const val KEY_LANG = "language"
+        private const val KEY_CALENDAR = "calendar"
+        private const val KEY_TZ = "timezone"
+        private const val KEY_STATS = "show_stats"
+        private const val KEY_QUALITY = "default_quality"
+        private const val KEY_ZIP_COUNT = "zip_post_count"
+        private const val KEY_AUTO_META = "auto_metadata"
+        private const val KEY_NOTIFY_POST = "notify_new_post"
+        private const val KEY_NOTIFY_STORY = "notify_new_story"
+        private const val KEY_LAST_UPDATE_CHECK = "last_update_check"
+    }
+}
+
+/** Resolves the effective app locale from the setting (null = follow system). */
+fun SettingsRepository.Language.toLocaleOrNull(): Locale? = when (this) {
+    SettingsRepository.Language.SYSTEM -> null
+    SettingsRepository.Language.FA -> Locale("fa")
+    SettingsRepository.Language.EN -> Locale.ENGLISH
+}

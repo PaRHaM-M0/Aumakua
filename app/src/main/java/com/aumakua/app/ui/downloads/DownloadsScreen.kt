@@ -1,0 +1,328 @@
+package com.aumakua.app.ui.downloads
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.work.WorkManager
+import com.aumakua.app.R
+import com.aumakua.app.core.DateTimeFormat
+import com.aumakua.app.data.db.DownloadTaskEntity
+import com.aumakua.app.di.AppContainer
+import com.aumakua.app.ui.components.EmptyState
+import com.aumakua.app.ui.components.statusLabel
+import com.aumakua.app.work.DownloadLauncher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
+
+    val filter = MutableStateFlow("ALL")
+    val newestFirst = MutableStateFlow(true)
+
+    val tasks: StateFlow<List<DownloadTaskEntity>> =
+        combine(
+            filter,
+            newestFirst,
+            container.downloadsRepo.observe(""),
+        ) { f, newest, all ->
+            val filtered = if (f == "ALL") all else all.filter { it.state == f }
+            if (newest) filtered else filtered.sortedBy { it.createdAt }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun setFilter(f: String) {
+        filter.value = f
+    }
+
+    fun toggleSort() {
+        newestFirst.value = !newestFirst.value
+    }
+
+    fun cancel(task: DownloadTaskEntity) {
+        viewModelScope.launch {
+            WorkManager.getInstance(container.appContext)
+                .cancelUniqueWork(com.aumakua.app.work.DownloadWorker.uniqueName(task.id))
+            container.downloadsRepo.cancel(task.id)
+        }
+    }
+
+    fun retry(task: DownloadTaskEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            DownloadLauncher.retry(container, task.id)
+        }
+    }
+
+    fun clearFinished() {
+        viewModelScope.launch { container.downloadsRepo.clearFinished() }
+    }
+
+    companion object {
+        fun factory(container: AppContainer) = object : androidx.lifecycle.ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                DownloadsViewModel(container) as T
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DownloadsScreen(container: AppContainer) {
+    val vm: DownloadsViewModel = viewModel(factory = DownloadsViewModel.factory(container))
+    val tasks by vm.tasks.collectAsStateWithLifecycle()
+    val filter by vm.filter.collectAsStateWithLifecycle()
+    val newestFirst by vm.newestFirst.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    var confirmClear by remember { mutableStateOf(false) }
+
+    val filters = listOf(
+        "ALL" to stringResource(R.string.downloads_filter),
+        "QUEUED" to stringResource(R.string.status_queued),
+        "RUNNING" to stringResource(R.string.status_running),
+        "DONE" to stringResource(R.string.status_done),
+        "FAILED" to stringResource(R.string.status_failed),
+        "CANCELED" to stringResource(R.string.status_canceled),
+    )
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(stringResource(R.string.downloads_clear_history)) },
+            text = { Text(stringResource(R.string.downloads_clear_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.clearFinished()
+                    confirmClear = false
+                }) { Text(stringResource(R.string.yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) {
+                    Text(stringResource(R.string.no))
+                }
+            },
+        )
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.downloads_title)) },
+                actions = {
+                    TextButton(onClick = { vm.toggleSort() }) {
+                        Text(
+                            if (newestFirst) {
+                                stringResource(R.string.downloads_sort_newest)
+                            } else {
+                                stringResource(R.string.downloads_sort_oldest)
+                            },
+                        )
+                    }
+                    IconButton(onClick = { confirmClear = true }) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = stringResource(R.string.downloads_clear_history),
+                        )
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                filters.forEach { (key, label) ->
+                    FilterChip(
+                        selected = filter == key,
+                        onClick = { vm.setFilter(key) },
+                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+
+            if (tasks.isEmpty()) {
+                EmptyState(
+                    icon = Icons.Default.Download,
+                    title = stringResource(R.string.downloads_empty),
+                )
+            } else {
+                LazyColumn(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(tasks, key = { it.id }) { task ->
+                        TaskCard(
+                            task = task,
+                            container = container,
+                            onCancel = { vm.cancel(task) },
+                            onRetry = { vm.retry(task) },
+                            onOpen = { uri ->
+                                runCatching {
+                                    context.startActivity(
+                                        android.content.Intent(
+                                            android.content.Intent.ACTION_VIEW,
+                                            android.net.Uri.parse(uri),
+                                        ).apply {
+                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        },
+                                    )
+                                }.onFailure {
+                                    scope.launch {
+                                        snackbar.showSnackbar(context.getString(R.string.error_generic))
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskCard(
+    task: DownloadTaskEntity,
+    container: AppContainer,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    onOpen: (String) -> Unit,
+) {
+    val locale = LocalContext.current.resources.configuration.locales[0]
+    val cal = container.settings.calendarType
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(task.title, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        DateTimeFormat.format(task.createdAt, cal, locale),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    statusLabel(task.state),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = when (task.state) {
+                        "DONE" -> MaterialTheme.colorScheme.primary
+                        "FAILED" -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+
+            if (task.state == "RUNNING" || task.state == "QUEUED") {
+                LinearProgressIndicator(
+                    progress = { task.progress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    stringResource(R.string.downloads_progress, task.progress),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+
+            if (task.state == "FAILED") {
+                val key = task.errorKey ?: "error_generic"
+                val msgRes = when (key) {
+                    "quality_fallback" -> R.string.quality_fallback
+                    "err_private" -> R.string.err_private
+                    "err_deleted" -> R.string.err_deleted
+                    "err_not_found" -> R.string.err_not_found
+                    "err_login_required" -> R.string.err_login_required
+                    "err_rate_limited" -> R.string.err_rate_limited
+                    "error_network" -> R.string.error_network
+                    "err_invalid_link" -> R.string.err_invalid_link
+                    else -> R.string.error_generic
+                }
+                Text(
+                    stringResource(R.string.downloads_failed_reason, stringResource(msgRes)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                when (task.state) {
+                    "QUEUED", "RUNNING" -> TextButton(onClick = onCancel) {
+                        Text(stringResource(R.string.downloads_cancel))
+                    }
+                    "FAILED", "CANCELED" -> TextButton(onClick = onRetry) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, Modifier.width(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.retry))
+                    }
+                    "DONE" -> task.outputPath?.let { uri ->
+                        TextButton(onClick = { onOpen(uri) }) {
+                            Icon(Icons.Default.OpenInNew, contentDescription = null, Modifier.width(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.downloads_open_folder))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

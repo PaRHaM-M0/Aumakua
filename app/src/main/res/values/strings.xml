@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aumakua</string>
+
+    <!-- Common -->
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="retry">Retry</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="confirm">Confirm</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="select_all">Select all</string>
+    <string name="clear_selection">Clear selection</string>
+    <string name="loading">Loading…</string>
+    <string name="empty_generic">Nothing here yet</string>
+    <string name="error_generic">Something went wrong</string>
+    <string name="error_network">Network error. Check your connection and try again.</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_downloads">Downloads</string>
+    <string name="nav_monitor">Monitor</string>
+    <string name="nav_archive">Archive</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Home -->
+    <string name="home_link_hint">Paste an Instagram post or Reel link</string>
+    <string name="home_paste">Paste</string>
+    <string name="home_preview">Preview</string>
+    <string name="home_clipboard_empty">No Instagram link found in the clipboard</string>
+    <string name="shortcut_monitor">Monitor pages</string>
+    <string name="shortcut_zip">ZIP downloads</string>
+    <string name="shortcut_archive">Archive</string>
+    <string name="shortcut_schedule">Schedules</string>
+    <string name="home_recent_downloads">Recent downloads</string>
+
+    <!-- Preview -->
+    <string name="preview_title">Preview</string>
+    <string name="preview_select_hint">Long-press to select items</string>
+    <string name="preview_selected_count">%1$d selected</string>
+    <string name="preview_download_selected">Download selected</string>
+    <string name="preview_download_all">Download all</string>
+    <string name="preview_output_mode">Output</string>
+    <string name="preview_mode_files">Separate files</string>
+    <string name="preview_mode_zip">ZIP</string>
+    <string name="preview_details">Details</string>
+    <string name="preview_copy_caption">Copy caption</string>
+    <string name="preview_caption_copied">Caption copied</string>
+    <string name="preview_published">Published: %1$s</string>
+    <string name="preview_received">Received: %1$s</string>
+    <string name="preview_post_id">Post ID: %1$s</string>
+    <string name="preview_open_page">Open profile</string>
+    <string name="preview_open_post">Open post</string>
+    <string name="preview_likes">Likes: %1$s</string>
+    <string name="preview_comments">Comments: %1$s</string>
+    <string name="preview_location">Location: %1$s</string>
+    <string name="preview_tagged">Tagged: %1$s</string>
+    <string name="preview_hashtags">Hashtags</string>
+    <string name="preview_views">Views: %1$s</string>
+    <string name="preview_no_stats">Statistics not available</string>
+    <string name="preview_item_of">%1$d / %2$d</string>
+    <string name="preview_type_image">Photo</string>
+    <string name="preview_type_video">Video</string>
+    <string name="preview_quality">Video quality</string>
+    <string name="preview_started">Download started</string>
+
+    <!-- Quality -->
+    <string name="quality_highest">Highest available</string>
+    <string name="quality_max_1080">Max 1080p</string>
+    <string name="quality_max_720">Max 720p</string>
+    <string name="quality_max_480">Max 480p</string>
+    <string name="quality_fallback">Requested quality was unavailable; the best lower quality was used.</string>
+
+    <!-- Downloads -->
+    <string name="downloads_title">Downloads</string>
+    <string name="status_queued">Queued</string>
+    <string name="status_running">Running</string>
+    <string name="status_done">Done</string>
+    <string name="status_failed">Failed</string>
+    <string name="status_canceled">Canceled</string>
+    <string name="downloads_progress">%1$d%%</string>
+    <string name="downloads_cancel">Cancel</string>
+    <string name="downloads_clear_history">Clear finished</string>
+    <string name="downloads_clear_confirm">Remove finished and failed entries from the list? Files stay on disk.</string>
+    <string name="downloads_filter">Filter</string>
+    <string name="downloads_sort_newest">Newest first</string>
+    <string name="downloads_sort_oldest">Oldest first</string>
+    <string name="downloads_empty">No downloads yet</string>
+    <string name="downloads_open_folder">Open file</string>
+    <string name="downloads_failed_reason">Reason: %1$s</string>
+
+    <!-- Archive -->
+    <string name="archive_title">Archive</string>
+    <string name="archive_search_hint">Search page, caption, ID, link, location</string>
+    <string name="archive_sort_received">Date received</string>
+    <string name="archive_sort_published">Date published</string>
+    <string name="archive_sort_page">Page name</string>
+    <string name="archive_sort_type">Content type</string>
+    <string name="archive_asc">Ascending</string>
+    <string name="archive_desc">Descending</string>
+    <string name="archive_view_list">List</string>
+    <string name="archive_view_grid">Grid</string>
+    <string name="archive_delete_selected">Delete selected</string>
+    <string name="archive_export">Export JSON</string>
+    <string name="archive_exported">Archive exported</string>
+    <string name="archive_empty">No archived posts yet</string>
+    <string name="archive_auto_save">Auto-save metadata</string>
+    <string name="archive_delete_confirm">Delete the selected entries from the archive? Downloaded files are not touched.</string>
+    <string name="archive_type_post">Post</string>
+    <string name="archive_type_reel">Reel</string>
+    <string name="archive_type_story">Story</string>
+    <string name="archive_type_highlight">Highlight</string>
+
+    <!-- Monitor -->
+    <string name="monitor_title">Monitor</string>
+    <string name="monitor_add_page">Add page</string>
+    <string name="monitor_username_hint">Username (without @)</string>
+    <string name="monitor_pages">Monitored pages</string>
+    <string name="monitor_active">Active</string>
+    <string name="monitor_inactive">Paused</string>
+    <string name="monitor_last_checked">Last checked: %1$s</string>
+    <string name="monitor_new_items">New: %1$s</string>
+    <string name="monitor_last_error">Last error: %1$s</string>
+    <string name="monitor_baseline_done">Current posts recorded as baseline; only newer content will be reported.</string>
+    <string name="monitor_behavior">Behavior</string>
+    <string name="monitor_behavior_notify">Notify only</string>
+    <string name="monitor_behavior_autodownload">Auto-download</string>
+    <string name="monitor_remove">Stop monitoring</string>
+    <string name="monitor_remove_confirm">Stop monitoring this page?</string>
+    <string name="monitor_empty">No monitored pages yet</string>
+    <string name="monitor_requires_login">Adding pages requires signing in to Instagram so the app can check for new content.</string>
+    <string name="monitor_check_now">Check now</string>
+    <string name="monitor_post_new">New post from %1$s</string>
+    <string name="monitor_story_new">New story from %1$s</string>
+    <string name="monitor_highlight_new">New highlight from %1$s</string>
+
+    <!-- Schedules -->
+    <string name="schedules_title">Schedules</string>
+    <string name="schedule_add">New schedule</string>
+    <string name="schedule_time">Time</string>
+    <string name="schedule_days">Days</string>
+    <string name="schedule_day_sun">Sun</string>
+    <string name="schedule_day_mon">Mon</string>
+    <string name="schedule_day_tue">Tue</string>
+    <string name="schedule_day_wed">Wed</string>
+    <string name="schedule_day_thu">Thu</string>
+    <string name="schedule_day_fri">Fri</string>
+    <string name="schedule_day_sat">Sat</string>
+    <string name="schedule_behavior">Behavior</string>
+    <string name="schedule_target">Target</string>
+    <string name="schedule_target_all">All monitored pages</string>
+    <string name="schedule_enabled">Enabled</string>
+    <string name="schedule_next_run">Next run: %1$s</string>
+    <string name="schedule_edit">Edit</string>
+    <string name="schedule_delete">Delete schedule</string>
+    <string name="schedule_delete_confirm">Delete this schedule?</string>
+    <string name="schedule_empty">No schedules yet</string>
+    <string name="schedule_pick_day">Pick at least one day.</string>
+    <string name="schedule_name_hint">Name (optional)</string>
+    <string name="schedule_no_pages">Add a monitored page first.</string>
+
+    <!-- Login -->
+    <string name="login_title">Sign in</string>
+    <string name="login_explanation">Sign in through Instagram\'s official login page. Your password is entered on Instagram\'s page only — the app never sees or stores it; it keeps an encrypted session cookie.</string>
+    <string name="login_button">Sign in with Instagram</string>
+    <string name="login_logout">Sign out</string>
+    <string name="login_logout_confirm">Sign out and delete the saved session from this device?</string>
+    <string name="login_session_active">Signed in as %1$s</string>
+    <string name="login_session_none">Not signed in</string>
+    <string name="login_verifying">Verifying session…</string>
+    <string name="login_success">Signed in successfully</string>
+    <string name="login_failed">Sign-in failed. Check the page and try again.</string>
+    <string name="login_session_expired">Your session expired. Please sign in again.</string>
+    <string name="login_challenge">Instagram asked for a security check. Finish it in the window, then retry.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_lang_system">Follow system</string>
+    <string name="settings_lang_fa">Persian</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">Follow system</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_calendar">Calendar</string>
+    <string name="settings_calendar_jalali">Jalali (Solar Hijri)</string>
+    <string name="settings_calendar_gregorian">Gregorian</string>
+    <string name="settings_timezone">Time zone</string>
+    <string name="settings_timezone_system">Device time zone (%1$s)</string>
+    <string name="settings_show_stats">Show statistics with content</string>
+    <string name="settings_default_quality">Default video quality</string>
+    <string name="settings_zip_count">Posts per ZIP</string>
+    <string name="settings_auto_metadata">Save metadata automatically</string>
+    <string name="settings_notify_post">Notify on new posts</string>
+    <string name="settings_notify_story">Notify on new stories</string>
+    <string name="settings_update">Updates</string>
+    <string name="settings_check_update">Check for updates</string>
+    <string name="settings_update_none">You are up to date (%1$s)</string>
+    <string name="settings_update_available">Version %1$s is available</string>
+    <string name="settings_download_update">Download update</string>
+    <string name="settings_install_update">Install</string>
+    <string name="settings_update_downloading">Downloading update… %1$d%%</string>
+    <string name="settings_update_ready">Update downloaded. Tap Install.</string>
+    <string name="settings_version">Version %1$s (%2$d)</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_privacy_text">Aumakua collects no analytics and sends no data about you to third parties. Downloads, archive and settings stay on your device. The session cookie is stored encrypted. Update checks only read public GitHub releases.</string>
+    <string name="settings_about">About</string>
+    <string name="settings_clear_archive">Clear archive</string>
+    <string name="settings_clear_archive_confirm">Delete ALL metadata entries from the archive? Downloaded files are not touched.</string>
+    <string name="settings_storage">Storage folder</string>
+    <string name="settings_storage_value">Download/Aumakua</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_section_downloads">Downloads</string>
+    <string name="settings_section_notifications">Notifications</string>
+    <string name="settings_section_account">Account</string>
+
+    <!-- Errors -->
+    <string name="err_invalid_link">That doesn\'t look like an Instagram post or Reel link.</string>
+    <string name="err_private">This content is private or friends-only and your account doesn\'t have access.</string>
+    <string name="err_deleted">This content was deleted or is no longer available.</string>
+    <string name="err_not_found">Content not found. Check the link.</string>
+    <string name="err_login_required">Instagram requires a signed-in session for this content.</string>
+    <string name="err_rate_limited">Instagram is rate-limiting requests. Wait a few minutes and try again.</string>
+    <string name="err_expired_story">This story has expired (older than 24 hours).</string>
+    <string name="err_unknown">Unexpected response from Instagram.</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_posts">New posts</string>
+    <string name="notif_channel_posts_desc">Alerts when monitored pages publish new posts</string>
+    <string name="notif_channel_stories">New stories</string>
+    <string name="notif_channel_stories_desc">Alerts when monitored pages publish new stories</string>
+    <string name="notif_channel_downloads">Downloads</string>
+    <string name="notif_channel_downloads_desc">Download progress and results</string>
+    <string name="notif_channel_errors">Problems</string>
+    <string name="notif_channel_errors_desc">Session, monitoring and download errors</string>
+    <string name="notif_session_expired_title">Instagram session expired</string>
+    <string name="notif_session_expired_text">Sign in again to keep monitoring working.</string>
+    <string name="notif_monitor_failed_title">Monitoring failed</string>
+    <string name="notif_download_done_text">%1$s finished</string>
+    <string name="notif_download_failed_text">%1$s failed: %2$s</string>
+
+    <!-- Update -->
+    <string name="update_release_notes">Release notes</string>
+    <string name="update_checksum_mismatch">Checksum verification failed. The file was not installed.</string>
+    <string name="update_signer_mismatch">The APK signature doesn\'t match this app. The file was not installed.</string>
+    <string name="update_install_blocked">Allow installation from this source in system settings, then try again.</string>
+    <string name="update_no_compatible_apk">No compatible APK found in this release.</string>
+    <string name="update_repo_private">This repository is private; updates can\'t be checked without a token.</string>
+
+    <!-- Share entry -->
+    <string name="share_received">Link received from another app</string>
+</resources>
