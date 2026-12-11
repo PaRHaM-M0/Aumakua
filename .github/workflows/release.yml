@@ -65,10 +65,12 @@ jobs:
           echo "Keystore restored."
 
       - name: Unit tests
-        run: ./gradlew testReleaseUnitTest --stacktrace
+        shell: bash
+        run: ./gradlew testReleaseUnitTest --stacktrace 2>&1 | tee gradle-test-release.log
 
       - name: Build signed release APK
-        run: ./gradlew assembleRelease --stacktrace
+        shell: bash
+        run: ./gradlew assembleRelease --stacktrace 2>&1 | tee gradle-release.log
 
       - name: Verify APK signature matches pinned signer
         run: |
@@ -133,3 +135,30 @@ jobs:
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Annotate failure details
+        if: failure()
+        run: |
+          python3 - << 'EOF'
+          import re, pathlib
+          out = []
+          for f in ("gradle-test-release.log", "gradle-release.log"):
+              p = pathlib.Path(f)
+              if p.exists():
+                  out += p.read_text(errors="replace").splitlines()
+          pat = re.compile(r"^e: |FAILED$|FAILED\b|What went wrong|Execution failed|expected:|AssertionError|ComparisonFailure|^\s+(org\.junit|java\.lang|kotlin\.|at com\.aumakua)|Missing class|Caused by:")
+          errs = [l for l in out if pat.search(l)]
+          if not errs:
+              errs = out[-60:]
+          errs = [l[:240] for l in errs[:120]]
+          chunks, cur, size = [], [], 0
+          for l in errs:
+              if size + len(l) > 3500:
+                  chunks.append(cur); cur, size = [], 0
+              cur.append(l); size += len(l) + 3
+          if cur: chunks.append(cur)
+          for i, ch in enumerate(chunks, 1):
+              msg = "\n".join(ch).replace("%", "%25").replace("\r", "")
+              msg = msg.replace("\n", "%0A")
+              print(f"::error title=Release build failed ({i}/{len(chunks)})::" + msg)
+          EOF
