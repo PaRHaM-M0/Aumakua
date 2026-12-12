@@ -113,16 +113,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: |
-            mkdir -p device-smoke
-            set +e
-            ./gradlew connectedDebugAndroidTest --stacktrace > device-smoke/gradle-device.log 2>&1
-            result=$?
-            tail -80 device-smoke/gradle-device.log
-            if [ "$result" -ne 0 ]; then echo "::error::Device tests failed; inspect the device-smoke artifact"; fi
-            timeout 20s adb pull /sdcard/Android/data/com.aumakua.app/files/smoke device-smoke/ || true
-            timeout 20s adb logcat -d > device-smoke/logcat.txt || true
-            exit "$result"
+          script: bash tools/device_smoke.sh
       - name: Upload device test evidence
         if: always()
         uses: actions/upload-artifact@v4
