@@ -25,6 +25,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val externalUrl: String = "",
         val followerCount: Long? = null,
         val followingCount: Long? = null,
+        val privacyKnown: Boolean = true,
     )
 
     private fun requireSession(): SessionStore.Session =
@@ -107,7 +108,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     fun profileByUsername(username: String): Profile {
         val clean = LinkParser.profileUsername(username)?.lowercase() ?: throw AppError.InvalidLink(username)
-        try { return ProfileParser.parse(publicClient.profile(clean), clean) }
+        try { return publicClient.profileMetadata(clean) }
         catch (e: AppError) { if (!session.isLoggedIn() || e is AppError.RateLimited) throw e }
         val json = getJson("https://www.instagram.com/api/v1/users/web_profile_info/?username=$clean")
         return ProfileParser.parse(json.optJSONObject("data")?.optJSONObject("user")

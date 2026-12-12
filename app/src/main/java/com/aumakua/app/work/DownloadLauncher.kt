@@ -28,6 +28,15 @@ object DownloadLauncher {
     )
 
     suspend fun launch(container: AppContainer, request: Request): Long {
+        val owners = request.posts.groupBy { com.aumakua.app.engine.StoragePaths.owner(it.ownerUsername) }
+        if (request.mode == DownloadWorker.MODE_ZIP && owners.size > 1) {
+            var firstId = -1L
+            for ((owner, posts) in owners) {
+                val id = launch(container, request.copy(posts = posts, title = "${request.title} · $owner"))
+                if (firstId == -1L) firstId = id
+            }
+            return firstId
+        }
         val payload = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             com.aumakua.app.engine.DownloadPayloads.save(
                 java.io.File(container.appContext.filesDir, "download_payloads"),
@@ -61,6 +70,46 @@ object DownloadLauncher {
         return taskId
     }
 
+    /** Durable serial queue: every URL has an independent cancel/retry/status row. */
+    suspend fun launchBatch(container: AppContainer, urls: List<String>): Int =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(urls.isNotEmpty() && urls.all { com.aumakua.app.engine.LinkParser.parse(it) !is com.aumakua.app.engine.LinkParser.Parsed.Invalid })
+            val jobs = mutableListOf<androidx.work.OneTimeWorkRequest>()
+            val ids = mutableListOf<Long>()
+            try {
+                for (url in urls) {
+                    val payload = com.aumakua.app.engine.DownloadPayloads.save(
+                        java.io.File(container.appContext.filesDir, "download_payloads"),
+                        org.json.JSONObject().put("batch_url", url).toString())
+                    val id = container.db.downloadDao().insert(DownloadTaskEntity(
+                        title = url.substringAfter("instagram.com/"), source = url, kind = "BATCH", state = "QUEUED",
+                        progress = 0, totalItems = 0, doneItems = 0, errorKey = null, errorDetail = null,
+                        outputPath = null, createdAt = System.currentTimeMillis(), finishedAt = null,
+                        payload = payload, mode = DownloadWorker.MODE_FILES))
+                    ids.add(id)
+                    jobs.add(request(id, DownloadWorker.MODE_FILES, container.settings.defaultQuality, false))
+                }
+                // Shared chain also bounds repeated batch submissions. Workers record a per-link
+                // failure and return success, so an inaccessible URL cannot cancel remaining links.
+                var chain = WorkManager.getInstance(container.appContext).beginUniqueWork(
+                    "batch-download-serial", ExistingWorkPolicy.APPEND_OR_REPLACE, jobs.first())
+                jobs.drop(1).forEach { chain = chain.then(it) }
+                chain.enqueue().result.get()
+                jobs.size
+            } catch (e: Exception) {
+                ids.forEach { container.db.downloadDao().updateFinished(it, "FAILED", System.currentTimeMillis(), "error_generic", "Batch enqueue failed", null) }
+                throw e
+            }
+        }
+
+    private fun request(taskId: Long, mode: String, quality: SettingsRepository.Quality, notify: Boolean) =
+        OneTimeWorkRequestBuilder<DownloadWorker>()
+            .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+            .setInputData(Data.Builder().putLong(DownloadWorker.KEY_TASK_ID, taskId)
+                .putString(DownloadWorker.KEY_MODE, mode).putString(DownloadWorker.KEY_QUALITY, quality.name)
+                .putBoolean(DownloadWorker.KEY_NOTIFY, notify).build())
+            .addTag(DownloadWorker.uniqueName(taskId)).build()
+
     fun enqueue(
         context: Context,
         taskId: Long,
@@ -68,18 +117,7 @@ object DownloadLauncher {
         quality: SettingsRepository.Quality,
         notify: Boolean,
     ) {
-        val req = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(
-                Data.Builder()
-                    .putLong(DownloadWorker.KEY_TASK_ID, taskId)
-                    // The payload is persisted in the task row; WorkManager Data is capped at 10 KB.
-                    .putString(DownloadWorker.KEY_MODE, mode)
-                    .putString(DownloadWorker.KEY_QUALITY, quality.name)
-                    .putBoolean(DownloadWorker.KEY_NOTIFY, notify)
-                    .build(),
-            )
-            .addTag(DownloadWorker.uniqueName(taskId))
-            .build()
+        val req = request(taskId, mode, quality, notify)
         WorkManager.getInstance(context)
             .enqueueUniqueWork(
                 DownloadWorker.uniqueName(taskId),

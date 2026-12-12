@@ -63,6 +63,7 @@ fun HomeScreen(
     container: AppContainer,
     onPreview: (String) -> Unit,
     onCollections: () -> Unit,
+    onBatch: () -> Unit,
     onOpenMonitor: () -> Unit,
     onOpenArchive: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -172,6 +173,11 @@ fun HomeScreen(
             }
         }
 
+        OutlinedButton(onClick = onBatch, modifier = Modifier.fillMaxWidth().testTag("home-batch")) {
+            Icon(Icons.Default.Download, null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.batch_title))
+        }
         Text(stringResource(R.string.home_library), style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(top = 16.dp))

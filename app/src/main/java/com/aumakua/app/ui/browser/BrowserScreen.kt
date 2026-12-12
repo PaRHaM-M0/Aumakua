@@ -62,10 +62,10 @@ fun BrowserScreen(
             try {
                 withContext(Dispatchers.IO) {
                     when (kind) {
-                        "posts" -> {
+                        "posts", "profile" -> {
                             val p = container.sessionApi.profileByUsername(username!!)
                             withContext(Dispatchers.Main) { profile = p }
-                            if (!p.isPrivate) {
+                            if (kind == "posts" && !p.isPrivate) {
                                 val media = container.sessionApi.allPosts(p)
                                 withContext(Dispatchers.Main) { posts = media }
                             }
@@ -119,7 +119,7 @@ fun BrowserScreen(
         }
     }
 
-    LaunchedEffect(username, loggedIn) { fetch(if (username == null) "collections" else "posts") }
+    LaunchedEffect(username, loggedIn) { fetch(if (username == null) "collections" else "profile") }
     Scaffold(topBar = {
         TopAppBar(title = { Text(username?.let { "@$it" } ?: stringResource(R.string.saved_collections)) },
             navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.browser_back)) } })
@@ -142,16 +142,9 @@ fun BrowserScreen(
                                 }
                             }
                         }
-                        if (p.isPrivate) Text(stringResource(R.string.profile_private), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (p.isPrivate) Text(stringResource(if (p.privacyKnown) R.string.profile_private else R.string.profile_public_metadata_only), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedButton(onClick = {
-                            val avatar = p.avatarUrl ?: return@OutlinedButton
-                            download(listOf(PostInfo(mediaId = "avatar:${p.id}", shortcode = null,
-                                permalink = "https://www.instagram.com/${p.username}/", type = com.aumakua.app.engine.PostType.POST,
-                                caption = null, takenAt = null, receivedAt = System.currentTimeMillis(),
-                                ownerUsername = p.username, ownerUrl = "https://www.instagram.com/${p.username}/",
-                                likeCount = null, commentCount = null, viewCount = null, location = null,
-                                taggedUsers = emptyList(), hashtags = emptyList(), thumbUrl = avatar,
-                                items = listOf(com.aumakua.app.engine.MediaItem(1, false, avatar, emptyList(), "avatar:${p.id}")))), false)
+                            download(listOf(com.aumakua.app.engine.ProfileMedia.avatar(p)), false)
                         }, enabled = !busy && p.avatarUrl != null) { Text(stringResource(R.string.profile_download_avatar)) }
                         Text(p.biography)
                         if (p.externalUrl.isNotBlank()) Text(p.externalUrl, color = MaterialTheme.colorScheme.primary)
@@ -167,6 +160,9 @@ fun BrowserScreen(
                             label = { Text(stringResource(label)) })
                     }
                 }
+            }
+            if (tab == "profile" && profile?.isPrivate == false && !busy) item {
+                Text(stringResource(R.string.profile_browse_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             error?.let { e -> item {
@@ -228,7 +224,7 @@ fun BrowserScreen(
                     }
                 }
             }
-            if (profile?.isPrivate != true && !busy && error == null && posts.isEmpty() && highlights.isEmpty() && tab != "collections") item {
+            if (tab != "profile" && profile?.isPrivate != true && !busy && error == null && posts.isEmpty() && highlights.isEmpty() && tab != "collections") item {
                 Text(stringResource(R.string.browser_empty))
             }
         }

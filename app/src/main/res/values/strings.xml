@@ -289,4 +289,15 @@
     <string name="profile_download_avatar">Save highest available profile photo</string>
     <string name="home_library">Your library</string>
     <string name="shortcut_downloads_label">Downloads</string>
+    <string name="back">Back</string>
+    <string name="profile_public_metadata_only">Public profile information only. Privacy could not be confirmed, so media browsing is disabled.</string>
+    <string name="profile_browse_hint">Profile is ready. Choose Posts, Stories or Highlights above to browse.</string>
+    <string name="batch_title">Batch download</string>
+    <string name="batch_hint">Paste one or more Instagram links per line. Supports 200 links and more, without a count cap. Links run in sequence; each has its own status, cancel and retry in Downloads. Profile links save the available profile photo only.</string>
+    <string name="batch_links">Instagram links</string>
+    <string name="batch_count">%1$d unique links · %2$d duplicates removed</string>
+    <string name="batch_invalid">%1$d invalid inputs — correct them before starting:</string>
+    <string name="batch_queuing">Saving queue…</string>
+    <string name="batch_start">Queue all downloads</string>
+    <string name="settings_storage_folder">Storage folder: Download/Aumakua/&lt;username&gt;/</string>
 </resources>

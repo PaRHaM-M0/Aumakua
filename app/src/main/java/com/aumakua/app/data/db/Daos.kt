@@ -87,6 +87,9 @@ interface DownloadDao {
         outputPath: String?,
     )
 
+    @Query("UPDATE download_tasks SET totalItems = :total WHERE id = :id")
+    suspend fun updateTotal(id: Long, total: Int)
+
     @Query("SELECT * FROM download_tasks WHERE id = :id")
     suspend fun getById(id: Long): DownloadTaskEntity?
 

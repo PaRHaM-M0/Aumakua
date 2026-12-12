@@ -30,8 +30,8 @@ class SettingsRepository(context: Context) {
 
     var calendarType: CalendarType
         get() = runCatching {
-            CalendarType.valueOf(prefs.getString(KEY_CALENDAR, CalendarType.JALALI.name)!!)
-        }.getOrDefault(CalendarType.JALALI)
+            CalendarType.valueOf(prefs.getString(KEY_CALENDAR, CalendarType.GREGORIAN.name)!!)
+        }.getOrDefault(CalendarType.GREGORIAN)
         set(v) = prefs.edit().putString(KEY_CALENDAR, v.name).apply()
 
     val timeZoneId: String
@@ -61,6 +61,10 @@ class SettingsRepository(context: Context) {
     var lastUpdateCheckAt: Long
         get() = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
         set(v) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, v).apply()
+
+    var publicRetryAfterAt: Long
+        get() = prefs.getLong("public_retry_after", 0L)
+        set(v) = prefs.edit().putLong("public_retry_after", v).apply()
 
     companion object {
         private const val KEY_THEME = "theme_mode"

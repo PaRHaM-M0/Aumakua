@@ -1,0 +1,30 @@
+package com.aumakua.app.engine
+
+import com.aumakua.app.core.AppError
+import com.aumakua.app.di.AppContainer
+
+/** Same account/access boundaries as interactive download. Profile URLs mean avatar only. */
+object BatchResolver {
+    fun resolve(container: AppContainer, url: String): List<PostInfo> = when (val parsed = LinkParser.parse(url)) {
+        is LinkParser.Parsed.Post -> listOf(try { container.embed.resolve(parsed.code, parsed.kind).post }
+            catch (e: AppError) {
+                if (container.session.isLoggedIn() && e !is AppError.RateLimited)
+                    container.sessionApi.postByCode(parsed.code, parsed.kind) else throw e
+            })
+        is LinkParser.Parsed.Profile -> listOf(ProfileMedia.avatar(container.sessionApi.profileByUsername(parsed.username)))
+        is LinkParser.Parsed.Highlight -> container.sessionApi.highlightMedia(parsed.highlightId).ifEmpty { throw AppError.NotFound }
+        is LinkParser.Parsed.Story -> {
+            val media = container.sessionApi.activeStories(parsed.username)
+                .filter { parsed.mediaId == null || it.mediaId == parsed.mediaId }
+            if (media.isEmpty()) throw AppError.ExpiredStory
+            media.map { container.sessionApi.storyAsPost(parsed.username, it) }
+        }
+        is LinkParser.Parsed.Share -> {
+            val target = Http.get("https://www.instagram.com/share/${parsed.token}/",
+                mapOf("User-Agent" to Http.WEB_USER_AGENT)).use { it.request.url.toString() }
+            if (LinkParser.parse(target) !is LinkParser.Parsed.Post) throw AppError.InvalidLink(url)
+            resolve(container, target)
+        }
+        is LinkParser.Parsed.Invalid -> throw AppError.InvalidLink(url)
+    }
+}

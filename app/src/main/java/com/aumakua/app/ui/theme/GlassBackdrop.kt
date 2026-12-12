@@ -45,9 +45,9 @@ fun GlassBackdrop(
             })
         val dark = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() < 0.2f
         val tint = androidx.compose.material3.MaterialTheme.colorScheme.surface
-        Box(Modifier.matchParentSize().background(tint.copy(alpha = if (dark) 0.76f else 0.82f))
+        Box(Modifier.matchParentSize().background(tint.copy(alpha = if (dark) 0.64f else 0.72f))
             .border(0.5.dp, Brush.verticalGradient(listOf(
-                Color.White.copy(alpha = if (dark) 0.24f else 0.95f),
+                Color.White.copy(alpha = if (dark) 0.30f else 0.86f),
                 if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f),
             )), shape))
         content()
@@ -56,7 +56,7 @@ fun GlassBackdrop(
 
 private fun glassEffect(size: IntSize, density: Float): RenderEffect? {
     if (Build.VERSION.SDK_INT < 31 || size.width == 0 || size.height == 0) return null
-    val blur = android.graphics.RenderEffect.createBlurEffect(12f * density, 12f * density, android.graphics.Shader.TileMode.CLAMP)
+    val blur = android.graphics.RenderEffect.createBlurEffect(8f * density, 8f * density, android.graphics.Shader.TileMode.CLAMP)
     if (Build.VERSION.SDK_INT < 33) return blur.asComposeRenderEffect()
     val shader = android.graphics.RuntimeShader("""
         uniform shader image;
@@ -70,14 +70,13 @@ private fun glassEffect(size: IntSize, density: Float): RenderEffect? {
             float edge = smoothstep(-strength * 4.0, 0.0, distance);
             float2 direction = center / max(length(center), 0.01);
             float2 bend = direction * edge * strength;
-            half4 color = image.eval(p - bend);
-            color.r = image.eval(p - bend * 1.16).r;
-            color.b = image.eval(p - bend * 0.84).b;
-            return color;
+            // One sample instead of three RGB-split samples: no rainbow fringes,
+            // less GPU texture work, and foreground glyphs remain outside the effect.
+            return image.eval(p - bend);
         }
     """.trimIndent())
     shader.setFloatUniform("extent", size.width.toFloat(), size.height.toFloat())
-    shader.setFloatUniform("strength", 3f * density)
+    shader.setFloatUniform("strength", 2f * density)
     val refraction = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "image")
     return android.graphics.RenderEffect.createChainEffect(refraction, blur).asComposeRenderEffect()
 }

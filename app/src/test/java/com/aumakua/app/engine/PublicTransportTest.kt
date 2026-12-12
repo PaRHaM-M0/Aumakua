@@ -7,6 +7,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PublicTransportTest {
+    @Test fun `served HTML profile never needs restricted profile API`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""<script type="application/json">{"data":{"user":{"id":"123","username":"sample","is_private":true,"profile_pic_url_hd":"https://cdn.example/photo.jpg","follower_count":24}}}</script>"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val profile = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base).profileMetadata("sample")
+            assertEquals(24L, profile.followerCount)
+            assertEquals(1, server.requestCount)
+        }
+    }
     @Test fun `profile uses www web endpoint and forwards guest cookie and CSRF context`() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().addHeader("Set-Cookie", "csrftoken=guest; Path=/")

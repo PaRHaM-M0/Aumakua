@@ -37,12 +37,13 @@ class MediaDownloader(private val context: Context) {
         itemCount: Int = 1,
         cancelled: () -> Boolean = { false },
         progress: ProgressListener? = null,
+        ownerUsername: String? = null,
     ): Uri {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, sanitize(displayName))
             put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, RELATIVE_PATH)
+            put(MediaStore.Downloads.RELATIVE_PATH, StoragePaths.relative(ownerUsername))
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
@@ -118,12 +119,12 @@ class MediaDownloader(private val context: Context) {
     }
 
     /** Inserts an empty pending entry and returns an OutputStream for ZIP writing. */
-    fun openOutput(displayName: String, mime: String): Pair<Uri, OutputStream> {
+    fun openOutput(displayName: String, mime: String, ownerUsername: String? = null): Pair<Uri, OutputStream> {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, sanitize(displayName))
             put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, RELATIVE_PATH)
+            put(MediaStore.Downloads.RELATIVE_PATH, if (ownerUsername == null) RELATIVE_PATH else StoragePaths.relative(ownerUsername))
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)

@@ -289,4 +289,15 @@
     <string name="profile_download_avatar">ذخیرهٔ عکس پروفایل با بالاترین کیفیت موجود</string>
     <string name="home_library">کتابخانهٔ شما</string>
     <string name="shortcut_downloads_label">دانلودها</string>
+    <string name="back">بازگشت</string>
+    <string name="profile_public_metadata_only">فقط اطلاعات عمومی پروفایل دریافت شد. وضعیت دسترسی تأیید نشد؛ مرور مدیا غیرفعال است.</string>
+    <string name="profile_browse_hint">پروفایل آماده است. برای مرور، پست، استوری یا هایلایت را از بالا انتخاب کنید.</string>
+    <string name="batch_title">دانلود گروهی</string>
+    <string name="batch_hint">در هر خط یک یا چند لینک اینستاگرام وارد کنید؛ ۲۰۰ لینک و بیشتر، بدون سقف تعداد. لینک‌ها به‌ترتیب پردازش می‌شوند و هرکدام وضعیت، لغو و تلاش مجدد مستقل دارند. لینک پروفایل فقط عکس پروفایلِ قابل‌دسترسی را ذخیره می‌کند.</string>
+    <string name="batch_links">لینک‌های اینستاگرام</string>
+    <string name="batch_count">%1$d لینک یکتا · %2$d تکراری حذف شد</string>
+    <string name="batch_invalid">%1$d ورودی نامعتبر؛ پیش از شروع اصلاح کنید:</string>
+    <string name="batch_queuing">در حال ذخیرهٔ صف…</string>
+    <string name="batch_start">افزودن همه به صف دانلود</string>
+    <string name="settings_storage_folder">پوشهٔ ذخیره: Download/Aumakua/&lt;username&gt;/</string>
 </resources>

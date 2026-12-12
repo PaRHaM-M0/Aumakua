@@ -125,9 +125,33 @@ class PublicInstagramClient(
         }
         return json("/graphql/query", friendly ?: "public-profile-graphql", values)
     }
-    @Synchronized fun profile(username: String): JSONObject {
+    private val profileCache = mutableMapOf<String, Pair<Long, SessionApi.Profile>>()
+
+    @Synchronized fun profileMetadata(username: String): SessionApi.Profile {
         require(LinkParser.looksLikeUsername(username) == username)
-        try { prepare("/$username/") } catch (e: AppError) { if (e is AppError.RateLimited) throw e }
+        val now = System.currentTimeMillis()
+        profileCache[username]?.takeIf { now - it.first < 120_000L }?.let { return it.second }
+        val html = try { prepare("/$username/") } catch (e: AppError) {
+            if (e is AppError.RateLimited) throw e else ""
+        }
+        val served = PublicProfileHtml.parse(html, username)
+        // A complete public HTML payload avoids a second, more restricted API request.
+        if (served != null && served.privacyKnown) {
+            profileCache[username] = now to served
+            return served
+        }
+        val resolved = try { ProfileParser.parse(profile(username, bootstrap = false), username) }
+            catch (e: Exception) {
+                // A later endpoint refusal cannot discard the publicly served avatar.
+                served ?: throw e
+            }
+        profileCache[username] = now to resolved
+        return resolved
+    }
+
+    @Synchronized fun profile(username: String, bootstrap: Boolean = true): JSONObject {
+        require(LinkParser.looksLikeUsername(username) == username)
+        if (bootstrap) try { prepare("/$username/") } catch (e: AppError) { if (e is AppError.RateLimited) throw e }
         try {
             val root = json("/api/v1/users/web_profile_info/?username=$username", "public-profile")
             findObject(root, { it.optString("username").equals(username, true) && it.has("is_private") })?.let { return it }

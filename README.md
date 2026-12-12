@@ -139,3 +139,9 @@ Trial reels, Instagram-controlled sharing, API risks and device test boundaries.
 
 Instagram is a trademark of Meta Platforms, Inc. This app is not affiliated
 with, endorsed by, or connected to Meta.
+
+## Attribution
+
+Maintainer: **PaRHaM-M0**. Development assistance: **Arena.ai Agent Mode**.
+Aumakua is the application name, not a separate developer. Historic automation
+used an incorrect author address; `.mailmap` documents the corrected attribution.
