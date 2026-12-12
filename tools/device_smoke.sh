@@ -40,16 +40,5 @@ from pathlib import Path
 text = Path('device-smoke/pull.log').read_text(errors='replace')[:2500]
 print('::notice title=Screenshot retrieval::' + text.replace('%', '%25').replace('\n', '%0A'))
 PYPULL
-# Small offline screenshots are also available as check annotations. This lets restricted
-# workspaces inspect the actual app without accessing GitHub's separate blob-storage host.
-python3 - <<'PYIMG'
-from pathlib import Path
-import base64
-for image in sorted(Path('device-smoke').rglob('home-*.jpg')):
-    data = base64.b64encode(image.read_bytes()).decode('ascii')
-    parts = [data[i:i+3000] for i in range(0, len(data), 3000)]
-    for index, part in enumerate(parts):
-        print(f'::notice title=VISUAL|{image.name}|{index}|{len(parts)}::{part}')
-PYIMG
 timeout 20s adb logcat -d > device-smoke/logcat.txt || true
 exit "$result"
