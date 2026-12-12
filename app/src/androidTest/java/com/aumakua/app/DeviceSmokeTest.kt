@@ -5,6 +5,15 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.view.Choreographer
 import androidx.test.core.app.ActivityScenario
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.graphics.luminance
+import org.junit.Rule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -17,6 +26,7 @@ import java.util.concurrent.TimeUnit
 /** Offline device tests: actual app startup and glass rendering, not Instagram success tests. */
 @RunWith(AndroidJUnit4::class)
 class DeviceSmokeTest {
+    @get:Rule val compose = createEmptyComposeRule()
     @Test fun homeAndGlassRenderWithoutCrashing() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
@@ -35,6 +45,22 @@ class DeviceSmokeTest {
                     }
                     assertTrue("UI frame did not render", frame.await(20, TimeUnit.SECONDS))
                 }
+                compose.onNodeWithTag("home-title").assertIsDisplayed()
+                val layouts = mutableListOf<TextLayoutResult>()
+                val action = compose.onNodeWithTag("home-title").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+                assertTrue(action?.invoke(layouts) == true)
+                val titleInk = layouts.first().layoutInput.style.color
+                if (mode == "DARK") assertTrue("Dark title must not be black", titleInk.luminance() > 0.7f)
+                if (mode == "LIGHT") assertTrue("Light title must be dark", titleInk.luminance() < 0.1f)
+                val home = compose.onNodeWithTag("tab-home").getUnclippedBoundsInRoot()
+                val downloads = compose.onNodeWithTag("tab-downloads").getUnclippedBoundsInRoot()
+                assertEquals(home.height.value, downloads.height.value, 0.1f)
+                assertEquals(home.top.value, downloads.top.value, 0.1f)
+                compose.onNodeWithTag("tab-downloads").performClick()
+                val after = compose.onNodeWithTag("tab-downloads").getUnclippedBoundsInRoot()
+                assertEquals("Selected destination cannot jump", downloads.top.value, after.top.value, 0.1f)
+                compose.onNodeWithTag("tab-home").performClick()
+                compose.waitForIdle()
                 instrumentation.waitForIdleSync()
                 val screenshot = instrumentation.uiAutomation.takeScreenshot()
                 assertNotNull("No screenshot", screenshot)

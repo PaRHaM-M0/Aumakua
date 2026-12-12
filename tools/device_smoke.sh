@@ -2,7 +2,9 @@
 # One shell invocation: emulator-runner otherwise executes each script line separately.
 set -uo pipefail
 mkdir -p device-smoke
-./gradlew connectedDebugAndroidTest --stacktrace > device-smoke/gradle-device.log 2>&1
+args=()
+if [ "${LIVE_PUBLIC:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.livePublic=true"); fi
+./gradlew connectedDebugAndroidTest --stacktrace "${args[@]}" > device-smoke/gradle-device.log 2>&1
 result=$?
 tail -80 device-smoke/gradle-device.log
 python3 - <<'PY'
@@ -16,7 +18,7 @@ for report in Path('app/build/outputs/androidTest-results').rglob('TEST-*.xml'):
             text = (problem.text or problem.get('message') or 'Test failure')[:4000]
             text = text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
             print(f'::error title={case.get("name", "Device test")}::{text}')
-    print(f'::notice title=Device test report::{root.get("name")} — tests={root.get("tests")} failures={root.get("failures")} errors={root.get("errors")}')
+    print(f'::notice title=Device test report::{root.get("name")} — tests={root.get("tests")} failures={root.get("failures")} errors={root.get("errors")} skipped={root.get("skipped")}')
 PY
 if [ "$result" -ne 0 ]; then
   echo "::error::Device tests failed; inspect the device-smoke artifact"
