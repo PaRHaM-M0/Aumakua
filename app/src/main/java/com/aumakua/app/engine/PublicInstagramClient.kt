@@ -74,7 +74,13 @@ class PublicInstagramClient(
         val url = (if (isMobile) mobile else web) + path
         val request = Request.Builder().url(url)
         headers(isMobile).forEach { (key, value) -> request.header(key, value) }
-        if (values != null) request.post(FormBody.Builder().apply { values.forEach { (key, value) -> add(key, value) } }.build())
+        if (stage == "guest-bootstrap") {
+            request.header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Sec-Fetch-Site", "none").header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Dest", "document").header("Upgrade-Insecure-Requests", "1")
+                .removeHeader("X-Requested-With")
+        }
+        if (values != null) request.header("Origin", web).post(FormBody.Builder().apply { values.forEach { (key, value) -> add(key, value) } }.build())
         return client.newCall(request.build()).execute().use { response ->
             if (response.code == 429) throw AppError.RateLimited
             if (response.code == 401 || response.code == 403 || response.request.url.encodedPath.startsWith("/accounts/login"))
@@ -107,16 +113,17 @@ class PublicInstagramClient(
         if (root.optString("status") == "fail" || root.has("errors")) throw AppError.PublicAccessBlocked(stage)
         return root
     }
-    private fun graph(id: String, friendly: String, variables: JSONObject): JSONObject {
+    private fun graph(id: String, friendly: String?, variables: JSONObject): JSONObject {
         val values = mutableMapOf("doc_id" to id, "variables" to variables.toString(),
-            "fb_api_caller_class" to "RelayModern", "fb_api_req_friendly_name" to friendly,
+            "fb_api_caller_class" to "RelayModern",
             "server_timestamps" to "true", "__a" to "1", "__user" to "0", "av" to "0")
+        if (friendly != null) values["fb_api_req_friendly_name"] = friendly
         module(context, "LSD")?.optString("token")?.takeIf { it.isNotBlank() }?.let { values["lsd"] = it }
         module(context, "SiteData")?.let { site ->
             for (key in listOf("__spin_r", "__spin_b", "__spin_t")) if (site.has(key)) values[key] = site.optString(key)
             if (site.has("hsi")) values["__hsi"] = site.optString("hsi")
         }
-        return json("/graphql/query", friendly, values)
+        return json("/graphql/query", friendly ?: "public-profile-graphql", values)
     }
     @Synchronized fun profile(username: String): JSONObject {
         require(LinkParser.looksLikeUsername(username) == username)
@@ -125,12 +132,12 @@ class PublicInstagramClient(
             val root = json("/api/v1/users/web_profile_info/?username=$username", "public-profile")
             findObject(root, { it.optString("username").equals(username, true) && it.has("is_private") })?.let { return it }
         } catch (e: AppError) { if (e is AppError.RateLimited) throw e }
-        val search = graph("26347858941511777", "PolarisSearchBoxRefetchableQuery", JSONObject()
+        val search = graph("26347858941511777", null, JSONObject()
             .put("hasQuery", true).put("query", username))
         val user = findObject(search, { it.optString("username").equals(username, true) && (it.has("id") || it.has("pk")) })
             ?: throw AppError.NotFound
         val id = user.optString("pk").ifBlank { user.optString("id") }
-        val root = graph("28036671149327607", "PolarisProfilePageContentQuery", JSONObject()
+        val root = graph("28036671149327607", null, JSONObject()
             .put("id", id).put("enable_integrity_filters", true).put("render_surface", "PROFILE")
             .put("__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider", true)
             .put("__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider", false)

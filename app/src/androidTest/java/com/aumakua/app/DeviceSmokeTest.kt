@@ -69,6 +69,11 @@ class DeviceSmokeTest {
                 File(dir, "home-${Build.VERSION.SDK_INT}-$mode.png").outputStream().use {
                     assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
                 }
+                val thumbnail = Bitmap.createScaledBitmap(screenshot, 360, screenshot.height * 360 / screenshot.width, true)
+                File(dir, "home-${Build.VERSION.SDK_INT}-$mode.jpg").outputStream().use {
+                    assertTrue(thumbnail.compress(Bitmap.CompressFormat.JPEG, 60, it))
+                }
+                thumbnail.recycle()
                 screenshot.recycle()
             }
         }

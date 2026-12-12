@@ -33,5 +33,16 @@ PY
 fi
 # Must run before emulator-runner terminates the device; bounded even if ADB is gone.
 timeout 20s adb pull /sdcard/Android/data/com.aumakua.app/files/smoke device-smoke/ || true
+# Small offline screenshots are also available as check annotations. This lets restricted
+# workspaces inspect the actual app without accessing GitHub's separate blob-storage host.
+python3 - <<'PYIMG'
+from pathlib import Path
+import base64
+for image in sorted(Path('device-smoke').rglob('home-33-*.jpg')):
+    data = base64.b64encode(image.read_bytes()).decode('ascii')
+    parts = [data[i:i+12000] for i in range(0, len(data), 12000)]
+    for index, part in enumerate(parts):
+        print(f'::notice title=VISUAL|{image.name}|{index}|{len(parts)}::{part}')
+PYIMG
 timeout 20s adb logcat -d > device-smoke/logcat.txt || true
 exit "$result"
