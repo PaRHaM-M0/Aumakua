@@ -25,11 +25,13 @@ object PinterestBoards {
         val seenPins = mutableSetOf<String>()
         val seenCursors = mutableSetOf<String>()
         var cursor: String? = null
+        var pages = 0
         while (true) {
             currentCoroutineContext().ensureActive()
             val options = JSONObject().put("board_id", id).put("page_size", 100)
             cursor?.let { options.put("bookmarks", JSONArray(listOf(it))) }
             val page = resource("BoardFeed", options)
+            pages++
             val pins = page.optJSONArray("data") ?: throw AppError.ExternalAccessBlocked("pinterest-board-feed-missing")
             var added = 0
             for (i in 0 until pins.length()) {
@@ -55,7 +57,7 @@ object PinterestBoards {
             val next = page.optString("bookmark").takeUnless { it.isBlank() || it == "null" || it == "-end-" }
             if (next == null) {
                 if (expected >= 0 && seenPins.size.toLong() < expected)
-                    throw AppError.ExternalAccessBlocked("pinterest-board-incomplete")
+                    throw AppError.ExternalAccessBlocked("pinterest-board-incomplete:expected=$expected:seen=${seenPins.size}:pages=$pages:last=${pins.length()}:bookmark=${if (page.has("bookmark")) "present" else "missing"}")
                 break
             }
             if (!seenCursors.add(next) || added == 0)

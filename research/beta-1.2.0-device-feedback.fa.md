@@ -61,3 +61,10 @@
 ### پیگیری اجرای زندهٔ `49016782117`
 ساخت و تست واحد موفق؛ هر دو API29/33 دوباره فقط در دو تست زنده شکست خوردند: YouTube verification و `pinterest-story-media-unavailable`. محدودیت عددی ID دیگر خطای توقف نبود. پین تکی و تست‌های آفلاین موفق ماندند. مسیر HLS برگشتی در story اکنون به همان موتور بومی دانلود/fragment سپرده می‌شود، با URL واقعاً برگشتی و محدود به HTTPS pinimg، بدون ساختن URL پین از شناسهٔ opaque؛ MP4 همچنان مستقیم و resumable است. تست fixture برای story HLS، انتخاب کیفیت و رد origin بیگانه اضافه شد. این تغییر تازه هنوز به تأیید شبکهٔ زنده نیاز دارد.
 همچنین ثبت آرشیو و CAS حالت DONE در یک تراکنش قرار گرفت؛ اگر pause برنده شود، آرشیو به خروجیِ حذف‌شده اشاره نمی‌کند و رکورد دانلود قدیمی همان پست نیز از بین نمی‌رود. تست دستگاه برای rollback این رقابت اضافه شد.
+
+### نتیجهٔ `49017548451` روی `2ce0ba8`
+- تست واحد و ساخت ARM64 موفق؛ APK خام125933475بایت (نه اندازه ZIP)،۲۵۷ELF و۵alignment failure همچنان باقی.
+- API29/33: آزمون جدید rollback آرشیو، smoke بومی/Room/routing موفق؛ دو شکست زنده باقی: `pinterest-board-incomplete` و `youtube-verification`. عبور از parser story به‌معنای موفقیت انتقال HLS نیست؛ آزمون برد در metadata و کنترل تعداد متوقف شد.
+- برای تشخیص قطع pagination در برابر count ناسازگار، diagnostic فقط عدد expected/seen/pages/last و حضور bookmark را ثبت می‌کند؛ متن پاسخ، cursor، token و URL رسانه در log نوشته نمی‌شود. شرط کامل‌بودن حذف/ضعیف نشده است.
+- دریافت artifact با gh در sandbox به EOF روی میزبان storage GitHub خورد؛ APK محلی قابل ارائه ساخته/دانلود نشده است. artifact از صفحهٔ Actions قابل دریافت است.
+- screenshotهای light/dark home و settings اجرای قبلی از annotation بازسازی و بازبینی شدند؛ این‌ها جای آزمون بصری preview پست واقعی یا تأیید کاربر را نمی‌گیرند.

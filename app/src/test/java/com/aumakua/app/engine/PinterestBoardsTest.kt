@@ -86,6 +86,6 @@ class PinterestBoardsTest {
                 else JSONObject().put("data", JSONArray(listOf(pin(1)))).put("bookmark", "-end-")
             }, { error("Not a video") })
             fail("Incomplete board must fail")
-        } catch (e: AppError.ExternalAccessBlocked) { assertEquals("pinterest-board-incomplete", e.stage) }
+        } catch (e: AppError.ExternalAccessBlocked) { assertTrue(e.stage.startsWith("pinterest-board-incomplete:expected=2:seen=1:pages=1")) }
     }
 }
