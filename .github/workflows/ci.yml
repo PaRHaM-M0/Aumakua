@@ -12,6 +12,11 @@ on:
         type: boolean
         default: false
 
+      live_external:
+        description: "Probe public Pinterest and YouTube examples with actual media transfer (network-dependent)"
+        type: boolean
+        default: false
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -138,7 +143,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} bash tools/device_smoke.sh
+          script: LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} bash tools/device_smoke.sh
       # GitHub caps notices per step and truncates each message at 4096 characters.
       - name: Dark visual evidence
         if: always() && matrix.api == 33
