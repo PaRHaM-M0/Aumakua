@@ -7,6 +7,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PublicTransportTest {
+    @Test fun `a later enrichment cannot downgrade known 1080 avatar to 150`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"data":{"user":{"pk":"123","username":"sample","is_private":false,"profile_pic_url":"https://cdn.example/s150x150/a.jpg"}}}"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
+            val original = SessionApi.Profile("123", "sample", null, "https://cdn.example/full.jpg", false, 42L,
+                avatarPixels = 1080L * 1080)
+            val enriched = client.enrichedProfile(original)
+            assertEquals(original.avatarUrl, enriched.avatarUrl)
+            assertEquals(original.avatarPixels, enriched.avatarPixels)
+            assertEquals(1, server.requestCount)
+        }
+    }
     @Test fun `explicit enrichment requests richer data even after HTML identity succeeded`() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""<script>{"user":{"pk":"123","username":"sample","is_private":false,"profile_pic_url":"https://cdn.example/s150x150/a.jpg"}}</script>"""))

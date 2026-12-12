@@ -67,6 +67,7 @@ object ProfileArchiveTransfer {
             // Discovery count, not a fabricated byte-transfer percentage.
             dao.updateProgress(taskId, "RUNNING", 0, posts.size)
         }
+        com.aumakua.app.engine.ProfileArchiveParts.validateCount(profile.mediaCount, posts.size)
         if (posts.isEmpty()) throw AppError.NotFound
         for ((index, part) in com.aumakua.app.engine.ProfileArchiveParts.split(posts).withIndex()) {
             check()

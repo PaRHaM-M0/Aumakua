@@ -13,6 +13,14 @@ class ProfileArchivePartsTest {
             assertEquals(posts, parts.flatten())
         }
     }
+    @Test fun `terminal cursor cannot disguise known truncated profile`() {
+        try { ProfileArchiveParts.validateCount(1201L, 12); fail("Known incomplete feed must not queue as complete") }
+        catch (e: com.aumakua.app.core.AppError.PublicAccessBlocked) {
+            assertTrue(e.stage.startsWith("profile-archive-incomplete"))
+        }
+        ProfileArchiveParts.validateCount(500L, 500)
+        ProfileArchiveParts.validateCount(null, 12)
+    }
     @Test fun `carousel stays intact at boundary`() {
         val carousel = listOf("one.jpg", "two.mp4", "three.jpg")
         val posts = List(499) { listOf("$it.jpg") } + listOf(carousel, listOf("last.jpg"))

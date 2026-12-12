@@ -1,3 +1,8 @@
+## 1.2.0-beta.8 (10) — 2026-12-11
+- Reject a terminal profile feed that contains fewer posts than the known metadata count; never queue a known partial scan as a complete profile archive.
+- Add explicit regression coverage for preservation of a known 1080-pixel avatar on later low-resolution responses.
+- Includes beta.6/.7 profile/archive/embed fixes and live 1000-pixel acceptance probes; live access is not guaranteed by a passing build.
+
 ## 1.2.0-beta.7 (9) — 2026-12-11
 - Preserve known avatar dimensions across enrichment; surface refusal if no useful enrichment was possible.
 - Resolve supported Pinterest embeds from served board data while retaining saved-pin identity and validating extractor destinations.
