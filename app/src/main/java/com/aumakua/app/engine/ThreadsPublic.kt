@@ -110,7 +110,7 @@ object ThreadsPublic {
         if (url == null || servedUrl(url) == null) throw AppError.ExternalAccessBlocked("threads-quality-unavailable")
         val file = File(directory, if (item.isVideo) "media.mp4" else "media.jpg")
         val job = currentCoroutineContext()
-        ResumableFile.download(client, url, file, mapOf("User-Agent" to Http.WEB_USER_AGENT,
+        ResumableFile.downloadCancellable(client, url, file, mapOf("User-Agent" to Http.WEB_USER_AGENT,
             "Referer" to "https://www.threads.com/"), check = { job.ensureActive() }) { bytes, total ->
             if (total > 0) progress(bytes.toFloat() / total)
         }

@@ -268,7 +268,7 @@
     <string name="browser_back">بازگشت</string>
     <string name="browser_retry">تلاش دوباره</string>
     <string name="browser_login">ورود به اینستاگرام</string>
-    <string name="browser_login_hint">درخواست عمومی بدون حساب شما امتحان می‌شود. اینستاگرام ممکن است آن را محدود کند؛ برای پروفایل عمومی ورود اجباری نیست. کالکشن‌های ذخیره‌شده به حساب خودتان نیاز دارند.</string>
+    <string name="browser_login_hint">محتوای عمومی حتی هنگام ورود شما از اتصال مهمان دریافت می‌شود. سشن شما فقط برای محتوای خصوصی پس از تأیید دسترسی استفاده می‌شود. کالکشن‌های ذخیره‌شده به حساب شما نیاز دارند.</string>
     <string name="browser_count">%1$d پست</string>
     <string name="browser_select_all">انتخاب / لغو انتخاب همه</string>
     <string name="browser_zip">دانلود ZIP</string>
@@ -281,7 +281,7 @@
 <string name="watch_options">انتخاب موارد پایش</string>
 <string name="watch_removed_highlights">%1$d هایلایت حذف شد</string>
 <string name="saved_all">همهٔ ذخیره‌شده‌ها</string>
-    <string name="err_public_access_blocked">اینستاگرام دسترسی بدون ورود را روی این اتصال رد کرد؛ مدیایی دریافت نشد. بعداً دوباره امتحان کنید یا از سشن حساب خودتان استفاده کنید. عمومی بودن حساب، دسترسی ناشناس همهٔ مسیرها را تضمین نمی‌کند.</string>
+    <string name="err_public_access_blocked">اینستاگرام دادهٔ عمومی درخواستی را روی اتصال مهمان برنگرداند. از حساب واردشدهٔ شما به‌عنوان جایگزین استفاده نشد. بعداً دوباره امتحان کنید؛ مشخصات دریافت‌شدهٔ پروفایل همچنان نمایش داده می‌شود.</string>
     <string name="profile_posts">پست</string>
     <string name="profile_followers">دنبال‌کننده</string>
     <string name="profile_following">دنبال‌شونده</string>
@@ -327,4 +327,7 @@
     <string name="downloads_eta">زمان تقریبی باقی‌مانده: %1$s</string>
     <string name="downloads_speed">%1$s/ثانیه</string>
     <string name="downloads_processing">آماده‌سازی یا پردازش رسانه…</string>
+    <string name="profile_guest_route">محتوای عمومی · اتصال مهمان</string>
+    <string name="profile_private_route">حساب خصوصی · دریافت محتوا پس از تأیید فالو</string>
+    <string name="profile_avatar_preview">عکس پروفایل · بالاترین نسخهٔ دریافت‌شده</string>
 </resources>

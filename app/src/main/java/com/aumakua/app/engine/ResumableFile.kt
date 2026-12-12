@@ -1,6 +1,7 @@
 package com.aumakua.app.engine
 
 import com.aumakua.app.core.AppError
+import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -11,8 +12,24 @@ import java.security.MessageDigest
 /** Private staging only. A range is appended ONLY with an unchanged strong validator.
  * A server without validators/Range support safely restarts that file, never joins two versions. */
 object ResumableFile {
+    suspend fun downloadCancellable(client: OkHttpClient, url: String, target: File,
+        headers: Map<String, String> = emptyMap(), check: () -> Unit = {},
+        acceptContentType: (String?) -> Boolean = { true }, progress: (Long, Long) -> Unit = { _, _ -> }) = coroutineScope {
+        val active = java.util.concurrent.atomic.AtomicReference<okhttp3.Call?>(null)
+        val context = currentCoroutineContext()
+        val cancellation = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+            try { awaitCancellation() } finally { active.get()?.cancel() }
+        }
+        try {
+            withContext(Dispatchers.IO) {
+                download(client, url, target, headers, { context.ensureActive(); check() }, acceptContentType,
+                    { call -> active.set(call); context.ensureActive() }, progress)
+            }
+        } finally { cancellation.cancelAndJoin() }
+    }
+
     fun download(client: OkHttpClient, url: String, target: File, headers: Map<String, String> = emptyMap(),
-                 check: () -> Unit = {}, acceptContentType: (String?) -> Boolean = { true }, progress: (Long, Long) -> Unit = { _, _ -> }) {
+                 check: () -> Unit = {}, acceptContentType: (String?) -> Boolean = { true }, onCall: (okhttp3.Call) -> Unit = {}, progress: (Long, Long) -> Unit = { _, _ -> }) {
         target.parentFile?.mkdirs()
         val meta = File(target.path + ".resume.json")
         val fingerprint = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -24,7 +41,16 @@ object ResumableFile {
         headers.forEach { (k, v) -> req.header(k, v) }
         if (offset > 0) req.header("Range", "bytes=$offset-").header("If-Range", validator)
         check()
-        client.newCall(req.build()).execute().use { response ->
+        val call = client.newCall(req.build())
+        onCall(call)
+        call.execute().use { response ->
+            if (response.code == 416 && offset > 0) {
+                response.close()
+                meta.delete()
+                target.delete()
+                download(client, url, target, headers, check, acceptContentType, onCall, progress)
+                return
+            }
             if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
             val body = response.body ?: throw AppError.Network
             if (!acceptContentType(body.contentType()?.toString()?.substringBefore(';')))

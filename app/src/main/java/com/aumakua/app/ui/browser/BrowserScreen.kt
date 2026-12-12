@@ -13,6 +13,7 @@ import com.aumakua.app.ui.preview.QualityEntry
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -30,7 +31,7 @@ import kotlinx.coroutines.withContext
 
 /** Profile and saved-collection browser. Public profile/posts are attempted without login;
  * protected endpoints are only requested after the user chooses that content type. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BrowserScreen(
     container: AppContainer,
@@ -52,6 +53,7 @@ fun BrowserScreen(
     var tab by remember { mutableStateOf("posts") }
     var collectionId by remember { mutableStateOf<String?>(null) }
     var collectionName by remember { mutableStateOf("") }
+    var avatarOpen by remember(username) { mutableStateOf(false) }
     var qualityOpen by remember(username) { mutableStateOf(false) }
     var qualityChoices by remember(username) { mutableStateOf(emptyMap<String, Int>()) }
     fun key(post: PostInfo, index: Int) = "${post.mediaId ?: post.permalink}:$index"
@@ -135,6 +137,12 @@ fun BrowserScreen(
         }
     }
 
+    if (avatarOpen) AlertDialog(onDismissRequest = { avatarOpen = false },
+        title = { Text(stringResource(R.string.profile_avatar_preview)) },
+        text = { AsyncImage(profile?.avatarUrl, null, Modifier.fillMaxWidth().aspectRatio(1f),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit) },
+        confirmButton = { TextButton(onClick = { avatarOpen = false }) { Text(stringResource(R.string.quality_done)) } })
+
     LaunchedEffect(username, loggedIn) { fetch(if (username == null) "collections" else "profile") }
     if (qualityOpen) VideoQualityDialog(posts.flatMap { post -> post.items.filter { it.isVideo }.map { item ->
         QualityEntry(key(post, item.index), "${post.ownerUsername} · #${item.index}", item.videoVariants.map { v ->
@@ -153,8 +161,20 @@ fun BrowserScreen(
             profile?.let { p -> item {
                 Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AsyncImage(p.avatarUrl, null, Modifier.size(84.dp))
-                        Text(p.fullName ?: p.username, style = MaterialTheme.typography.headlineMedium)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            AsyncImage(p.avatarUrl, stringResource(R.string.profile_avatar_preview),
+                                Modifier.size(88.dp).then(Modifier.clickable(enabled = p.avatarUrl != null) { avatarOpen = true })
+                                    .then(Modifier.clip(androidx.compose.foundation.shape.CircleShape)),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                            Column(Modifier.weight(1f)) {
+                                Text(p.fullName ?: p.username, style = MaterialTheme.typography.headlineSmall)
+                                Text("@${p.username}", style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                        Text(stringResource(if (!p.privacyKnown) R.string.profile_public_metadata_only
+                            else if (p.isPrivate) R.string.profile_private_route else R.string.profile_guest_route),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             listOf(p.mediaCount to R.string.profile_posts, p.followerCount to R.string.profile_followers,
                                 p.followingCount to R.string.profile_following).forEach { (value, label) ->
@@ -177,7 +197,7 @@ fun BrowserScreen(
                 }
             } }
             if (username != null && profile?.privacyKnown == true && (profile?.isPrivate == false || loggedIn)) item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("posts" to R.string.watch_posts, "stories" to R.string.watch_stories,
                         "highlights" to R.string.watch_highlights).forEach { (key, label) ->
                         FilterChip(selected = tab == key, onClick = { fetch(key) }, enabled = !busy,

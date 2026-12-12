@@ -64,9 +64,10 @@ object ExternalTransfer {
                 val cached = saved?.optString("name")?.takeIf { it.matches(Regex("media\\.[A-Za-z0-9]+")) }
                     ?.let { File(directory, it) }?.takeIf { it.isFile && it.length() > 0 && it.length() == saved.optLong("size") }
                 val fraction = java.util.concurrent.atomic.AtomicReference(0.0)
+                val native = java.util.concurrent.atomic.AtomicReference<NativeProgress?>(null)
                 val file = cached ?: coroutineScope {
                     val transfer = async {
-                        ExternalEngine.download(context, link, item, choice(item), directory) { value ->
+                        ExternalEngine.download(context, link, item, choice(item), directory, stats = { native.set(it) }) { value ->
                             job.ensureActive()
                             if (worker.isStopped || !currentAttempt()) throw CancellationException("Canceled")
                             fraction.set(value.toDouble().coerceIn(0.0, 1.0))
@@ -78,8 +79,16 @@ object ExternalTransfer {
                             val bytes = directory.listFiles().orEmpty().filter { it.isFile && it.name.startsWith("media.") }
                                 .sumOf { it.length() }
                             val overall = (index + fraction.get()) / media.size
-                            meter.sample(completedBytes + bytes, -1, overall)
+                            val measured = native.get()
+                            if (measured == null) meter.sample(completedBytes + bytes, -1, overall)
+                            else {
+                                // yt-dlp measures network bytes/s; never count local mux/copy bytes as network speed.
+                                val eta = measured.eta
+                                dao.telemetry(taskId, measured.speed, eta, completedBytes + measured.bytes, measured.total)
+                            }
                             dao.updateProgress(taskId, "RUNNING", (overall * 90).toInt(), index)
+                            runCatching { androidx.core.app.NotificationManagerCompat.from(context)
+                                .notify(notificationId, notification((overall * 90).toInt())) }
                             delay(500)
                         }
                     }
@@ -147,7 +156,8 @@ object ExternalTransfer {
             checkOwnership()
             container.archiveRepo.archivePost(post, exported.map { it.toString() }, container.settings.autoMetadata)
             dao.updateProgress(taskId, "RUNNING", 100, media.size)
-            dao.updateFinished(taskId, "DONE", System.currentTimeMillis(), null, null, exported.first().toString())
+            if (dao.finishActive(taskId, "DONE", System.currentTimeMillis(), null, null, exported.first().toString()) != 1)
+                throw CancellationException("Task paused before publication")
             success = true
         } finally {
             if (!success) exported.forEach { container.downloader.discard(it) }

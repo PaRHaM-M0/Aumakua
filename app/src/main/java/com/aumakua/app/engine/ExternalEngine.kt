@@ -42,20 +42,28 @@ object ExternalEngine {
         .addOption("--retries", 2).addOption("--fragment-retries", 2)
         .addOption("--use-extractors", "youtube.*,twitter.*,pinterest.*,tiktok.*")
 
-    private suspend fun execute(request: YoutubeDLRequest, progress: (Float) -> Unit = {}, transfer: Boolean = false): String = coroutineScope {
+    private suspend fun execute(request: YoutubeDLRequest, progress: (Float) -> Unit = {}, transfer: Boolean = false, stats: (NativeProgress) -> Unit = {}): String = coroutineScope {
         val id = UUID.randomUUID().toString() // internal only; never a URL, username or shell fragment
-        var lastActivity = android.os.SystemClock.elapsedRealtime()
+        val lastActivity = java.util.concurrent.atomic.AtomicLong(android.os.SystemClock.elapsedRealtime())
         val watchdog = if (transfer) launch {
             while (isActive) {
                 delay(1000)
-                if (android.os.SystemClock.elapsedRealtime() - lastActivity > 180_000) {
+                if (android.os.SystemClock.elapsedRealtime() - lastActivity.get() > 180_000) {
                     withContext(Dispatchers.IO) { YoutubeDL.destroyProcessById(id) }
                     throw AppError.ExternalAccessBlocked("transfer-stalled")
                 }
             }
         } else null
         val work = async(Dispatchers.IO) {
-            try { YoutubeDL.execute(request, id, transfer) { percent, _, _ -> lastActivity = android.os.SystemClock.elapsedRealtime(); if (percent >= 0) progress(percent / 100f) }.out }
+            try { YoutubeDL.execute(request, id, transfer) { percent, _, line ->
+                lastActivity.set(android.os.SystemClock.elapsedRealtime())
+                val measured = NativeProgress.parse(line)
+                if (measured != null) {
+                    stats(if (measured.total > 0 && measured.bytes >= measured.total) measured.copy(speed = 0, eta = -1) else measured)
+                    progress(measured.fraction)
+                } else if (line.startsWith("[Merger]") || line.startsWith("[Fixup")) stats(NativeProgress(0, -1, 0, -1))
+                else if (percent >= 0) progress(percent / 100f)
+            }.out }
             catch (_: YoutubeDL.CanceledException) { throw CancellationException("Media transfer canceled") }
             catch (e: com.yausername.youtubedl_android.YoutubeDLException) {
                 // Upstream errors can contain signed URLs, tokens and request details. Do not persist them.
@@ -139,20 +147,23 @@ object ExternalEngine {
     }
 
     suspend fun download(context: Context, link: ServiceLinks.Link, item: ExternalMedia, edge: Int?,
-                         directory: File, progress: (Float) -> Unit): File = mutex.withLock {
-        withContext(Dispatchers.IO) {
-            directory.mkdirs()
-            if (link.service == ServiceLinks.Service.THREADS) {
-                return@withContext ThreadsPublic.download(item, edge, directory, progress)
-            }
-            if (link.service == ServiceLinks.Service.PINTEREST && !item.isVideo)
-                return@withContext PinterestPublic.download(item, directory, progress)
+                         directory: File, stats: (NativeProgress) -> Unit = {}, progress: (Float) -> Unit): File {
+        directory.mkdirs()
+        // Direct HTTP transfers do not occupy the native-engine lock or wait behind muxing.
+        if (link.service == ServiceLinks.Service.THREADS) return withContext(Dispatchers.IO) {
+            ThreadsPublic.download(item, edge, directory, progress)
+        }
+        if (link.service == ServiceLinks.Service.PINTEREST && !item.isVideo) return withContext(Dispatchers.IO) {
+            PinterestPublic.download(item, directory, progress)
+        }
+        return mutex.withLock { withContext(Dispatchers.IO) {
             init(context)
             val source = item.sourceUrl?.let { ServiceLinks.parse(it) }
             if (item.sourceUrl != null && (source == null || source.service != link.service || ServiceLinks.isPinterestBoard(source)))
                 throw AppError.ExternalAccessBlocked("invalid-pin-source")
             val normalized = normalize(source ?: link)
             val req = request(normalized).addOption("--no-simulate").addOption("--newline")
+                .addOption("--progress").addOption("--no-color").addOption("--progress-template", NativeProgress.TEMPLATE)
                 .addOption("--continue").addOption("--part").addOption("--concurrent-fragments", 4)
                 .addOption("--no-write-info-json").addOption("--no-write-thumbnail")
                 .addOption("--no-write-subs").addOption("--no-write-auto-subs")
@@ -162,12 +173,12 @@ object ExternalEngine {
                 req.addOption("--format", ExternalMetadata.selector(edge, item.hasAudio))
                     .addOption("--merge-output-format", "mkv")
             }
-            execute(req, progress, transfer = true)
+            execute(req, progress, transfer = true, stats = stats)
             val files = directory.listFiles().orEmpty().filter { it.isFile && it.name.startsWith("media.") &&
                 it.extension in setOf("mp4", "mkv", "webm", "mov", "jpg", "jpeg", "png", "webp", "gif") }
             if (files.size != 1 || files.single().length() == 0L) throw AppError.ExternalAccessBlocked("incomplete-media-output")
             files.single()
-        }
+        } }
     }
 
     private fun safeId(id: String): String {

@@ -78,7 +78,7 @@ object PinterestPublic {
             it in setOf("jpg", "jpeg", "png", "webp", "gif")
         } ?: "jpg"
         val file = File(directory, "media.$ext")
-        ResumableFile.download(client, url, file, mapOf("User-Agent" to Http.WEB_USER_AGENT),
+        ResumableFile.downloadCancellable(client, url, file, mapOf("User-Agent" to Http.WEB_USER_AGENT),
             check = { job.ensureActive() }, acceptContentType = { it?.startsWith("image/") == true }) { bytes, total ->
             if (total > 0) progress(bytes.toFloat() / total)
         }

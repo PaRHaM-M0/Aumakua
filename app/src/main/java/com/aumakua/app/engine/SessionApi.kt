@@ -123,14 +123,21 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         return publicClient.profileMetadata(clean)
     }
 
+    private val privatePermissions = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
     private fun privateAccess(profile: Profile): Boolean {
         if (!profile.privacyKnown) throw AppError.PublicAccessBlocked("privacy-not-confirmed")
         if (!profile.isPrivate) return false
         requireSession()
         val own = session.userId() == profile.id
+        val key = "${session.userId()}:${profile.id}"
+        privatePermissions[key]?.takeIf { System.currentTimeMillis() - it.first < 30_000 }?.let {
+            return InstagramAccessPolicy.route(true, true, true, it.second, own) == InstagramAccessPolicy.Route.FOLLOWED_PRIVATE
+        }
         val following = if (own) true else getJson(
             "https://i.instagram.com/api/v1/friendships/show/${profile.id}/", web = false)
             .let { (it.optJSONObject("friendship_status") ?: it).optBoolean("following", false) }
+        if (privatePermissions.size > 256) privatePermissions.clear()
+        privatePermissions[key] = System.currentTimeMillis() to following
         return InstagramAccessPolicy.route(true, true, true, following, own) == InstagramAccessPolicy.Route.FOLLOWED_PRIVATE
     }
 
@@ -156,6 +163,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             val url = ProfileParser.avatarUrl(candidates) ?: profile.avatarUrl
             profile.copy(avatarUrl = url)
         } catch (_: AppError) { profile }
+        catch (_: java.io.IOException) { profile }
         return ProfileMedia.avatar(enriched)
     }
 

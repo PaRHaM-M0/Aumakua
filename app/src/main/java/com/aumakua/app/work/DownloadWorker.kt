@@ -77,7 +77,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             if (currentAttempt() && dao.getById(taskId)?.state !in setOf("PAUSED", "CANCELED")) {
                 val error = AppError.fromThrowable(e)
                 if (error is AppError.RateLimited) container.settings.publicRetryAfterAt = System.currentTimeMillis() + 60_000
-                dao.updateFinished(taskId, "FAILED", System.currentTimeMillis(), error.messageKey, error.detail, null)
+                dao.finishActive(taskId, "FAILED", System.currentTimeMillis(), error.messageKey, error.detail, null)
             }
             Result.success() // a failed item must not poison a legacy WorkManager batch chain
         } finally {

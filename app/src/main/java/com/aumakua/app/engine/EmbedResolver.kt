@@ -282,11 +282,10 @@ class EmbedResolver(private val publicClient: PublicInstagramClient = PublicInst
             }
 
             // ---- id / shortcode ----
-            val mediaId = when {
-                n.has("id") && !n.isNull("id") -> n.getString("id")
-                n.has("pk") && !n.isNull("pk") -> n.getString("pk")
-                else -> runCatching { LinkParser.mediaIdFromShortcode(code) }.getOrNull()
-            }
+            val mediaId = sequenceOf("pk", "id").map { n.optString(it) }
+                .firstOrNull { it.matches(Regex("[0-9]+(?:_[0-9]+)?")) }
+                ?: runCatching { LinkParser.mediaIdFromShortcode(code) }.getOrNull()
+
             val shortcode = when {
                 n.has("shortcode") -> n.getString("shortcode")
                 n.has("code") -> n.getString("code")

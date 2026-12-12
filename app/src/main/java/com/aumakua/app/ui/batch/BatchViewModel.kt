@@ -61,9 +61,9 @@ class BatchViewModel(private val container: AppContainer) : ViewModel() {
             SettingsRepository.Quality.HIGHEST, true))
         entries.forEachIndexed { ei, entry ->
             val media = entry.external.filterIndexed { index, _ -> selected.isEmpty() || key(ei, -1, index) in selected }
-            if (media.isNotEmpty()) DownloadLauncher.launchExternal(container, ServiceLinks.parse(entry.url)!!,
-                media.first().collectionName ?: media.first().title, media.map { it.id }.toSet(), zip, null,
-                entry.external.mapIndexedNotNull { index, item -> choices[key(ei, -1, index)]?.let { item.id to it } }.toMap())
+            if (media.isNotEmpty()) DownloadLauncher.launchExternal(container, entry.url,
+                media.first().collectionName ?: media.first().title, media.map { it.id }.toSet(),
+                entry.external.mapIndexedNotNull { index, item -> choices[key(ei, -1, index)]?.let { item.id to it } }.toMap(), zip)
         }
     }
     companion object {

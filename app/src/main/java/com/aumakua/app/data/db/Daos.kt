@@ -59,6 +59,9 @@ interface ArchiveDao {
 
 @Dao
 interface DownloadDao {
+    @Query("UPDATE download_tasks SET state = :state, finishedAt = :now, errorKey = :errorKey, errorDetail = :errorDetail, outputPath = :output, bytesPerSecond = 0, etaSeconds = -1 WHERE id = :id AND state = 'RUNNING'")
+    suspend fun finishActive(id: Long, state: String, now: Long, errorKey: String?, errorDetail: String?, output: String?): Int
+
     @Query("UPDATE download_tasks SET bytesPerSecond = :speed, etaSeconds = :eta, transferredBytes = :bytes, transferTotalBytes = :total WHERE id = :id AND state = 'RUNNING'")
     suspend fun telemetry(id: Long, speed: Long, eta: Long, bytes: Long, total: Long)
 

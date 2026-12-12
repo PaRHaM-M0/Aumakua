@@ -268,7 +268,7 @@
     <string name="browser_back">Back</string>
     <string name="browser_retry">Retry</string>
     <string name="browser_login">Sign in to Instagram</string>
-    <string name="browser_login_hint">Public requests are tried without your account. Instagram may still restrict access; signing in is optional for public profiles. Saved collections require your own account.</string>
+    <string name="browser_login_hint">Public content uses a separate guest connection, even when you are signed in. Your session is used for private content only after access is verified. Saved collections require your account.</string>
     <string name="browser_count">%1$d media posts</string>
     <string name="browser_select_all">Select / deselect all</string>
     <string name="browser_zip">Download ZIP</string>
@@ -281,7 +281,7 @@
 <string name="watch_options">Watch options</string>
 <string name="watch_removed_highlights">%1$d highlights removed</string>
 <string name="saved_all">All saved</string>
-    <string name="err_public_access_blocked">Instagram declined anonymous access from this connection. No media was returned. Retry later or use your own Instagram session; a public account does not guarantee every endpoint allows anonymous access.</string>
+    <string name="err_public_access_blocked">Instagram did not return the requested public data on the guest connection. Your signed-in account was not used as a fallback. Retry later; available profile details remain visible.</string>
     <string name="profile_posts">Posts</string>
     <string name="profile_followers">Followers</string>
     <string name="profile_following">Following</string>
@@ -327,4 +327,7 @@
     <string name="downloads_eta">Estimated remaining: %1$s</string>
     <string name="downloads_speed">%1$s/s</string>
     <string name="downloads_processing">Preparing or processing media…</string>
+    <string name="profile_guest_route">Public content · guest connection</string>
+    <string name="profile_private_route">Private account · media requires verified following</string>
+    <string name="profile_avatar_preview">Profile picture · highest returned rendition</string>
 </resources>

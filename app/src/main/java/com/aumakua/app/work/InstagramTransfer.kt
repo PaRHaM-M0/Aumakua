@@ -56,7 +56,7 @@ object InstagramTransfer {
                     val expected = runCatching { marker.readText().toLong() }.getOrNull()
                     if (expected == null || expected <= 0 || expected != target.length()) {
                         marker.delete()
-                        ResumableFile.download(Http.client, url, target, mapOf("User-Agent" to Http.WEB_USER_AGENT,
+                        ResumableFile.downloadCancellable(Http.client, url, target, mapOf("User-Agent" to Http.WEB_USER_AGENT,
                             "Referer" to "https://www.instagram.com/"), ::check) { bytes, total ->
                             check()
                             val fraction = if (total > 0) bytes.toDouble() / total else 0.0
@@ -64,8 +64,18 @@ object InstagramTransfer {
                             val now = android.os.SystemClock.elapsedRealtime()
                             if (now - lastProgress >= 500) {
                                 lastProgress = now
-                                runBlocking { dao.updateProgress(taskId, "RUNNING", ((done + fraction) / totalItems * 95).toInt(), done) }
+                                val percent = ((done + fraction) / totalItems * 95).toInt()
+                                runBlocking { dao.updateProgress(taskId, "RUNNING", percent, done) }
+                                runCatching { androidx.core.app.NotificationManagerCompat.from(context).notify(nid,
+                                    NotificationHelper.progressNotification(context, nid, task.title,
+                                        context.getString(R.string.status_running), percent)) }
                             }
+                        }
+                        if (item.isVideo) ExternalTransfer.validateTracks(target, requireAudio = false)
+                        else {
+                            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            android.graphics.BitmapFactory.decodeFile(target.absolutePath, bounds)
+                            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw AppError.Unknown("Invalid image response")
                         }
                         marker.writeText(target.length().toString())
                     }
@@ -117,7 +127,8 @@ object InstagramTransfer {
             }
             check()
             dao.updateProgress(taskId, "RUNNING", 100, totalItems)
-            dao.updateFinished(taskId, "DONE", System.currentTimeMillis(), null, null, outputs.first().toString())
+            if (dao.finishActive(taskId, "DONE", System.currentTimeMillis(), null, null, outputs.first().toString()) != 1)
+                throw CancellationException("Task paused before publication")
             success = true
         } finally {
             if (!success) outputs.forEach { container.downloader.discard(it) }
