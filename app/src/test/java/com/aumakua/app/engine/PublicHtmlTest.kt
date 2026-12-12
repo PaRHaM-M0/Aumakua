@@ -12,7 +12,7 @@ class PublicHtmlTest {
               "caption":{"text":"public caption"},"user":{"username":"sample"},
               "video_versions":[{"url":"https://cdn.example/video.mp4","width":1080,"height":1920}],
               "image_versions2":{"candidates":[{"url":"https://cdn.example/poster.jpg","width":1080,"height":1920}]}}
-            }}}]]]]}</script>"""
+            }}}]]]}</script>"""
         val post = EmbedResolver().postFromHtml(html, "Example", kind)
         assertNotNull(post)
         assertTrue(post!!.items.first().isVideo)

@@ -27,7 +27,7 @@
     <string name="nav_settings">تنظیمات</string>
 
     <!-- Home -->
-    <string name="home_link_hint">لینک پست یا ریلز اینستاگرام را بچسبانید</string>
+    <string name="home_link_hint">لینک اینستاگرام یا نام کاربری</string>
     <string name="home_paste">چسباندن</string>
     <string name="home_preview">پیش‌نمایش</string>
     <string name="home_clipboard_empty">لینک اینستاگرامی در کلیپ‌بورد پیدا نشد</string>
@@ -117,7 +117,7 @@
     <!-- Monitor -->
     <string name="monitor_title">پایش</string>
     <string name="monitor_add_page">افزودن پیج</string>
-    <string name="monitor_username_hint">نام کاربری (بدون @)</string>
+    <string name="monitor_username_hint">نام کاربری یا لینک پروفایل</string>
     <string name="monitor_pages">پیج‌های تحت پایش</string>
     <string name="monitor_active">فعال</string>
     <string name="monitor_inactive">متوقف</string>

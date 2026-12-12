@@ -27,7 +27,7 @@
     <string name="nav_settings">Settings</string>
 
     <!-- Home -->
-    <string name="home_link_hint">Paste an Instagram post or Reel link</string>
+    <string name="home_link_hint">Instagram link or username</string>
     <string name="home_paste">Paste</string>
     <string name="home_preview">Preview</string>
     <string name="home_clipboard_empty">No Instagram link found in the clipboard</string>
@@ -117,7 +117,7 @@
     <!-- Monitor -->
     <string name="monitor_title">Monitor</string>
     <string name="monitor_add_page">Add page</string>
-    <string name="monitor_username_hint">Username (without @)</string>
+    <string name="monitor_username_hint">Username or profile link</string>
     <string name="monitor_pages">Monitored pages</string>
     <string name="monitor_active">Active</string>
     <string name="monitor_inactive">Paused</string>
