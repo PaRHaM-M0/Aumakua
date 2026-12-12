@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
@@ -101,10 +102,16 @@ fun PreviewScreen(
     var selectionMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<Int>()) }
     var zipMode by remember { mutableStateOf(false) }
-    var showDetails by remember { mutableStateOf(false) }
+    var showDetails by remember { mutableStateOf(true) }
+    var qualityOpen by remember(url) { mutableStateOf(false) }
+    var qualityChoices by remember(url) { mutableStateOf(emptyMap<String, Int>()) }
     var showQualityNote by remember { mutableStateOf(false) }
 
     LaunchedEffect(url) { vm.load() }
+    LaunchedEffect(url, state is PreviewViewModel.State.Loaded) {
+        val loaded = state as? PreviewViewModel.State.Loaded
+        if (loaded != null) showDetails = loaded.post.type != com.aumakua.app.engine.PostType.HIGHLIGHT
+    }
     LaunchedEffect(started) {
         if (started) onDownloadStarted()
     }
@@ -113,26 +120,32 @@ fun PreviewScreen(
     val copiedLabel = stringResource(R.string.preview_caption_copied)
     val startedLabel = stringResource(R.string.preview_started)
 
+    val qualityItems = (state as? PreviewViewModel.State.Loaded)?.post?.items.orEmpty().filter { it.isVideo }
+    if (qualityOpen) VideoQualityDialog(qualityItems.map { item ->
+        QualityEntry(item.index.toString(), "#${item.index}", item.videoVariants.map { variant ->
+            if (variant.width > 0 && variant.height > 0) minOf(variant.width, variant.height)
+            else maxOf(variant.width, variant.height)
+        }.filter { it > 0 })
+    }, qualityChoices, { id, edge -> qualityChoices = qualityChoices + (id to edge) }, { qualityOpen = false })
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.preview_title)) },
                 actions = {
-                    if (selectionMode && state is PreviewViewModel.State.Loaded) {
+                    if (qualityItems.isNotEmpty()) IconButton(onClick = { qualityOpen = true }) {
+                        Icon(Icons.Default.Settings, stringResource(R.string.video_quality))
+                    }
+                    if (state is PreviewViewModel.State.Loaded) {
                         TextButton(onClick = {
                             val post = (state as PreviewViewModel.State.Loaded).post
-                            selected = if (selected.size == post.items.size) emptySet()
-                            else post.items.map { it.index }.toSet()
-                        }) {
-                            Text(
-                                if (selected.size ==
-                                    (state as PreviewViewModel.State.Loaded).post.items.size
-                                ) {
-                                    stringResource(R.string.clear_selection)
-                                } else {
-                                    stringResource(R.string.select_all)
-                                },
-                            )
+                            selectionMode = true
+                            selected = post.items.map { it.index }.toSet()
+                        }) { Text(stringResource(R.string.select_all)) }
+                        TextButton(onClick = {
+                            selected = emptySet()
+                            selectionMode = false
+                        }, enabled = selected.isNotEmpty()) {
+                            Text(stringResource(R.string.clear_selection))
                         }
                     }
                 },
@@ -190,9 +203,8 @@ fun PreviewScreen(
                         selected = if (idx in selected) selected - idx else selected + idx
                     },
                     onTap = { idx ->
-                        if (selectionMode) {
-                            selected = if (idx in selected) selected - idx else selected + idx
-                        }
+                        selectionMode = true
+                        selected = if (idx in selected) selected - idx else selected + idx
                     },
                     onToggleZip = { zipMode = it },
                     onToggleDetails = { showDetails = !showDetails },
@@ -210,7 +222,7 @@ fun PreviewScreen(
                         }
                     },
                     onDownload = {
-                        vm.download(s.post, selected, zipMode)
+                        vm.download(s.post, selected, zipMode, qualityChoices)
                         scope.launch { snackbar.showSnackbar(startedLabel) }
                     },
                 )
@@ -388,13 +400,6 @@ private fun LoadedContent(
                             onCopyCaption = onCopyCaption,
                             onOpenUrl = onOpenUrl,
                         )
-                    } else if (!post.caption.isNullOrBlank()) {
-                        Text(
-                            post.caption,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
             }
@@ -421,11 +426,11 @@ private fun LoadedContent(
                 }
                 Button(
                     onClick = onDownload,
-                    enabled = selected.isNotEmpty(),
+                    enabled = post.items.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        if (selected.size > 1) {
+                        if (selected.isNotEmpty()) {
                             stringResource(R.string.preview_download_selected)
                         } else {
                             stringResource(R.string.preview_download_all)

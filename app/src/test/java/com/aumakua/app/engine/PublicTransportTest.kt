@@ -1,0 +1,82 @@
+package com.aumakua.app.engine
+
+import com.aumakua.app.core.AppError
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Assert.*
+import org.junit.Test
+
+class PublicTransportTest {
+    @Test fun `served HTML profile never needs restricted profile API`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""<script type="application/json">{"data":{"user":{"id":"123","username":"sample","is_private":true,"profile_pic_url_hd":"https://cdn.example/photo.jpg","follower_count":24}}}</script>"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val profile = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base).profileMetadata("sample")
+            assertEquals(24L, profile.followerCount)
+            assertEquals(1, server.requestCount)
+        }
+    }
+    @Test fun `profile uses www web endpoint and forwards guest cookie and CSRF context`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().addHeader("Set-Cookie", "csrftoken=guest; Path=/")
+                .setBody("""<script>["LSD",[],{"token":"guest-lsd"},1];</script>"""))
+            server.enqueue(MockResponse().setBody("""{"data":{"user":{"id":"123","username":"sample","is_private":true,"follower_count":24}}}"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
+            assertEquals("123", client.profile("sample").getString("id"))
+            assertEquals("/sample/", server.takeRequest().path)
+            val request = server.takeRequest()
+            assertEquals("/api/v1/users/web_profile_info/?username=sample", request.path)
+            assertTrue(request.getHeader("Cookie").orEmpty().contains("csrftoken=guest"))
+            assertEquals("guest", request.getHeader("X-CSRFToken"))
+            assertEquals("guest-lsd", request.getHeader("X-FB-LSD"))
+        }
+    }
+    @Test fun `HTTP 403 is an explicit anonymous-access denial not missing profile or empty success`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(403))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            try {
+                PublicInstagramClient(PublicInstagramClient.guestClient(), base, base).publicJson("/api/v1/test/")
+                fail("Expected denial")
+            } catch (e: AppError.PublicAccessBlocked) { assertEquals("public-profile-media", e.stage) }
+        }
+    }
+    @Test fun `HTTP 429 remains rate limited rather than triggering more retries`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(429)); server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            try {
+                PublicInstagramClient(PublicInstagramClient.guestClient(), base, base).profile("sample")
+                fail("Expected rate limit")
+            } catch (_: AppError.RateLimited) { assertEquals(1, server.requestCount) }
+        }
+    }
+    @Test fun `denied guest connection is not hammered by repeated profile retries`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(403))
+            server.enqueue(MockResponse().setResponseCode(403)); server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
+            repeat(3) {
+                try { client.profileMetadata("sample"); fail("Expected access denial") }
+                catch (_: AppError.PublicAccessBlocked) { }
+            }
+            assertEquals(2, server.requestCount)
+        }
+    }
+    @Test fun `HTML denial does not suppress independent public profile API`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(403))
+            server.enqueue(MockResponse().setBody("""{"data":{"user":{"id":"123","username":"sample","is_private":false}}}"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
+            assertEquals("123", client.profileMetadata("sample").id)
+            assertEquals(2, server.requestCount)
+        }
+    }
+}

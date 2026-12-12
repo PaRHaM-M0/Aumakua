@@ -10,7 +10,7 @@ import java.util.Locale
  */
 class SettingsRepository(context: Context) {
 
-    enum class ThemeMode { SYSTEM, LIGHT, DARK }
+    enum class ThemeMode { SYSTEM, LIGHT, DARK, LIQUID_GLASS }
     enum class Language { SYSTEM, FA, EN }
     enum class CalendarType { JALALI, GREGORIAN }
     enum class Quality { HIGHEST, MAX_1080, MAX_720, MAX_480 }
@@ -30,8 +30,8 @@ class SettingsRepository(context: Context) {
 
     var calendarType: CalendarType
         get() = runCatching {
-            CalendarType.valueOf(prefs.getString(KEY_CALENDAR, CalendarType.JALALI.name)!!)
-        }.getOrDefault(CalendarType.JALALI)
+            CalendarType.valueOf(prefs.getString(KEY_CALENDAR, CalendarType.GREGORIAN.name)!!)
+        }.getOrDefault(CalendarType.GREGORIAN)
         set(v) = prefs.edit().putString(KEY_CALENDAR, v.name).apply()
 
     val timeZoneId: String
@@ -45,10 +45,6 @@ class SettingsRepository(context: Context) {
         get() = runCatching { Quality.valueOf(prefs.getString(KEY_QUALITY, Quality.HIGHEST.name)!!) }
             .getOrDefault(Quality.HIGHEST)
         set(v) = prefs.edit().putString(KEY_QUALITY, v.name).apply()
-
-    var zipPostCount: Int
-        get() = prefs.getInt(KEY_ZIP_COUNT, 12)
-        set(v) = prefs.edit().putInt(KEY_ZIP_COUNT, v).apply()
 
     var autoMetadata: Boolean
         get() = prefs.getBoolean(KEY_AUTO_META, true)
@@ -66,6 +62,10 @@ class SettingsRepository(context: Context) {
         get() = prefs.getLong(KEY_LAST_UPDATE_CHECK, 0L)
         set(v) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK, v).apply()
 
+    var publicRetryAfterAt: Long
+        get() = prefs.getLong("public_retry_after", 0L)
+        set(v) = prefs.edit().putLong("public_retry_after", v).apply()
+
     companion object {
         private const val KEY_THEME = "theme_mode"
         private const val KEY_LANG = "language"
@@ -73,7 +73,6 @@ class SettingsRepository(context: Context) {
         private const val KEY_TZ = "timezone"
         private const val KEY_STATS = "show_stats"
         private const val KEY_QUALITY = "default_quality"
-        private const val KEY_ZIP_COUNT = "zip_post_count"
         private const val KEY_AUTO_META = "auto_metadata"
         private const val KEY_NOTIFY_POST = "notify_new_post"
         private const val KEY_NOTIFY_STORY = "notify_new_story"

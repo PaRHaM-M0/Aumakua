@@ -41,6 +41,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Prepare hash-locked media engine
+        run: python3 tools/prepare_media_engine.py
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
@@ -70,7 +73,15 @@ jobs:
 
       - name: Build signed release APK
         shell: bash
-        run: ./gradlew assembleRelease --stacktrace 2>&1 | tee gradle-release.log
+        run: ./gradlew assembleRelease -PreleaseAbiSplits=true --stacktrace 2>&1 | tee gradle-release.log
+
+      - name: Enforce native 16KB alignment release gate
+        run: |
+          set -euo pipefail
+          for ABI in arm64-v8a x86_64; do
+            python3 tools/audit_native.py "app/build/outputs/apk/release/app-${ABI}-release.apk" --require16k
+            cp app/build/reports/native-audit.json "app/build/reports/native-audit-${ABI}.json"
+          done
 
       - name: Verify APK signature matches pinned signer
         shell: bash
@@ -79,7 +90,8 @@ jobs:
           exec 2>&1
           echo "== diagnostics =="
           ls -la app/build/outputs/apk/release/ || true
-          APK=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -n1 || true)
+          for ABI in arm64-v8a x86_64; do
+          APK="app/build/outputs/apk/release/app-${ABI}-release.apk"
           echo "APK=${APK:-<none>}"
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           APKSIGNER=$(find "$SDK/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n1 || true)
@@ -98,23 +110,23 @@ jobs:
           echo "ACTUAL=${ACTUAL:-<none>}"
           [ -n "$ACTUAL" ] || fail "no certificate digest in apksigner output (APK not signed?)"
           [ "$ACTUAL" = "$EXPECTED" ] || fail "signer mismatch: actual=$ACTUAL expected=$EXPECTED"
-          echo "Signature OK: $ACTUAL"
+          echo "Signature OK ($ABI): $ACTUAL"
+          done
 
       - name: Package artifacts
         id: package
         run: |
           TAG="${{ steps.version.outputs.tag }}"
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -n1)
-          OUT="dist/Aumakua-${TAG}.apk"
+          set -euo pipefail
           mkdir -p dist
-          cp "$APK" "$OUT"
-          # Also keep the plain Aumakua-vX.Y.Z.apk canonical name inside the asset.
-          SHA=$(sha256sum "$OUT" | cut -d' ' -f1)
-          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
-          echo "asset=Aumakua-${TAG}.apk" >> "$GITHUB_OUTPUT"
-          printf '%s  %s\n' "$SHA" "Aumakua-${TAG}.apk" > "dist/Aumakua-${TAG}.apk.sha256"
-          echo "Built $OUT"
-          echo "SHA256: $SHA"
+          for ABI in arm64-v8a x86_64; do
+            APK="app/build/outputs/apk/release/app-${ABI}-release.apk"
+            OUT="dist/Aumakua-${TAG}-${ABI}.apk"
+            cp "$APK" "$OUT"
+            SHA=$(sha256sum "$OUT" | cut -d' ' -f1)
+            printf '%s  %s\n' "$SHA" "$(basename "$OUT")" > "$OUT.sha256"
+            echo "Built $OUT ($(stat -c%s "$OUT") bytes); SHA256: $SHA"
+          done
 
       - name: Extract release notes from CHANGELOG
         id: notes
@@ -139,8 +151,8 @@ jobs:
           name: Aumakua ${{ steps.version.outputs.tag }}
           body_path: dist/notes.md
           files: |
-            dist/Aumakua-${{ steps.version.outputs.tag }}.apk
-            dist/Aumakua-${{ steps.version.outputs.tag }}.apk.sha256
+            dist/Aumakua-${{ steps.version.outputs.tag }}-*.apk
+            dist/Aumakua-${{ steps.version.outputs.tag }}-*.apk.sha256
           fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

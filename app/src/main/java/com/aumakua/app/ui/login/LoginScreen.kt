@@ -1,6 +1,7 @@
 package com.aumakua.app.ui.login
 
 import android.annotation.SuppressLint
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -70,6 +71,10 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
 
     val loggedInUsername = MutableStateFlow(container.session.username())
 
+    private suspend fun saveSession(value: SessionStore.Session) = withContext(Dispatchers.IO) {
+        container.session.save(value)
+    }
+
     /** Called by the WebView when instagram.com cookies appear. */
     fun onCookiesDetected() {
         if (_state.value is State.Verifying || _state.value is State.Success) return
@@ -90,7 +95,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
                     return@launch
                 }
                 val saved = container.session.get()
-                container.session.save(
+                saveSession(
                     SessionStore.Session(
                         username = saved?.username ?: "",
                         userId = saved?.userId ?: "",
@@ -98,7 +103,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
                     ),
                 )
                 val profile = withContext(Dispatchers.IO) { container.sessionApi.validate() }
-                container.session.save(
+                saveSession(
                     SessionStore.Session(
                         username = profile.username,
                         userId = profile.id,
@@ -130,7 +135,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
                     .header("User-Agent", com.aumakua.app.engine.Http.WEB_USER_AGENT)
                     .post(okhttp3.RequestBody.create(null, ByteArray(0)))
                     .build()
-                    .let { com.aumakua.app.engine.Http.client.newCall(it).execute() }
+                    .let { com.aumakua.app.engine.Http.execute(it) }
                     .close()
             }
             container.session.clear()
@@ -201,6 +206,8 @@ fun LoginScreen(
                 modifier = Modifier.padding(16.dp),
             )
 
+            Text(stringResource(R.string.login_risk_warning), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
             when (val s = state) {
                 is LoginViewModel.State.Failed -> {
                     Text(
@@ -249,6 +256,9 @@ private fun InstagramLoginWebView(
         modifier = modifier,
         factory = { context ->
             WebView(context).apply {
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.userAgentString = com.aumakua.app.engine.Http.WEB_USER_AGENT
@@ -260,7 +270,8 @@ private fun InstagramLoginWebView(
                         super.onPageFinished(view, url)
                         val cookies = CookieManager.getInstance()
                             .getCookie("https://www.instagram.com/") ?: ""
-                        if (cookies.contains("sessionid=") &&
+                        val originAllowed = url?.toHttpUrlOrNull()?.let(com.aumakua.app.engine.Http::canSendSessionCookies) == true
+                        if (originAllowed && cookies.contains("sessionid=") &&
                             cookies.contains("ds_user_id=") &&
                             !url.orEmpty().contains("/accounts/login")
                         ) {
@@ -273,8 +284,8 @@ private fun InstagramLoginWebView(
                         request: WebResourceRequest?,
                     ): Boolean {
                         // Keep navigation inside the WebView for instagram.com.
-                        val host = request?.url?.host ?: return false
-                        return !(host.endsWith("instagram.com") || host.endsWith("cdninstagram.com"))
+                        val url = request?.url?.toString()?.toHttpUrlOrNull() ?: return true
+                        return !com.aumakua.app.engine.Http.canSendSessionCookies(url)
                     }
                 }
                 loadUrl("https://www.instagram.com/accounts/login/")

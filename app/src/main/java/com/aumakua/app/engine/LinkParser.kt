@@ -47,9 +47,13 @@ object LinkParser {
 
     /** Extracts the first Instagram URL from arbitrary pasted text. */
     fun extractUrl(text: String): String? =
-        URL_REGEX.find(text)?.value?.trim()?.trimEnd(',', '.', ';', ')')
+        ServiceLinks.parse(text)?.url ?: URL_REGEX.find(text)?.value?.trim()?.trimEnd(',', '.', ';', ')')
+            ?.substringBefore('?')?.substringBefore('#')?.trimEnd('/')
+            ?.replaceFirst(Regex("https?://(?:www\\.)?(?:instagram\\.com|instagr\\.am)/", RegexOption.IGNORE_CASE),
+                "https://www.instagram.com/")
 
     fun parse(input: String): Parsed {
+        if (ServiceLinks.parse(input) != null) return Parsed.Invalid // separate provider dispatch
         val url = extractUrl(input) ?: run {
             // Bare username is handled by the caller (username browse flow).
             return Parsed.Invalid
@@ -63,7 +67,7 @@ object LinkParser {
         }
         POST_REGEX.find(url)?.let { m ->
             val code = m.groupValues[1]
-            val kind = when (m.groupValues[0].substringAfter("instagram.com/").substringBefore('/')) {
+            val kind = when (m.groupValues[0].substringAfter("instagram.com/").substringBefore('/').lowercase()) {
                 "reel", "reels" -> Parsed.Post.Kind.REEL
                 "tv" -> Parsed.Post.Kind.TV
                 else -> Parsed.Post.Kind.P
@@ -86,6 +90,12 @@ object LinkParser {
 
     fun looksLikeUsername(text: String): String? =
         USERNAME_BARE_REGEX.matchEntire(text.trim())?.groupValues?.get(1)
+
+    fun profileUsername(input: String): String? =
+        (parse(input) as? Parsed.Profile)?.username ?: looksLikeUsername(input)
+
+    fun inputUrl(input: String): String? = extractUrl(input)
+        ?: looksLikeUsername(input)?.let { "https://www.instagram.com/$it/" }
 
     /** Canonical permalink for a post code. */
     fun permalink(code: String, kind: Parsed.Post.Kind): String = when (kind) {

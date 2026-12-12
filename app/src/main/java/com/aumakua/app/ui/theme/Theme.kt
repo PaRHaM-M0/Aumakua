@@ -1,54 +1,75 @@
 package com.aumakua.app.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import com.aumakua.app.R
 import com.aumakua.app.core.SettingsRepository
 
-// Brand fallback palette (used when dynamic color is unavailable).
-private val BrandPrimary = Color(0xFF6750A4)
-private val BrandOnPrimary = Color(0xFFFFFFFF)
-private val BrandPrimaryContainer = Color(0xFFEADDFF)
-private val BrandOnPrimaryContainer = Color(0xFF21005D)
-private val BrandSecondary = Color(0xFF625B71)
-private val BrandTertiary = Color(0xFF7D5260)
+val LocalLiquidGlass = staticCompositionLocalOf { false }
 
-private val LightColors = lightColorScheme(
-    primary = BrandPrimary,
-    onPrimary = BrandOnPrimary,
-    primaryContainer = BrandPrimaryContainer,
-    onPrimaryContainer = BrandOnPrimaryContainer,
-    secondary = BrandSecondary,
-    tertiary = BrandTertiary,
+/** Neutral Music-like semantic colors. Every Material slot used by controls is explicit. */
+internal fun musicColors(dark: Boolean) = if (dark) darkColorScheme(
+    primary = Color(0xFFF53850), onPrimary = Color(0xFF171719),
+    primaryContainer = Color(0xFF530E25), onPrimaryContainer = Color(0xFFFFB4C3),
+    secondary = Color(0xFFABABAF), onSecondary = Color.Black,
+    secondaryContainer = Color(0xFF353537), onSecondaryContainer = Color(0xFFF5F5F7),
+    tertiary = Color(0xFFF53850), onTertiary = Color(0xFF171719),
+    tertiaryContainer = Color(0xFF530E25), onTertiaryContainer = Color.White,
+    background = Color(0xFF161719), onBackground = Color(0xFFF5F5F7),
+    surface = Color(0xFF1C1C1E), onSurface = Color(0xFFF5F5F7),
+    surfaceVariant = Color(0xFF2C2C2E), onSurfaceVariant = Color(0xFFB2B2B8),
+    surfaceContainerLowest = Color(0xFF121315), surfaceContainerLow = Color(0xFF151517),
+    surfaceContainer = Color(0xFF1C1C1E), surfaceContainerHigh = Color(0xFF242426),
+    surfaceContainerHighest = Color(0xFF2C2C2E),
+    outline = Color(0xFF68686C), outlineVariant = Color(0xFF38383A),
+    inverseSurface = Color(0xFFF2F2F7), inverseOnSurface = Color(0xFF161618),
+    inversePrimary = Color(0xFFB90B32), surfaceTint = Color.Transparent,
+) else lightColorScheme(
+    primary = Color(0xFF9E1233), onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFE8ED), onPrimaryContainer = Color(0xFF8C0928),
+    secondary = Color(0xFF636368), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE8E8ED), onSecondaryContainer = Color(0xFF1C1C1E),
+    tertiary = Color(0xFF9E1233), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFFE8ED), onTertiaryContainer = Color(0xFF8C0928),
+    background = Color(0xFFF9F9FB), onBackground = Color(0xFF161618),
+    surface = Color.White, onSurface = Color(0xFF161618),
+    surfaceVariant = Color(0xFFF2F2F7), onSurfaceVariant = Color(0xFF626269),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainer = Color(0xFFF2F2F7), surfaceContainerHigh = Color(0xFFEDEDF2),
+    surfaceContainerHighest = Color(0xFFE5E5EA),
+    outline = Color(0xFF8E8E93), outlineVariant = Color(0xFFD8D8DE),
+    inverseSurface = Color(0xFF1C1C1E), inverseOnSurface = Color(0xFFF5F5F7),
+    inversePrimary = Color(0xFFFF6684), surfaceTint = Color.Transparent,
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFFD0BCFF),
-    onPrimary = Color(0xFF381E72),
-    primaryContainer = Color(0xFF4F378B),
-    onPrimaryContainer = Color(0xFFEADDFF),
-    secondary = Color(0xFFCCC2DC),
-    tertiary = Color(0xFFEFB8C8),
-)
-
-/** Bundled Vazirmatn (SIL OFL) — covers Persian and Latin in one family. */
+/** Barlow for Latin, with bundled Vazirmatn glyph fallback for Persian. */
 private val AumakuaFont = FontFamily(
-    Font(R.font.vazirmatn_regular, FontWeight.Normal),
-    Font(R.font.vazirmatn_medium, FontWeight.Medium),
-    Font(R.font.vazirmatn_bold, FontWeight.Bold),
+    Font(R.font.brand_regular, FontWeight.Normal),
+    Font(R.font.brand_medium, FontWeight.Medium),
+    Font(R.font.brand_semibold, FontWeight.SemiBold),
+    Font(R.font.brand_bold, FontWeight.Bold),
 )
 
 private fun brandedTypography(): Typography {
@@ -74,7 +95,7 @@ private fun brandedTypography(): Typography {
 }
 
 /**
- * Material 3 theme: dynamic color on Android 12+, brand fallback otherwise.
+ * Material 3 theme with a stable wine-red brand palette.
  * [mode] follows the in-app setting (SYSTEM / LIGHT / DARK).
  */
 @Composable
@@ -84,20 +105,29 @@ fun AumakuaTheme(
 ) {
     val systemDark = isSystemInDarkTheme()
     val dark = when (mode) {
-        SettingsRepository.ThemeMode.SYSTEM -> systemDark
+        SettingsRepository.ThemeMode.SYSTEM, SettingsRepository.ThemeMode.LIQUID_GLASS -> systemDark
         SettingsRepository.ThemeMode.LIGHT -> false
         SettingsRepository.ThemeMode.DARK -> true
     }
-    val context = LocalContext.current
-    val colors = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> DarkColors
-        else -> LightColors
+    val view = LocalView.current
+    SideEffect {
+        val activity = generateSequence(view.context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<android.app.Activity>().firstOrNull()
+        activity?.window?.let { window ->
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
     }
-    MaterialTheme(
-        colorScheme = colors,
-        typography = brandedTypography(),
-        content = content,
-    )
+    // Glass is a control material in both appearances, not a separate purple theme.
+    val colors = musicColors(dark)
+    CompositionLocalProvider(LocalLiquidGlass provides true) {
+        MaterialTheme(colorScheme = colors, typography = brandedTypography(),
+            shapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
+                medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(30.dp))) {
+            androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = colors.background,
+                contentColor = colors.onBackground, content = content)
+        }
+    }
 }

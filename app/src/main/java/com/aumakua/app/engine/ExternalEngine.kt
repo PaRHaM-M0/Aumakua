@@ -1,0 +1,221 @@
+package com.aumakua.app.engine
+
+import android.content.Context
+import com.aumakua.app.core.AppError
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.CookieJar
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
+
+/** Lazy native runtime: never initialized on the UI thread. No Instagram credentials, plugins,
+ * server, automatic updates, shell interpolation, user-supplied command options or re-encoding. */
+object ExternalEngine {
+    private val mutex = Mutex()
+    private var initialized = false
+    private val guest = Http.client.newBuilder().cookieJar(CookieJar.NO_COOKIES).followRedirects(false)
+        .followSslRedirects(false).build()
+
+    private fun init(context: Context) {
+        if (initialized) return
+        YoutubeDL.init(context)
+        FFmpeg.init(context)
+        val expected = context.assets.open("media-engine/sha256").bufferedReader().use { it.readText().trim() }
+        val target = File(context.noBackupFilesDir, "youtubedl-android/yt-dlp/yt-dlp")
+        val temp = File(target.parentFile, "aumakua-install.tmp")
+        context.assets.open("media-engine/yt-dlp.zip").use { input -> temp.outputStream().use { input.copyTo(it) } }
+        val hash = MessageDigest.getInstance("SHA-256").digest(temp.readBytes()).joinToString("") { "%02x".format(it) }
+        check(hash == expected) { "Bundled engine integrity check failed" }
+        check(temp.renameTo(target)) { "Cannot install bundled engine" }
+        initialized = true
+    }
+
+    private fun request(url: String): YoutubeDLRequest = YoutubeDLRequest(url)
+        .addOption("--ignore-config").addOption("--no-plugin-dirs").addOption("--no-playlist")
+        .addOption("--no-update").addOption("--socket-timeout", 25)
+        .addOption("--retries", 2).addOption("--fragment-retries", 2)
+        .addOption("--use-extractors", "youtube.*,twitter.*,pinterest.*,tiktok.*")
+
+    private suspend fun execute(request: YoutubeDLRequest, progress: (Float) -> Unit = {}): String = coroutineScope {
+        val id = UUID.randomUUID().toString() // internal only; never a URL, username or shell fragment
+        val work = async(Dispatchers.IO) {
+            try { YoutubeDL.execute(request, id, false) { percent, _, _ -> progress(percent / 100f) }.out }
+            catch (_: YoutubeDL.CanceledException) { throw CancellationException("Media transfer canceled") }
+            catch (e: com.yausername.youtubedl_android.YoutubeDLException) {
+                // Upstream errors can contain signed URLs, tokens and request details. Do not persist them.
+                throw AppError.ExternalAccessBlocked(ExternalFailure.classify(e.message))
+            }
+        }
+        try { work.await() }
+        finally { if (!isActive) withContext(NonCancellable + Dispatchers.IO) { YoutubeDL.destroyProcessById(id) } }
+    }
+
+    /** Short links resolve through an anonymous client with a bounded same-provider allowlist. */
+    private fun normalize(link: ServiceLinks.Link): String {
+        var url = link.url
+        val host = java.net.URI(url).host
+        val short = host in setOf("pin.it", "vm.tiktok.com", "vt.tiktok.com") ||
+            link.service == ServiceLinks.Service.TIKTOK && java.net.URI(url).path.startsWith("/t/")
+        if (!short) return ServiceLinks.extractionUrl(link)
+        repeat(6) {
+            val response = guest.newCall(okhttp3.Request.Builder().url(url)
+                .header("User-Agent", Http.WEB_USER_AGENT).build()).execute()
+            response.use {
+                if (it.code == 429) throw AppError.RateLimited
+                if (it.code !in 300..399) {
+                    if (!it.isSuccessful) throw AppError.fromHttp(it.code, null)
+                    return url
+                }
+                val next = it.header("Location")?.let { location -> it.request.url.resolve(location)?.toString() }
+                    ?: throw AppError.InvalidLink(url)
+                url = ServiceLinks.redirectUrl(link.service, next)
+                    ?: throw AppError.ExternalAccessBlocked("short-link-redirect-unrecognized")
+            }
+        }
+        throw AppError.InvalidLink(link.url)
+    }
+
+    suspend fun metadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            if (link.service == ServiceLinks.Service.THREADS) return@withContext ThreadsPublic.resolve(link.url)
+            val normalized = normalize(link)
+            if (link.service == ServiceLinks.Service.PINTEREST) {
+                val resolved = ServiceLinks.parse(normalized) ?: throw AppError.InvalidLink("pinterest-target")
+                if (ServiceLinks.isPinterestBoard(resolved)) return@withContext PinterestBoards.resolve(resolved,
+                    { name, options -> PinterestPublic.resource(name, options) },
+                    { pin -> nativeMetadata(context, ServiceLinks.Link(ServiceLinks.Service.PINTEREST, pin)) })
+                try { PinterestPublic.imageMetadata(normalized)?.let { return@withContext it } }
+                catch (e: AppError.RateLimited) { throw e }
+                catch (_: Exception) { /* A resource refusal must not disable the independent video extractor. */ }
+            }
+            nativeMetadata(context, ServiceLinks.Link(link.service, normalized))
+        }
+    }
+
+    private suspend fun nativeMetadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> {
+        val normalized = link.url
+            init(context)
+            val text = try {
+                withTimeout(120_000L) {
+                    execute(request(normalized).addOption("--dump-single-json").addOption("--skip-download"))
+                }
+            } catch (_: TimeoutCancellationException) {
+                throw AppError.ExternalAccessBlocked("metadata-timeout")
+            }
+            val root = runCatching { JSONObject(text) }.getOrElse { throw AppError.ExternalAccessBlocked("invalid-extractor-json") }
+            return ExternalMetadata.parse(root).also { items ->
+                if (items.isEmpty()) throw AppError.NotFound
+                if (link.service == ServiceLinks.Service.YOUTUBE && items.any { !it.hasAudio })
+                    throw AppError.ExternalAccessBlocked("no-audio-format-returned")
+            }
+    }
+
+    suspend fun download(context: Context, link: ServiceLinks.Link, item: ExternalMedia, edge: Int?,
+                         directory: File, progress: (Float) -> Unit): File = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            directory.mkdirs()
+            if (link.service == ServiceLinks.Service.THREADS) {
+                return@withContext ThreadsPublic.download(item, edge, directory, progress)
+            }
+            if (link.service == ServiceLinks.Service.PINTEREST && !item.isVideo)
+                return@withContext PinterestPublic.download(item, directory, progress)
+            init(context)
+            val source = item.sourceUrl?.let { ServiceLinks.parse(it) }
+            if (item.sourceUrl != null && (source == null || source.service != link.service || ServiceLinks.isPinterestBoard(source)))
+                throw AppError.ExternalAccessBlocked("invalid-pin-source")
+            val normalized = normalize(source ?: link)
+            val req = request(normalized).addOption("--no-simulate").addOption("--newline")
+                .addOption("--no-part").addOption("--no-write-info-json").addOption("--no-write-thumbnail")
+                .addOption("--no-write-subs").addOption("--no-write-auto-subs")
+                .addOption("--match-filter", "id = ${safeId(item.id)}")
+                .addOption("--output", File(directory, "media.%(ext)s").absolutePath)
+            if (item.isVideo) {
+                req.addOption("--format", ExternalMetadata.selector(edge, item.hasAudio))
+                    .addOption("--merge-output-format", "mkv")
+            }
+            execute(req, progress)
+            val files = directory.listFiles().orEmpty().filter { it.isFile && it.name.startsWith("media.") &&
+                it.extension in setOf("mp4", "mkv", "webm", "mov", "jpg", "jpeg", "png", "webp", "gif") }
+            if (files.size != 1 || files.single().length() == 0L) throw AppError.ExternalAccessBlocked("incomplete-media-output")
+            files.single()
+        }
+    }
+
+    private fun safeId(id: String): String {
+        require(id.matches(Regex("[A-Za-z0-9_.:-]+")))
+        return id
+    }
+
+    /** Execute fixed offline smoke commands only; not exposed as a user command API. */
+    suspend fun nativeSmoke(context: Context, directory: File): File = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            init(context)
+            directory.mkdirs()
+            fun run(binary: String, args: List<String>): String {
+                val process = ProcessBuilder(listOf(File(context.applicationInfo.nativeLibraryDir, binary).absolutePath) + args)
+                    .redirectErrorStream(true).apply {
+                        environment()["LD_LIBRARY_PATH"] = listOf("python", "ffmpeg").joinToString(":") {
+                            File(context.noBackupFilesDir, "youtubedl-android/packages/$it/usr/lib").absolutePath
+                        }
+                    }.start()
+                if (!process.waitFor(40, java.util.concurrent.TimeUnit.SECONDS)) {
+                    process.destroyForcibly(); error("Offline native smoke timed out")
+                }
+                val output = process.inputStream.bufferedReader().use { it.readText() }
+                check(process.exitValue() == 0) { "Offline native smoke failed: ${output.takeLast(2000)}" }
+                return output
+            }
+            check(run("libqjs.so", listOf("-e", "console.log(6 * 7)")).trim() == "42")
+            val combined = File(directory, "combined.mp4")
+            run("libffmpeg.so", listOf("-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=32x32:r=5",
+                "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100", "-t", "0.4", "-c:v", "mpeg4", "-c:a", "aac", "-y", combined.absolutePath))
+            val video = File(directory, "video.mp4")
+            val audio = File(directory, "audio.m4a")
+            val merged = File(directory, "merged.mkv")
+            run("libffmpeg.so", listOf("-hide_banner", "-loglevel", "error", "-i", combined.absolutePath, "-map", "0:v", "-c", "copy", "-y", video.absolutePath))
+            run("libffmpeg.so", listOf("-hide_banner", "-loglevel", "error", "-i", combined.absolutePath, "-map", "0:a", "-c", "copy", "-y", audio.absolutePath))
+            run("libffmpeg.so", listOf("-hide_banner", "-loglevel", "error", "-i", video.absolutePath, "-i", audio.absolutePath,
+                "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-y", merged.absolutePath))
+            merged
+        }
+    }
+
+    /** Exercise yt-dlp's own downloader + FFmpeg merger with generated, app-private files.
+     * file:// is enabled ONLY for this fixed offline test, never in production requests. */
+    suspend fun offlinePipelineSmoke(context: Context, directory: File): File {
+        nativeSmoke(context, directory)
+        return mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val video = File(directory, "video.mp4")
+                val audio = File(directory, "audio.m4a")
+                val fixture = JSONObject().put("id", "offline").put("title", "offline")
+                    .put("extractor", "offline-fixture").put("extractor_key", "Generic")
+                    .put("formats", org.json.JSONArray(listOf(
+                        JSONObject().put("format_id", "video").put("url", video.toURI().toASCIIString())
+                            .put("ext", "mp4").put("width", 32).put("height", 32).put("vcodec", "mpeg4").put("acodec", "none"),
+                        JSONObject().put("format_id", "audio").put("url", audio.toURI().toASCIIString())
+                            .put("ext", "m4a").put("vcodec", "none").put("acodec", "aac")
+                    )))
+                val source = File(directory, "fixture.json").apply { writeText(fixture.toString()) }
+                val output = File(directory, "pipeline.mkv")
+                execute(YoutubeDLRequest(emptyList()).addOption("--ignore-config").addOption("--no-plugin-dirs")
+                    .addOption("--load-info-json", source.absolutePath).addOption("--enable-file-urls")
+                    .addOption("--format", "bv+ba").addOption("--merge-output-format", "mkv")
+                    .addOption("--output", output.absolutePath))
+                check(output.isFile && output.length() > 0)
+                output
+            }
+        }
+    }
+
+    /** Offline instrumentation hook: real packaged Python and extractors, no network requests. */
+    suspend fun runtimeVersion(context: Context): String = mutex.withLock {
+        withContext(Dispatchers.IO) { init(context); execute(YoutubeDLRequest(emptyList()).addOption("--version")).trim() }
+    }
+}

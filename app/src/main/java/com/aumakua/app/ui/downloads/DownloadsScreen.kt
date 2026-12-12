@@ -208,7 +208,7 @@ fun DownloadsScreen(container: AppContainer) {
                 )
             } else {
                 LazyColumn(
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(tasks, key = { it.id }) { task ->
@@ -288,6 +288,7 @@ private fun TaskCard(
                 val key = task.errorKey ?: "error_generic"
                 val msgRes = when (key) {
                     "quality_fallback" -> R.string.quality_fallback
+                    "err_external_access_blocked" -> R.string.external_access_error
                     "err_private" -> R.string.err_private
                     "err_deleted" -> R.string.err_deleted
                     "err_not_found" -> R.string.err_not_found

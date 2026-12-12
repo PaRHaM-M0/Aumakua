@@ -26,9 +26,16 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
 
     private val container get() = (applicationContext as AumakuaApp).container
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { executeDownload() }
+
+    private suspend fun executeDownload(): Result {
         val taskId = inputData.getLong(KEY_TASK_ID, -1L)
-        val postsJson = inputData.getString(KEY_POSTS) ?: return Result.failure()
+        fun currentAttempt(): Boolean = applicationContext.getSharedPreferences("download_attempts", Context.MODE_PRIVATE)
+            .getString(taskId.toString(), null)?.let { it == id.toString() } ?: true
+        if (!currentAttempt()) return Result.success()
+        val postsJson = inputData.getString(KEY_POSTS)
+            ?: container.db.downloadDao().getById(taskId)?.payload
+            ?: return Result.success()
         val mode = inputData.getString(KEY_MODE) ?: MODE_FILES
         val qualityName = inputData.getString(KEY_QUALITY)
             ?: SettingsRepository.Quality.HIGHEST.name
@@ -40,17 +47,45 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             SettingsRepository.Quality.valueOf(qualityName)
         }.getOrDefault(SettingsRepository.Quality.HIGHEST)
 
-        val posts = try {
-            val arr = JSONArray(postsJson)
-            (0 until arr.length()).map { PostInfo.fromJson(arr.getJSONObject(it)) }
-        } catch (t: Throwable) {
-            return Result.failure()
-        }
-        if (posts.isEmpty()) return Result.failure()
-
         val dao = container.db.downloadDao()
-        val task = dao.getById(taskId)
-        if (task == null || task.state == "CANCELED") return Result.success()
+        val task = dao.getById(taskId) ?: return Result.success()
+        if (task.state == "CANCELED") return Result.success()
+        val posts = try {
+            dao.updateProgress(taskId, "RUNNING", 0, 0)
+            val json = com.aumakua.app.engine.DownloadPayloads.read(
+                File(applicationContext.filesDir, "download_payloads"), postsJson)
+            val value = org.json.JSONTokener(json).nextValue()
+            if (value is org.json.JSONObject && value.has("external_url")) {
+                ExternalTransfer.run(this@DownloadWorker, container, taskId, value, ::currentAttempt)
+                return Result.success()
+            } else if (value is org.json.JSONObject && value.has("batch_url") &&
+                com.aumakua.app.engine.ServiceLinks.parse(value.getString("batch_url")) != null) {
+                ExternalTransfer.run(this@DownloadWorker, container, taskId,
+                    org.json.JSONObject().put("external_url", value.getString("batch_url")), ::currentAttempt)
+                return Result.success()
+            } else if (value is org.json.JSONObject && value.has("batch_url")) {
+                if (settings.publicRetryAfterAt > System.currentTimeMillis()) {
+                    dao.updateProgress(taskId, "QUEUED", 0, 0)
+                    return Result.retry()
+                }
+                com.aumakua.app.engine.BatchResolver.resolve(container, value.getString("batch_url"))
+            } else {
+                val arr = value as JSONArray
+                (0 until arr.length()).map { PostInfo.fromJson(arr.getJSONObject(it)) }
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            if (!currentAttempt()) return Result.success()
+            if (e is AppError.RateLimited) settings.publicRetryAfterAt = System.currentTimeMillis() + 60_000L
+            fail(dao, taskId, task.title, AppError.fromThrowable(e), shouldNotify, localeCtx)
+            // A failed batch item does not fail the WorkManager chain.
+            return Result.success()
+        }
+        if (posts.isEmpty()) {
+            fail(dao, taskId, task.title, AppError.NotFound, shouldNotify, localeCtx)
+            return Result.success()
+        }
+        if (isStopped || !currentAttempt() || dao.getById(taskId)?.state == "CANCELED") return Result.success()
 
         dao.updateProgress(taskId, "RUNNING", 0, 0)
         if (shouldNotify) {
@@ -65,6 +100,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
         }
 
         val totalItems = posts.sumOf { it.items.size }
+        dao.updateTotal(taskId, totalItems)
         var doneItems = 0
         var lastUpdate = 0L
         val savedPaths = mutableMapOf<Int, MutableList<String>>() // postIndex → paths
@@ -73,6 +109,8 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             val overall = (overallFraction * 100).toInt().coerceIn(0, 100)
             val now = System.currentTimeMillis()
             if (now - lastUpdate > 400 || overall == 100) {
+                if (!currentAttempt() || kotlinx.coroutines.runBlocking { dao.getById(taskId)?.state == "CANCELED" })
+                    throw CancellationException("canceled by user")
                 lastUpdate = now
                 runCatching {
                     kotlinx.coroutines.runBlocking {
@@ -95,6 +133,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             }
         }
 
+        val downloadedAt = System.currentTimeMillis()
         val cacheDir = File(applicationContext.cacheDir, "dl_$taskId")
         try {
             val zipMode = mode == MODE_ZIP
@@ -116,25 +155,23 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                     } else {
                         item.imageUrl ?: throw AppError.Unknown("no image url")
                     }
-                    val fileName = Packagers.mediaFileName(
-                        page = pageName,
-                        code = code,
-                        index = item.index,
-                        isVideo = item.isVideo,
-                        url = url,
+                    val fileName = com.aumakua.app.engine.DownloadNames.media(
+                        post.type.name.lowercase(java.util.Locale.ROOT), pageName, code, downloadedAt,
+                        item.index, Packagers.extensionFor(url, item.isVideo),
                     )
                     val listener = MediaDownloaderProgress { bytes, total ->
                         val frac = if (total > 0) bytes.toFloat() / total else 0f
                         reportProgress((doneItems + frac) / totalItems.toFloat())
                     }
                     if (zipMode) {
-                        val target = File(cacheDir, fileName)
+                        val target = File(cacheDir, Packagers.zipMediaFileName(pi, ii, post.items.size, fileName))
                         downloadToCache(url, target, listener)
                         savedPaths.getOrPut(pi) { mutableListOf() }.add(target.absolutePath)
                     } else {
                         val uri = container.downloader.download(
                             url = url,
                             displayName = fileName,
+                            ownerUsername = post.ownerUsername,
                             mime = Packagers.mimeForExtension(
                                 fileName.substringAfterLast('.', "bin"),
                             ),
@@ -155,15 +192,12 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             var outputPath: String? = null
             if (zipMode) {
                 val first = posts.first()
-                val root = Packagers.zipRootName(
-                    page = first.ownerUsername,
-                    id = first.shortcode ?: first.mediaId?.takeLast(10),
-                    epochMillis = System.currentTimeMillis(),
-                    calendar = settings.calendarType,
-                    locale = localeCtx.resources.configuration.locales[0],
+                val root = com.aumakua.app.engine.DownloadNames.root(
+                    first.type.name.lowercase(java.util.Locale.ROOT), first.ownerUsername,
+                    first.shortcode ?: first.mediaId, downloadedAt,
                 )
                 val zipName = Packagers.zipFileName(root)
-                val (uri, out) = container.downloader.openOutput(zipName, "application/zip")
+                val (uri, out) = container.downloader.openOutput(zipName, "application/zip", first.ownerUsername)
                 try {
                     val fileNames = posts.mapIndexed { pi, post ->
                         savedPaths[pi].orEmpty().map { File(it).name }
@@ -219,6 +253,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             }
             return Result.success()
         } catch (c: CancellationException) {
+            if (!currentAttempt()) return Result.success()
             dao.updateFinished(
                 id = taskId,
                 state = "CANCELED",
@@ -274,6 +309,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                     title,
                     localeCtx.getString(
                         when (error.messageKey) {
+                            "err_external_access_blocked" -> R.string.external_access_error
                             "err_private" -> R.string.err_private
                             "err_deleted" -> R.string.err_deleted
                             "err_not_found" -> R.string.err_not_found

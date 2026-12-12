@@ -27,7 +27,7 @@
     <string name="nav_settings">Settings</string>
 
     <!-- Home -->
-    <string name="home_link_hint">Paste an Instagram post or Reel link</string>
+    <string name="home_link_hint">Instagram link or username</string>
     <string name="home_paste">Paste</string>
     <string name="home_preview">Preview</string>
     <string name="home_clipboard_empty">No Instagram link found in the clipboard</string>
@@ -117,7 +117,7 @@
     <!-- Monitor -->
     <string name="monitor_title">Monitor</string>
     <string name="monitor_add_page">Add page</string>
-    <string name="monitor_username_hint">Username (without @)</string>
+    <string name="monitor_username_hint">Username or profile link</string>
     <string name="monitor_pages">Monitored pages</string>
     <string name="monitor_active">Active</string>
     <string name="monitor_inactive">Paused</string>
@@ -182,7 +182,7 @@
     <string name="settings_lang_system">Follow system</string>
     <string name="settings_lang_fa">Persian</string>
     <string name="settings_lang_en">English</string>
-    <string name="settings_theme">Theme</string>
+    <string name="settings_theme">Appearance · Liquid Glass</string>
     <string name="settings_theme_system">Follow system</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
@@ -253,4 +253,68 @@
 
     <!-- Share entry -->
     <string name="share_received">Link received from another app</string>
+    <string name="search">Search</string>
+    <string name="watch_start">Watch profile</string>
+    <string name="watch_avatar">Profile photo changes</string>
+    <string name="watch_bio">Bio changes</string>
+    <string name="watch_link">Profile links</string>
+    <string name="watch_username">Username changes</string>
+    <string name="watch_privacy">Public / private changes</string>
+    <string name="watch_stories">Stories</string>
+    <string name="watch_posts">Posts &amp; reels</string>
+    <string name="watch_highlights">Highlight changes</string>
+    <string name="watch_notes_explanation">Only Notes visible to your signed-in account in Direct can be checked. This cannot reveal Notes outside their permitted audience.</string>
+    <string name="saved_collections">Saved collections</string>
+    <string name="browser_back">Back</string>
+    <string name="browser_retry">Retry</string>
+    <string name="browser_login">Sign in to Instagram</string>
+    <string name="browser_login_hint">Public requests are tried without your account. Instagram may still restrict access; signing in is optional for public profiles. Saved collections require your own account.</string>
+    <string name="browser_count">%1$d media posts</string>
+    <string name="browser_select_all">Select / deselect all</string>
+    <string name="browser_zip">Download ZIP</string>
+    <string name="browser_files">Separate files</string>
+    <string name="browser_empty">No accessible media in this section.</string>
+    <string name="glass_theme">Liquid Glass</string>
+    <string name="watch_notes">New Notes (visible to your account)</string>
+<string name="home_hero">Keep what inspires you.</string>
+<string name="home_subtitle">Find a profile or preview an Instagram link.</string>
+<string name="watch_options">Watch options</string>
+<string name="watch_removed_highlights">%1$d highlights removed</string>
+<string name="saved_all">All saved</string>
+    <string name="err_public_access_blocked">Instagram declined anonymous access from this connection. No media was returned. Retry later or use your own Instagram session; a public account does not guarantee every endpoint allows anonymous access.</string>
+    <string name="profile_posts">Posts</string>
+    <string name="profile_followers">Followers</string>
+    <string name="profile_following">Following</string>
+    <string name="profile_private">This account is private. Only its public profile information and available profile photo are shown.</string>
+    <string name="profile_download_avatar">Save highest available profile photo</string>
+    <string name="home_library">Your library</string>
+    <string name="shortcut_downloads_label">Downloads</string>
+    <string name="back">Back</string>
+    <string name="profile_public_metadata_only">Public profile information only. Privacy could not be confirmed, so media browsing is disabled.</string>
+    <string name="profile_browse_hint">Profile is ready. Choose Posts, Stories or Highlights above to browse.</string>
+    <string name="batch_title">Batch download</string>
+    <string name="batch_hint">Paste one or more Instagram links per line. Supports 200 links and more, without a count cap. Links run in sequence; each has its own status, cancel and retry in Downloads. Profile links save the available profile photo only.</string>
+    <string name="batch_links">Instagram links</string>
+    <string name="batch_count">%1$d unique links · %2$d duplicates removed</string>
+    <string name="batch_invalid">%1$d invalid inputs — correct them before starting:</string>
+    <string name="batch_queuing">Saving queue…</string>
+    <string name="batch_start">Queue all downloads</string>
+    <string name="settings_storage_folder">Storage folder: Download/Aumakua/&lt;username&gt;/</string>
+    <string name="home_following_stories">Following · latest stories</string>
+    <string name="home_refresh">Refresh</string>
+    <string name="home_no_stories">No active stories returned.</string>
+    <string name="home_search_people">Search Instagram accounts</string>
+    <string name="home_no_people">No matching accounts returned.</string>
+    <string name="external_access_error">The service did not provide usable media formats. It may require sign-in, restrict this connection, or have changed its response. No download is claimed.</string>
+    <string name="external_quality_note">Only returned qualities are listed, with no artificial upper limit. Separate audio/video are merged without re-encoding; the output may be MP4, MKV or WebM.</string>
+    <string name="external_audio_combined">Output includes source audio; separate tracks are combined automatically.</string>
+    <string name="external_source_audio">Source audio is unconfirmed or absent; no audio is invented.</string>
+    <string name="legal_notices">Licenses and source</string>
+    <string name="preview_caption_toggle">Caption</string>
+    <string name="external_diagnostic_code">Diagnostic code: %1$s</string>
+    <string name="external_invalid_link">This is not a supported post or video link, or its redirect did not lead to a supported content page.</string>
+    <string name="video_quality">Video quality</string>
+    <string name="quality_done">Done</string>
+    <string name="login_risk_warning">Unofficial automated access can trigger Instagram security checks, temporary restrictions or account suspension. Encrypted storage does not remove that risk. Do not use an account you cannot afford to lose.</string>
+    <string name="pinterest_board_title">Pinterest board: %1$s</string>
 </resources>

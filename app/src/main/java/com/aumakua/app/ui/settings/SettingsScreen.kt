@@ -6,6 +6,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -245,7 +248,6 @@ fun SettingsScreen(
     var calendar by remember { mutableStateOf(settings.calendarType) }
     var showStats by remember { mutableStateOf(settings.showStats) }
     var quality by remember { mutableStateOf(settings.defaultQuality) }
-    var zipCount by remember { mutableStateOf(settings.zipPostCount) }
     var autoMeta by remember { mutableStateOf(settings.autoMetadata) }
     var notifyPost by remember { mutableStateOf(settings.notifyNewPost) }
     var notifyStory by remember { mutableStateOf(settings.notifyNewStory) }
@@ -310,7 +312,8 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(16.dp)
+                .padding(bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // ---------- Appearance ----------
@@ -325,7 +328,7 @@ fun SettingsScreen(
                         SettingsRepository.ThemeMode.DARK to
                             stringResource(R.string.settings_theme_dark),
                     ),
-                    selected = theme,
+                    selected = if (theme == SettingsRepository.ThemeMode.LIQUID_GLASS) SettingsRepository.ThemeMode.SYSTEM else theme,
                     onSelect = {
                         theme = it
                         settings.themeMode = it
@@ -395,15 +398,6 @@ fun SettingsScreen(
                     },
                 )
                 Spacer(Modifier.height(8.dp))
-                SettingChoice(
-                    label = stringResource(R.string.settings_zip_count),
-                    options = listOf(3 to "3", 6 to "6", 12 to "12"),
-                    selected = zipCount,
-                    onSelect = {
-                        zipCount = it
-                        settings.zipPostCount = it
-                    },
-                )
                 Spacer(Modifier.height(4.dp))
                 SwitchRow(
                     label = stringResource(R.string.settings_auto_metadata),
@@ -415,8 +409,7 @@ fun SettingsScreen(
                 )
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Text(
-                    stringResource(R.string.settings_storage) + ": " +
-                        stringResource(R.string.settings_storage_value),
+                    stringResource(R.string.settings_storage_folder),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -576,7 +569,7 @@ fun SettingsScreen(
             // ---------- About ----------
             SectionCard(stringResource(R.string.settings_about)) {
                 Text(
-                    "Aumakua · com.aumakua.app",
+                    "Aumakua · com.aumakua.app · GPL-3.0-only",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
@@ -588,6 +581,7 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                com.aumakua.app.ui.components.LegalNotices()
             }
 
             Spacer(Modifier.height(32.dp))
@@ -595,6 +589,7 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> SettingChoice(
     label: String,
@@ -605,12 +600,14 @@ private fun <T> SettingChoice(
     Column {
         Text(label, style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth().testTag("setting-choices-$label"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             options.forEach { (value, text) ->
                 FilterChip(
+                    modifier = Modifier.testTag("choice-$value"),
                     selected = selected == value,
                     onClick = { onSelect(value) },
-                    label = { Text(text) },
+                    label = { Text(text, maxLines = 2) },
                 )
             }
         }
@@ -624,7 +621,7 @@ private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 12.dp))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

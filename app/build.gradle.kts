@@ -52,6 +52,12 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
 
+        // CI emulator builds keep their own ABI; downloadable phone tests are ARM64 only.
+        providers.gradleProperty("targetAbi").orNull?.let { requested ->
+            require(requested in setOf("arm64-v8a", "x86_64")) { "Unsupported targetAbi: $requested" }
+            ndk { abiFilters += requested }
+        }
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "VERSION_NAME", "\"$appVersionName\"")
@@ -62,6 +68,15 @@ android {
         // Populated after the release keystore is generated; empty = skip
         // signer-pin verification (checksum + HTTPS still enforced).
         buildConfigField("String", "EXPECTED_SIGNER_SHA256", "\"${signerSha256()}\"")
+    }
+
+    splits {
+        abi {
+            isEnable = providers.gradleProperty("releaseAbiSplits").orNull == "true"
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
     }
 
     signingConfigs {
@@ -104,7 +119,9 @@ android {
         compose = true
         buildConfig = true
     }
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/mediaEngine/assets"))
     packaging {
+        jniLibs.useLegacyPackaging = true
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -139,10 +156,25 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coil.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 
     testImplementation(libs.junit)
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.json:json:20240303")
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation(libs.androidx.espresso.core)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+// Downloaded executables are never fetched or updated by the installed app.
+val requireMediaEngine by tasks.registering {
+    doLast {
+        check(layout.buildDirectory.file("generated/mediaEngine/assets/media-engine/yt-dlp.zip").get().asFile.exists()) {
+            "Run python3 tools/prepare_media_engine.py before Gradle (hash-locked media engine)."
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(requireMediaEngine) }

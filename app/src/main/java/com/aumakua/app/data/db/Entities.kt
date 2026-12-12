@@ -78,6 +78,11 @@ data class MonitoredPageEntity(
     val lastNewCount: Int,
     val lastErrorKey: String?,
     val addedAt: Long,
+    @androidx.room.ColumnInfo(defaultValue = "'posts,stories,highlights'")
+    val watchOptions: String = "posts,stories,highlights",
+    val instagramId: String? = null,
+    val profileSnapshot: String? = null,
+    val highlightSnapshot: String? = null,
 )
 
 /** User-defined recurring check (custom time + days of week). */

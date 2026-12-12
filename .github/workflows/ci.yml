@@ -6,6 +6,16 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      live_public:
+        description: "Also probe real anonymous Instagram access (may fail due to genuine upstream denial)"
+        type: boolean
+        default: false
+
+      live_external:
+        description: "Probe public Pinterest and YouTube examples with actual media transfer (network-dependent)"
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -25,6 +35,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Prepare hash-locked media engine
+        run: python3 tools/prepare_media_engine.py
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
@@ -36,7 +49,20 @@ jobs:
       - name: Build debug APK
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --stacktrace 2>&1 | tee gradle-build.log
+          ./gradlew assembleDebug -PtargetAbi=arm64-v8a --stacktrace 2>&1 | tee gradle-build.log
+
+      - name: Audit packaged native components
+        run: |
+          python3 tools/audit_native.py app/build/outputs/apk/debug/app-debug.apk
+          python3 - <<'PYABI'
+          import zipfile
+          from pathlib import Path
+          apk = Path('app/build/outputs/apk/debug/app-debug.apk')
+          with zipfile.ZipFile(apk) as z:
+              abis = {n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')}
+          assert abis == {'arm64-v8a'}, abis
+          print(f'::notice title=ARM64 test APK::{apk.stat().st_size} bytes; {apk.stat().st_size / 1_000_000:.2f} MB; native ABIs={sorted(abis)}')
+          PYABI
 
       - name: Surface errors as annotations
         if: failure()
@@ -75,12 +101,68 @@ jobs:
             app/build/reports/tests/testDebugUnitTest
             gradle-test.log
             gradle-build.log
+            app/build/reports/native-audit.json
           if-no-files-found: warn
           retention-days: 14
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Aumakua-debug-apk
+          name: Aumakua-debug-arm64-v8a-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
+
+  device-smoke:
+    name: Device smoke (API ${{ matrix.api }})
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 33]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Prepare hash-locked media engine
+        run: python3 tools/prepare_media_engine.py
+
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run offline device smoke and Room migration tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} bash tools/device_smoke.sh
+      # GitHub caps notices per step and truncates each message at 4096 characters.
+      - name: Dark visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py DARK
+      - name: Light visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py LIGHT
+      - name: Settings visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py LIGHT settings
+      - name: Batch visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py LIGHT batch
+      - name: Upload device test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-smoke-api-${{ matrix.api }}
+          path: |
+            device-smoke/
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/

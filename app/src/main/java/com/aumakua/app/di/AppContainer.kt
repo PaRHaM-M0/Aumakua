@@ -18,8 +18,9 @@ class AppContainer(context: Context) {
     val db: AppDatabase = AppDatabase.get(appContext)
     val settings = SettingsRepository(appContext)
     val session = SessionStore(appContext)
-    val sessionApi = SessionApi(session)
-    val embed = EmbedResolver()
+    val publicClient = com.aumakua.app.engine.PublicInstagramClient()
+    val sessionApi = SessionApi(session, publicClient)
+    val embed = EmbedResolver(publicClient)
     val downloader = MediaDownloader(appContext)
 
     val archiveRepo = ArchiveRepository(db)

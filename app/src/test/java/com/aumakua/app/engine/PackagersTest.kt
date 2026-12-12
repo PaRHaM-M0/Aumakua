@@ -85,7 +85,7 @@ class PackagersTest {
         val f = p.getJSONArray("files")
         assertEquals(1, f.length())
         assertEquals("user.name_2026-12-11_Code123_01.jpg", f.getString(0))
-        assertEquals("caption.txt", p.getString("caption_file"))
+        assertEquals("1.txt", p.getString("caption_file"))
         assertEquals(1, p.getInt("item_count"))
     }
 
@@ -104,9 +104,9 @@ class PackagersTest {
 
     @Test
     fun `caption file name depends on batch size`() {
-        assertEquals("caption.txt", Packagers.captionFileName(0, 1))
-        assertEquals("caption_1.txt", Packagers.captionFileName(0, 3))
-        assertEquals("caption_3.txt", Packagers.captionFileName(2, 3))
+        assertEquals("1.txt", Packagers.captionFileName(0, 1))
+        assertEquals("1.txt", Packagers.captionFileName(0, 3))
+        assertEquals("3.txt", Packagers.captionFileName(2, 3))
     }
 
     @Test
@@ -160,5 +160,37 @@ class PackagersTest {
         // CSV content parses to 2 data rows.
         val csv = out.first { it.first.endsWith("_manifest.csv") }.second.toString(Charsets.UTF_8)
         assertEquals(3, csv.lines().filter { it.isNotBlank() }.size)
+    }
+    @Test
+    fun `zip has numbered media and caption even when empty beyond twelve posts`() {
+        val media = java.io.File.createTempFile("aumakua", ".jpg")
+        try {
+            media.writeText("image")
+            val posts = (1..25).map { post(code = "Code$it", caption = if (it == 25) null else "caption $it") }
+            val bytes = java.io.ByteArrayOutputStream()
+            Packagers.writeZip(bytes, posts, posts.map { listOf(media.absolutePath) },
+                posts.map { listOf("original.jpg") }, "root")
+            val entries = mutableMapOf<String, String>()
+            java.util.zip.ZipInputStream(bytes.toByteArray().inputStream()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    entries[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
+                }
+            }
+            for (number in 1..25) {
+                assertTrue(entries.containsKey("root/$number.jpg"))
+                assertTrue(entries.containsKey("root/$number.txt"))
+            }
+            assertEquals("", entries["root/25.txt"])
+            assertEquals("caption 13", entries["root/13.txt"])
+            assertTrue(entries.getValue("root/manifest.csv").contains("25.txt"))
+        } finally { media.delete() }
+    }
+
+    @Test
+    fun `carousel slides share post number`() {
+        assertEquals("3_1.jpg", Packagers.zipMediaFileName(2, 0, 2, "old.jpg"))
+        assertEquals("3_2.mp4", Packagers.zipMediaFileName(2, 1, 2, "old.mp4"))
+        assertEquals("1001.jpg", Packagers.zipMediaFileName(1000, 0, 1, "old.jpg"))
     }
 }

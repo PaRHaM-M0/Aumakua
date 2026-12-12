@@ -87,6 +87,9 @@ interface DownloadDao {
         outputPath: String?,
     )
 
+    @Query("UPDATE download_tasks SET totalItems = :total WHERE id = :id")
+    suspend fun updateTotal(id: Long, total: Int)
+
     @Query("SELECT * FROM download_tasks WHERE id = :id")
     suspend fun getById(id: Long): DownloadTaskEntity?
 
@@ -108,6 +111,10 @@ interface DownloadDao {
 
 @Dao
 interface MonitorDao {
+    @Query("UPDATE monitored_pages SET instagramId = :instagramId, username = :username, displayName = :displayName, avatarUrl = :avatarUrl, profileUrl = 'https://www.instagram.com/' || :username || '/', profileSnapshot = :snapshot, highlightSnapshot = :highlights WHERE id = :id")
+    suspend fun updateProfileBaseline(id: Long, instagramId: String, username: String, displayName: String,
+        avatarUrl: String?, snapshot: String, highlights: String)
+
     @Insert
     suspend fun insert(page: MonitoredPageEntity): Long
 

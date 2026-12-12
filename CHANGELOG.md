@@ -4,6 +4,29 @@ All notable changes to Aumakua are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · versions follow
 `gradle.properties`.
 
+## [1.1.0] - 2026-12-11
+
+### Added
+- Home profile/media browser and authenticated saved collections with paginated ZIP/separate download.
+- Search → profile preview → editable selective watches: profile metadata, privacy, posts/reels,
+  stories, highlight edits/removal and Notes visible to the logged-in account. Room v1 → v2 migration.
+- Selectable Liquid Glass with real backdrop blur/refraction on supported Android versions,
+  floating capsule navigation, white/wine branding, Barlow Latin + Vazirmatn Persian and AI-selected logo rendition.
+- Offline emulator screenshot/startup and actual Room migration checks (API 29/33).
+
+### Fixed
+- Public download attempts modern post JSON, embed and logged-out Relay before optional session fallback.
+- No profile/collection ZIP count cap; numbered media/caption pairs including empty captions.
+- Large task payloads no longer depend on WorkManager's 10 KB Data or Room CursorWindow size.
+- Tracking parameters/fragments stripped; Home/Monitor accept profile links and usernames.
+- Shared and opened links route immediately from any screen; supported-link VIEW intent handling.
+
+### Limits
+- Instagram's share UI and audience restrictions remain outside app control. Trial reels are
+  attempted by direct link or saved media, not enumerated from arbitrary profiles.
+- Unofficial authenticated endpoints and live public downloads still require real-account/device verification.
+- See `research/feedback-implementation.md` and the actual CI run for evidence and caveats.
+
 ## [1.0.0] - 2026-12-11
 
 ### Added

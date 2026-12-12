@@ -1,6 +1,15 @@
 package com.aumakua.app.ui.monitor
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import coil.compose.AsyncImage
+import com.aumakua.app.engine.SessionApi
+import com.aumakua.app.engine.LinkParser
+import com.aumakua.app.engine.WatchOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -88,25 +97,40 @@ class MonitorViewModel(private val container: AppContainer) : ViewModel() {
         container.schedulesRepo.observeAll()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val loggedIn: StateFlow<Boolean> = kotlinx.coroutines.flow.flow {
-        emit(container.session.isLoggedIn())
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, container.session.isLoggedIn())
+    val loggedIn = MutableStateFlow(container.session.isLoggedIn())
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
-    fun addPage(username: String, onDone: (Long) -> Unit) {
+    val searchResult = MutableStateFlow<SessionApi.Profile?>(null)
+    val searching = MutableStateFlow(false)
+    fun search(input: String) {
+        val username = LinkParser.profileUsername(input)
+        if (username == null) { _error.value = "err_invalid_link"; return }
+        searchResult.value = null
+        searching.value = true
+        viewModelScope.launch {
+            try { searchResult.value = withContext(Dispatchers.IO) { container.sessionApi.profileByUsername(username) } }
+            catch (e: Exception) { _error.value = AppError.fromThrowable(e).messageKey }
+            finally { searching.value = false }
+        }
+    }
+
+    val saving = MutableStateFlow(false)
+    fun addPage(profile: SessionApi.Profile, selection: Set<String>, onDone: (Long) -> Unit) {
+        if (saving.value) return
+        saving.value = true
         viewModelScope.launch {
             try {
-                val clean = username.trim().removePrefix("@")
+                val clean = profile.username
                 if (clean.isEmpty()) return@launch
                 val existing = container.monitorRepo.getByUsername(clean.lowercase())
                 if (existing != null) {
+                    container.monitorRepo.update(existing.copy(watchOptions = selection.joinToString(","),
+                        profileSnapshot = null, highlightSnapshot = null, lastCheckedAt = null))
+                    checkPage(existing.id)
                     onDone(existing.id)
                     return@launch
-                }
-                val profile = withContext(Dispatchers.IO) {
-                    container.sessionApi.profileByUsername(clean)
                 }
                 val id = container.monitorRepo.insert(
                     MonitoredPageEntity(
@@ -123,6 +147,8 @@ class MonitorViewModel(private val container: AppContainer) : ViewModel() {
                         lastNewCount = 0,
                         lastErrorKey = null,
                         addedAt = System.currentTimeMillis(),
+                        instagramId = profile.id,
+                        watchOptions = selection.joinToString(","),
                     ),
                 )
                 // First check records the baseline (no notifications).
@@ -132,7 +158,7 @@ class MonitorViewModel(private val container: AppContainer) : ViewModel() {
                 _error.value = e.messageKey
             } catch (t: Throwable) {
                 _error.value = AppError.fromThrowable(t).messageKey
-            }
+            } finally { saving.value = false }
         }
     }
 
@@ -213,16 +239,30 @@ fun MonitorScreen(
     container: AppContainer,
     onOpenPage: (Long) -> Unit,
     onEditSchedule: (Long) -> Unit,
+    onOpenLogin: () -> Unit,
 ) {
     val vm: MonitorViewModel = viewModel(factory = MonitorViewModel.factory(container))
     val pages by vm.pages.collectAsStateWithLifecycle()
     val schedules by vm.schedules.collectAsStateWithLifecycle()
     val errorKey by vm.error.collectAsStateWithLifecycle()
     val loggedIn by vm.loggedIn.collectAsStateWithLifecycle()
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.loggedIn.value = container.session.isLoggedIn()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
+    val searchedProfile by vm.searchResult.collectAsStateWithLifecycle()
+    val searching by vm.searching.collectAsStateWithLifecycle()
+    val saving by vm.saving.collectAsStateWithLifecycle()
+    var configuring by remember { mutableStateOf(false) }
+    var watchSelection by remember { mutableStateOf(WatchOptions.selected(WatchOptions.DEFAULT)) }
     var showAdd by remember { mutableStateOf(false) }
     var addText by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<MonitoredPageEntity?>(null) }
@@ -261,15 +301,35 @@ fun MonitorScreen(
             onDismissRequest = { showAdd = false },
             title = { Text(stringResource(R.string.monitor_add_page)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     OutlinedTextField(
                         value = addText,
-                        onValueChange = { addText = it },
+                        onValueChange = { addText = it; vm.searchResult.value = null; configuring = false },
                         label = { Text(stringResource(R.string.monitor_username_hint)) },
                         singleLine = true,
+                        enabled = !searching && !saving,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (searching) CircularProgressIndicator(Modifier.padding(12.dp))
+                    searchedProfile?.let { profile ->
+                        AsyncImage(profile.avatarUrl, contentDescription = null, modifier = Modifier.size(72.dp))
+                        Text(profile.fullName ?: profile.username, style = MaterialTheme.typography.titleLarge)
+                        Text("@${profile.username}")
+                        Text(profile.biography)
+                        Text(profile.externalUrl, color = MaterialTheme.colorScheme.primary)
+                        if (configuring) {
+                            WatchOptions.keys.forEach { key ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(key in watchSelection, { checked ->
+                                        watchSelection = if (checked) watchSelection + key else watchSelection - key
+                                    })
+                                    Text(stringResource(watchLabel(key)))
+                                }
+                            }
+                            Text(stringResource(R.string.watch_notes_explanation), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if (!loggedIn) {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -277,20 +337,32 @@ fun MonitorScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
+                        TextButton(onClick = { showAdd = false; onOpenLogin() }) { Text(stringResource(R.string.browser_login)) }
                     }
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        vm.addPage(addText) { id ->
-                            showAdd = false
-                            addText = ""
-                            onOpenPage(id)
+                        val profile = searchedProfile
+                        when {
+                            profile == null -> vm.search(addText)
+                            !configuring -> configuring = true
+                            else -> vm.addPage(profile, watchSelection) { id ->
+                                showAdd = false
+                                configuring = false
+                                vm.searchResult.value = null
+                                addText = ""
+                                onOpenPage(id)
+                            }
                         }
                     },
-                    enabled = loggedIn && addText.isNotBlank(),
-                ) { Text(stringResource(R.string.save)) }
+                    enabled = !saving && !searching && addText.isNotBlank() && (!configuring || (loggedIn && watchSelection.isNotEmpty())),
+                ) { Text(stringResource(when {
+                    searchedProfile == null -> R.string.search
+                    !configuring -> R.string.watch_start
+                    else -> R.string.save
+                })) }
             },
             dismissButton = {
                 TextButton(onClick = { showAdd = false }) {
@@ -344,7 +416,7 @@ fun MonitorScreen(
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.monitor_title)) }) },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAdd = true }) {
+            FloatingActionButton(onClick = { vm.searchResult.value = null; configuring = false; showAdd = true }) {
                 Icon(
                     Icons.Default.Add,
                     contentDescription = stringResource(R.string.monitor_add_page),
@@ -362,6 +434,12 @@ fun MonitorScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item {
+                OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Add, null)
+                    Text(stringResource(R.string.monitor_add_page))
+                }
+            }
             if (pages.isEmpty()) {
                 item {
                     EmptyState(
@@ -385,6 +463,13 @@ fun MonitorScreen(
                     onToggleBehavior = { vm.toggleBehavior(page) },
                     onCheckNow = { vm.checkPage(page.id) },
                     onDelete = { pendingDelete = page },
+                    onWatchOptions = {
+                        addText = page.username
+                        watchSelection = WatchOptions.selected(page.watchOptions)
+                        configuring = true
+                        showAdd = true
+                        vm.search(page.username)
+                    },
                 )
             }
 
@@ -440,6 +525,7 @@ private fun PageCard(
     onToggleBehavior: () -> Unit,
     onCheckNow: () -> Unit,
     onDelete: () -> Unit,
+    onWatchOptions: () -> Unit,
 ) {
     val context = LocalContext.current
     val locale = context.resources.configuration.locales[0]
@@ -503,6 +589,10 @@ private fun PageCard(
                     )
                 }
             }
+
+            TextButton(onClick = onWatchOptions) { Text(stringResource(R.string.watch_options)) }
+            Text(WatchOptions.selected(page.watchOptions).joinToString(" · ") { context.getString(watchLabel(it)) },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             page.lastErrorKey?.let { key ->
                 Text(
@@ -588,4 +678,16 @@ private fun ScheduleCard(
             }
         }
     }
+}
+
+private fun watchLabel(key: String): Int = when (key) {
+    "avatar" -> R.string.watch_avatar
+    "bio" -> R.string.watch_bio
+    "link" -> R.string.watch_link
+    "username" -> R.string.watch_username
+    "privacy" -> R.string.watch_privacy
+    "stories" -> R.string.watch_stories
+    "posts" -> R.string.watch_posts
+    "notes" -> R.string.watch_notes
+    else -> R.string.watch_highlights
 }

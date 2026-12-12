@@ -1,0 +1,49 @@
+package com.aumakua.app.engine
+
+import com.aumakua.app.core.AppError
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class PinterestBoardsTest {
+    private val full = "https://www.pinterest.com/Parhamofficial/cool-crafts/"
+    private fun pin(id: Int) = JSONObject().put("type", "pin").put("id", "$id").put("images",
+        JSONObject().put("orig", JSONObject().put("url", "https://i.pinimg.com/originals/$id.jpg").put("width", 1500).put("height", 1000)))
+
+    @Test fun `full board recognized and short link remains unresolved until destination is known`() {
+        assertTrue(ServiceLinks.isPinterestBoard(ServiceLinks.parse(full)!!))
+        assertFalse(ServiceLinks.isPinterestBoard(ServiceLinks.parse("https://pin.it/3SS11K4sJ")!!))
+        assertFalse(ServiceLinks.isPinterestBoard(ServiceLinks.parse("https://pinterest.com/pin/123/")!!))
+        assertNull(ServiceLinks.parse("https://pinterest.com/search/pins/"))
+        assertEquals(full, ServiceLinks.redirectUrl(ServiceLinks.Service.PINTEREST, full))
+    }
+    @Test fun `board collects over200 mixed media with pagination and board identity`() = runBlocking {
+        var calls = 0
+        val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { resource, options ->
+            if (resource == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("name", "Cool Crafts").put("pin_count", 201))
+            else {
+                val page = calls++
+                if (page == 1) assertEquals("next", options.getJSONArray("bookmarks").getString(0))
+                val pins = if (page == 0) listOf(JSONObject().put("grid_item", "placeholder")) + (1..200).map(::pin) else listOf(pin(201).put("videos", JSONObject()))
+                JSONObject().put("data", JSONArray(pins)).put("bookmark", if (page == 0) "next" else "-end-")
+            }
+        }, { url -> listOf(ExternalMedia("201", "video", "creator", null, listOf(ExternalFormat("mp4", 1280, 720, 30, "h264", "aac")), true)) })
+        assertEquals(201, result.size); assertEquals(2, calls)
+        assertFalse(result.first().isVideo); assertTrue(result.last().isVideo)
+        assertEquals("Cool Crafts", result.last().collectionName)
+        assertEquals("Parhamofficial", result.first().collectionOwner)
+        assertEquals("https://www.pinterest.com/pin/201/", result.last().sourceUrl)
+        assertEquals("Parhamofficial_pinterest-board_Cool_Crafts_19700101T000000Z_42", DownloadNames.boardRoot("Parhamofficial", "Cool Crafts", "42", 0))
+    }
+    @Test fun `partial board is not reported as complete`() = runBlocking {
+        try {
+            PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
+                if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2))
+                else JSONObject().put("data", JSONArray(listOf(pin(1)))).put("bookmark", "-end-")
+            }, { error("Not a video") })
+            fail("Incomplete board must fail")
+        } catch (e: AppError.ExternalAccessBlocked) { assertEquals("pinterest-board-incomplete", e.stage) }
+    }
+}
