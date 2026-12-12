@@ -24,3 +24,10 @@
 
 ## اعتبارسنجی
 تست‌های نام کوتاه/عدم‌تکرارID، cursor envelope، storage policy، Room migration4، زمان و میانگین، و مرور page بدون N+1/account transport اضافه/به‌روزرسانی شدند. نتیجهٔ CI پس از push باید ثبت شود؛ این متن ادعای پاس‌شدن آزمون اجرا‌نشده نیست.
+
+## نتیجه beta.2 و پیگیری beta.3
+- `679b28a`: CI49021831388 ساخت/تست واحد موفق و APK ARM64126030475بایت. اجرای PR49021836553 با هر دو API29/33 موفق (بدون opt-in شبکه). اجرای زنده در هر دو دستگاه فقط نمونه‌های شبکه را رد کرد: Pinterest17/18 با bookmark حاضر ولی terminal، IG429/guest JSON unavailable، YouTube verification. تست مرور page بدون resolveهای N+1، migration4 و زمان/میانگین آفلاین موفق بودند.
+- لینک artifact beta.2: https://github.com/PaRHaM-M0/Aumakua/actions/runs/49021831388/artifacts/16637032245
+- بررسی تکمیلی: widget Pinterest فهرست مستقل عمومی است ولی فقط۵۰پین، بدون pagination؛ مرجع تطبیقی: https://brightdata.com/blog/web-data/how-to-scrape-pinterest و https://stackoverflow.com/questions/28999984/pinterest-v3-api-endpoints . رد شد: استفاده از widget به‌جای برد کامل بزرگ، استفاده از thumbnail به‌جای رسانهٔ واقعی، حذف شرط تعداد، یا اعلام۱۷پین به‌عنوان۱۸پین.
+- در beta.3 فقط اگر feed یک برد کوچک با count<=50 ناقص باشد، listing مستقل widget با تطبیق board ID درخواست می‌شود. اگر همان listing نیز کمتر از count باشد، شکست صریح باقی می‌ماند. در صورت count کافی، جزئیات کامل هر pin با شناسهٔ عددی resolve می‌شود؛ سایز thumbnail widget را نتیجهٔ نهایی نمی‌گیریم. دسترسی widget در محیط fetch این نشست403 بود؛ تست زندهٔ Android باید جدا نتیجه بدهد.
+- beta.3 نمونه‌های سرعت/ETA بومی که بیش از۳ثانیه تازه نشده‌اند را نشان نمی‌دهد؛ قطع گزارش به معنی سرعت آخرِ ثابت نیست. لغو fetch با لغو دانلود اشتباه نمی‌شود. تست فایل واقعی cleanup و تصویر کارت DONE در محیط آفلاین اضافه شده‌اند. اندازهٔ runtime واقعاً استخراج‌شده در شبیه‌ساز گزارش خواهد شد (اندازهٔ x86_64، نه اندازه‌گیری گوشی ARM64 کاربر).

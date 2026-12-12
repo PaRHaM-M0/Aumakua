@@ -4,6 +4,15 @@ All notable changes to Aumakua are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · versions follow
 `gradle.properties`.
 
+## [1.2.0-beta.3] - 2026-12-11
+
+- Small incomplete boards may be recovered only from an independent, board-identity-checked
+  public widget listing meeting the entire expected count; its 50-pin cap is never pagination.
+- Stop displaying stale native speed/ETA during processing. Fix browser fetch cancellation and
+  allow downloading all loaded posts when none are selected.
+- Offline device tests verify compact completed-download metrics, cleanup preserving paused
+  transfers/shared outputs, and publish measured runtime/staging/cache/record sizes.
+
 ## [1.2.0-beta.2] - 2026-12-11
 
 ### Changed

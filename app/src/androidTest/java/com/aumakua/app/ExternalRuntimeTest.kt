@@ -33,6 +33,21 @@ class ExternalRuntimeTest {
                 }
                 assertTrue("Generated tracks must start in sync", firstTimes.maxOrNull()!! - firstTimes.minOrNull()!! < 100_000)
             } finally { extractor.release() }
-        } finally { directory.deleteRecursively() }
+        } finally {
+            directory.deleteRecursively()
+            val usage = com.aumakua.app.work.StorageMaintenance.usage(context)
+            val report = org.json.JSONObject().put("api", android.os.Build.VERSION.SDK_INT)
+                .put("abi", android.os.Build.SUPPORTED_ABIS.first())
+                .put("runtime_bytes", usage.runtime).put("staging_bytes", usage.transfers)
+                .put("cache_bytes", usage.cache).put("records_bytes", usage.records)
+            val name = "storage-${android.os.Build.VERSION.SDK_INT}.json"
+            val file = File(context.getExternalFilesDir("smoke"), name).apply { parentFile!!.mkdirs(); writeText(report.toString()) }
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("mkdir -p /data/local/tmp/aumakua-smoke").use {
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+            }
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cp ${file.absolutePath} /data/local/tmp/aumakua-smoke/$name").use {
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+            }
+        }
     }
 }

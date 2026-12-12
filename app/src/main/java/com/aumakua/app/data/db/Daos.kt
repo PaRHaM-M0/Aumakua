@@ -85,6 +85,9 @@ interface DownloadDao {
     @Insert
     suspend fun insert(task: DownloadTaskEntity): Long
 
+    @Delete
+    suspend fun delete(task: DownloadTaskEntity)
+
     @Update
     suspend fun update(task: DownloadTaskEntity)
 

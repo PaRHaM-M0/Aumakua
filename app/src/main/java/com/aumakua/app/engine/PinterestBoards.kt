@@ -11,7 +11,8 @@ import java.net.URI
 object PinterestBoards {
     suspend fun resolve(link: ServiceLinks.Link,
         resource: suspend (String, JSONObject) -> JSONObject,
-        video: suspend (String) -> List<ExternalMedia>): List<ExternalMedia> {
+        video: suspend (String) -> List<ExternalMedia>,
+        supplement: suspend (String, Long) -> List<ExternalMedia> = { _, _ -> emptyList() }): List<ExternalMedia> {
         require(ServiceLinks.isPinterestBoard(link))
         val parts = URI(link.url).path.trim('/').split('/')
         val board = resource("Board", JSONObject().put("username", parts[0]).put("slug", parts[1]))
@@ -57,8 +58,15 @@ object PinterestBoards {
             }
             val next = page.optString("bookmark").takeUnless { it.isBlank() || it == "null" || it == "-end-" }
             if (next == null) {
-                if (expected >= 0 && seenPins.size.toLong() < expected)
-                    throw AppError.ExternalAccessBlocked("pinterest-board-incomplete:expected=$expected:seen=${seenPins.size}:pages=$pages:last=${pins.length()}:bookmark=${if (page.has("bookmark")) "present" else "missing"}")
+                if (expected >= 0 && seenPins.size.toLong() < expected) {
+                    // The widget is a separate public listing, capped at 50, NOT a paginated
+                    // replacement for BoardFeed. Accept it only if it supplies the entire count.
+                    val extra = if (expected <= 50) supplement(id, expected) else emptyList()
+                    val listed = extra.mapNotNull { it.sourceUrl }.distinct().size
+                    if (listed.toLong() >= expected) return extra.map { it.copy(collectionName = name,
+                        collectionOwner = parts[0], collectionId = id) }
+                    throw AppError.ExternalAccessBlocked("pinterest-board-incomplete:expected=$expected:seen=${seenPins.size}:pages=$pages:last=${pins.length()}:bookmark=${if (page.has("bookmark")) "present" else "missing"}:widget=$listed")
+                }
                 break
             }
             if (!seenCursors.add(next) || added == 0)

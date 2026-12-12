@@ -91,6 +91,30 @@ class DeviceSmokeTest {
             }
         }
     }
+    @Test fun completedDownloadShowsCompactPersistedMetrics() = kotlinx.coroutines.runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        val dao = container.db.downloadDao()
+        val id = dao.insert(com.aumakua.app.data.db.DownloadTaskEntity(title = "Offline statistics fixture", source = "offline",
+            kind = "EXTERNAL", state = "DONE", progress = 100, totalItems = 1, doneItems = 1, errorKey = null,
+            errorDetail = null, outputPath = null, createdAt = System.currentTimeMillis(), finishedAt = 1,
+            payload = null, mode = "FILES", transferredBytes = 19L * 1024 * 1024, activeMillis = 12_000,
+            averageBytesPerSecond = 19L * 1024 * 1024 / 12))
+        try {
+            assertTrue(context.getSharedPreferences("aumakua_settings", 0).edit().putString("theme_mode", "LIGHT").commit())
+            ActivityScenario.launch(MainActivity::class.java).use {
+                compose.onNodeWithTag("tab-downloads").performClick()
+                compose.waitUntil(10_000) {
+                    compose.onAllNodes(androidx.compose.ui.test.hasTestTag("download-task-$id")).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("download-duration-$id").assertIsDisplayed()
+                compose.onNodeWithTag("download-average-$id").assertIsDisplayed()
+                saveScreenshot(instrumentation, context, "downloads-${Build.VERSION.SDK_INT}-LIGHT")
+            }
+        } finally { dao.getById(id)?.let { dao.delete(it) } }
+    }
+
     private fun saveScreenshot(instrumentation: android.app.Instrumentation, context: android.content.Context, name: String) {
                 val screenshot = instrumentation.uiAutomation.takeScreenshot()
                 assertNotNull("No screenshot", screenshot)

@@ -136,7 +136,17 @@ object ExternalEngine {
                 val resolved = ServiceLinks.parse(normalized) ?: throw AppError.InvalidLink("pinterest-target")
                 if (ServiceLinks.isPinterestBoard(resolved)) return@withContext PinterestBoards.resolve(resolved,
                     { name, options -> PinterestPublic.resource(name, options) },
-                    { pin -> nativeMetadata(context, ServiceLinks.Link(ServiceLinks.Service.PINTEREST, pin)) })
+                    { pin -> nativeMetadata(context, ServiceLinks.Link(ServiceLinks.Service.PINTEREST, pin)) },
+                    supplement = { boardId, expected ->
+                        val ids = PinterestPublic.widgetPinIds(resolved.url, boardId)
+                        if (ids.size.toLong() < expected) throw AppError.ExternalAccessBlocked("pinterest-board-incomplete:expected=$expected:widget=${ids.size}")
+                        ids.flatMap { pinId ->
+                            val pin = "https://www.pinterest.com/pin/$pinId/"
+                            val media = PinterestPublic.imageMetadata(pin)
+                                ?: nativeMetadata(context, ServiceLinks.Link(ServiceLinks.Service.PINTEREST, pin))
+                            media.map { it.copy(sourceUrl = pin) }
+                        }
+                    })
                 try { PinterestPublic.imageMetadata(normalized)?.let { return@withContext it } }
                 catch (e: AppError.RateLimited) { throw e }
                 catch (_: Exception) { /* A resource refusal must not disable the independent video extractor. */ }

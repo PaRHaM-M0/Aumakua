@@ -157,6 +157,9 @@ jobs:
       - name: Batch visual evidence
         if: always() && matrix.api == 33
         run: python3 tools/report_visual.py LIGHT batch
+      - name: Downloads visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py LIGHT downloads
       - name: Upload device test evidence
         if: always()
         uses: actions/upload-artifact@v4

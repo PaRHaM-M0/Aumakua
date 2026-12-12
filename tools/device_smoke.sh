@@ -41,5 +41,13 @@ from pathlib import Path
 text = Path('device-smoke/pull.log').read_text(errors='replace')[:2500]
 print('::notice title=Screenshot retrieval::' + text.replace('%', '%25').replace('\n', '%0A'))
 PYPULL
+python3 - <<'PYSTORAGE'
+import json
+from pathlib import Path
+for file in Path('device-smoke').rglob('storage-*.json'):
+    data = json.loads(file.read_text())
+    numeric = {key: value for key, value in data.items() if key in ('api', 'runtime_bytes', 'staging_bytes', 'cache_bytes', 'records_bytes') and isinstance(value, int)}
+    print('::notice title=Measured app storage::' + json.dumps(numeric))
+PYSTORAGE
 timeout 20s adb logcat -d > device-smoke/logcat.txt || true
 exit "$result"

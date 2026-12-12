@@ -31,6 +31,34 @@ class StorageAndBatchTest {
         } finally { container.downloader.discard(uri) }
     }
 
+    @Test fun sweepRemovesCompletedPrivateCopyButPreservesPausedTransferAndSharedOutput() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        val dao = container.db.downloadDao()
+        fun task(state: String) = com.aumakua.app.data.db.DownloadTaskEntity(title = "Storage fixture", source = "offline",
+            kind = "SINGLE", state = state, progress = 100, totalItems = 1, doneItems = 1,
+            errorKey = null, errorDetail = null, outputPath = null, createdAt = 1, finishedAt = 1,
+            payload = null, mode = "FILES")
+        val done = dao.insert(task("DONE"))
+        val paused = dao.insert(task("PAUSED"))
+        val completeDir = File(context.filesDir, "transfer_staging/$done").apply { mkdirs() }
+        val pausedDir = File(context.filesDir, "transfer_staging/$paused").apply { mkdirs() }
+        File(completeDir, "media.mp4").writeBytes(ByteArray(1024))
+        File(pausedDir, "media.mp4.part").writeBytes(ByteArray(1024))
+        val (uri, out) = container.downloader.openOutput("aumakua-storage-fixture.txt", "text/plain", "offline")
+        try {
+            out.use { it.write("saved output".toByteArray()) }; container.downloader.commit(uri)
+            com.aumakua.app.work.StorageMaintenance.sweep(container, manual = true)
+            assertFalse(completeDir.exists())
+            assertTrue(File(pausedDir, "media.mp4.part").exists())
+            context.contentResolver.openInputStream(uri)!!.use { assertEquals("saved output", it.bufferedReader().readText()) }
+        } finally {
+            container.downloader.discard(uri)
+            completeDir.deleteRecursively(); pausedDir.deleteRecursively()
+            dao.getById(done)?.let { dao.delete(it) }; dao.getById(paused)?.let { dao.delete(it) }
+        }
+    }
+
     @Test fun twoHundredUrlsAreDurablyQueuedOutsideWorkManagerData() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val container = (context.applicationContext as AumakuaApp).container

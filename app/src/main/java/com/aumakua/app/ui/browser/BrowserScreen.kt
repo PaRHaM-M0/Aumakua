@@ -89,7 +89,8 @@ fun BrowserScreen(
                             val p = if (kind == "posts") profile ?: container.sessionApi.profileByUsername(username!!)
                                 else container.sessionApi.profileByUsername(username!!)
                             withContext(Dispatchers.Main) { profile = p }
-                            if (kind == "posts" && p.privacyKnown) {
+                            if (kind == "posts" && !p.privacyKnown) throw AppError.PublicAccessBlocked("privacy-not-confirmed")
+                            if (kind == "posts") {
                                 val cursor = if (append) id else null
                                 val page = container.sessionApi.profilePostsPage(p, cursor)
                                 withContext(Dispatchers.Main) {
@@ -235,7 +236,9 @@ fun BrowserScreen(
             }
             if (busy) item {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                TextButton(onClick = { fetchGeneration++; fetchJob?.cancel(); busy = false }) { Text(stringResource(R.string.downloads_cancel)) }
+                if (fetchJob?.isActive == true) TextButton(onClick = {
+                    fetchGeneration++; fetchJob?.cancel(); busy = false
+                }) { Text(stringResource(R.string.downloads_cancel)) }
             }
             error?.let { e -> item {
                 Text(errorMessage(e), color = MaterialTheme.colorScheme.error)
@@ -275,10 +278,10 @@ fun BrowserScreen(
                     Text(stringResource(R.string.browser_select_all))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { download(posts.filterIndexed { i, _ -> i in selected }, true) },
-                        enabled = selected.isNotEmpty() && !busy) { Text(stringResource(R.string.browser_zip)) }
-                    OutlinedButton(onClick = { download(posts.filterIndexed { i, _ -> i in selected }, false) },
-                        enabled = selected.isNotEmpty() && !busy) { Text(stringResource(R.string.browser_files)) }
+                    Button(onClick = { download(posts.filterIndexed { i, _ -> selected.isEmpty() || i in selected }, true) },
+                        enabled = posts.isNotEmpty() && !busy) { Text(stringResource(R.string.browser_zip)) }
+                    OutlinedButton(onClick = { download(posts.filterIndexed { i, _ -> selected.isEmpty() || i in selected }, false) },
+                        enabled = posts.isNotEmpty() && !busy) { Text(stringResource(R.string.browser_files)) }
                 }
             }
             itemsIndexed(posts, key = { index, post -> "${post.mediaId}:$index" }) { index, post ->

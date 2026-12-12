@@ -43,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -269,7 +270,7 @@ private fun TaskCard(
 ) {
     val locale = LocalContext.current.resources.configuration.locales[0]
     val cal = container.settings.calendarType
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().testTag("download-task-${task.id}")) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -310,10 +311,10 @@ private fun TaskCard(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DownloadStat(stringResource(R.string.downloads_stat_duration),
                         if (task.activeMillis > 0) android.text.format.DateUtils.formatElapsedTime((task.activeMillis / 1000).coerceAtLeast(1))
-                        else "—", Modifier.weight(1f))
+                        else "—", Modifier.weight(1f).testTag("download-duration-${task.id}"))
                     DownloadStat(stringResource(R.string.downloads_stat_average),
                         if (task.averageBytesPerSecond > 0) stringResource(R.string.downloads_rate_value, size(task.averageBytesPerSecond))
-                        else "—", Modifier.weight(1f))
+                        else "—", Modifier.weight(1f).testTag("download-average-${task.id}"))
                 }
             }
             if (task.transferredBytes > 0) Text(
@@ -376,7 +377,7 @@ private fun DownloadStat(label: String, value: String, modifier: Modifier = Modi
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.titleSmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

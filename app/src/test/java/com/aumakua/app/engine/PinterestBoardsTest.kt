@@ -84,6 +84,22 @@ class PinterestBoardsTest {
         assertEquals("next-page", PinterestPublic.parseResourceEnvelope(wrapped).getString("bookmark"))
         assertEquals("-end-", PinterestPublic.parseResourceEnvelope(JSONObject("""{"resource_response":{"data":[],"bookmarks":["-end-"]}}""")).getString("bookmark"))
     }
+    @Test fun `independent complete listing can recover a small board but never relax count guard`() = runBlocking {
+        val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
+            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2))
+            else JSONObject().put("data", JSONArray(listOf(pin(1)))).put("bookmark", "-end-")
+        }, { error("Primary image") }, supplement = { boardId, expected ->
+            assertEquals("42", boardId); assertEquals(2L, expected)
+            (1..2).map { PinterestPublic.parseImages(pin(it), "$it")!!.single()
+                .copy(sourceUrl = "https://www.pinterest.com/pin/$it/") }
+        })
+        assertEquals(2, result.size)
+        assertEquals("42", result.last().collectionId)
+        val root = JSONObject("""{"data":{"board":{"id":"42"},"pins":[{"id":"1"},{"id":"2"}]}}""")
+        assertEquals(listOf("1", "2"), PinterestPublic.parseWidgetIds(root, "42"))
+        try { PinterestPublic.parseWidgetIds(root, "99"); fail("Wrong board must fail") }
+        catch (_: AppError.ExternalAccessBlocked) { }
+    }
     @Test fun `partial board is not reported as complete`() = runBlocking {
         try {
             PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->

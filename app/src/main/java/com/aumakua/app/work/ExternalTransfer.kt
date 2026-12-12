@@ -66,9 +66,10 @@ object ExternalTransfer {
                     ?.let { File(directory, it) }?.takeIf { it.isFile && it.length() > 0 && it.length() == saved.optLong("size") }
                 val fraction = java.util.concurrent.atomic.AtomicReference(0.0)
                 val native = java.util.concurrent.atomic.AtomicReference<NativeProgress?>(null)
+                val measuredAt = java.util.concurrent.atomic.AtomicLong(0)
                 val file = cached ?: coroutineScope {
                     val transfer = async {
-                        ExternalEngine.download(context, link, item, choice(item), directory, stats = { native.set(it) }) { value ->
+                        ExternalEngine.download(context, link, item, choice(item), directory, stats = { native.set(it); measuredAt.set(android.os.SystemClock.elapsedRealtime()) }) { value ->
                             job.ensureActive()
                             if (worker.isStopped || !currentAttempt()) throw CancellationException("Canceled")
                             fraction.set(value.toDouble().coerceIn(0.0, 1.0))
@@ -84,8 +85,9 @@ object ExternalTransfer {
                             if (measured == null) meter.sample(completedBytes + bytes, -1, overall)
                             else {
                                 // yt-dlp measures network bytes/s; never count local mux/copy bytes as network speed.
-                                val eta = measured.eta
-                                dao.telemetry(taskId, measured.speed, eta, completedBytes + measured.bytes, measured.total)
+                                val fresh = android.os.SystemClock.elapsedRealtime() - measuredAt.get() <= 3000
+                                dao.telemetry(taskId, if (fresh) measured.speed else 0, if (fresh) measured.eta else -1,
+                                    completedBytes + measured.bytes, measured.total)
                             }
                             dao.updateProgress(taskId, "RUNNING", (overall * 90).toInt(), index)
                             runCatching { androidx.core.app.NotificationManagerCompat.from(context)

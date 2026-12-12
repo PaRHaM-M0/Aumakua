@@ -52,6 +52,34 @@ object PinterestPublic {
         }
     }
 
+    internal fun widgetPinIds(boardUrl: String, expectedId: String): List<String> {
+        val parsed = ServiceLinks.parse(boardUrl)?.takeIf { ServiceLinks.isPinterestBoard(it) }
+            ?: throw AppError.InvalidLink("pinterest-widget-board")
+        val path = java.net.URI(parsed.url).path.trim('/')
+        val request = Request.Builder().url("https://widgets.pinterest.com/v3/pidgets/boards/$path/pins/")
+            .header("User-Agent", Http.WEB_USER_AGENT).header("Referer", parsed.url).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
+            val text = response.body?.byteStream()?.use { it.readBytesBounded(4 * 1024 * 1024) }?.toString(Charsets.UTF_8)
+                ?: throw AppError.Network
+            return parseWidgetIds(JSONObject(text), expectedId)
+        }
+    }
+
+    internal fun parseWidgetIds(root: JSONObject, expectedId: String): List<String> {
+        val data = root.optJSONObject("data") ?: throw AppError.ExternalAccessBlocked("pinterest-widget-data")
+        val pins = data.optJSONArray("pins") ?: throw AppError.ExternalAccessBlocked("pinterest-widget-pins")
+        val boardId = data.optJSONObject("board")?.optString("id")
+        if (boardId != null && boardId != expectedId) throw AppError.ExternalAccessBlocked("pinterest-widget-board-mismatch")
+        return (0 until pins.length()).map { index ->
+            val pin = pins.getJSONObject(index)
+            if (boardId == null && pin.optJSONObject("board")?.optString("id") != expectedId)
+                throw AppError.ExternalAccessBlocked("pinterest-widget-board-mismatch")
+            pin.optString("id").takeIf { it.matches(Regex("[0-9]+")) }
+                ?: throw AppError.ExternalAccessBlocked("pinterest-widget-id")
+        }.distinct()
+    }
+
     internal fun parseResourceEnvelope(envelope: JSONObject): JSONObject {
         val response = envelope.optJSONObject("resource_response")
             ?: throw AppError.ExternalAccessBlocked("pinterest-resource-missing")
