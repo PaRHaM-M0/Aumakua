@@ -33,6 +33,24 @@ object PinterestPublic {
         }
     }
 
+    internal fun resource(name: String, options: JSONObject): JSONObject {
+        require(name in setOf("Board", "BoardFeed"))
+        val endpoint = "https://www.pinterest.com/resource/${name}Resource/get/".toHttpUrl().newBuilder()
+            .addQueryParameter("data", JSONObject().put("options", options).toString()).build()
+        val request = Request.Builder().url(endpoint).header("User-Agent", Http.WEB_USER_AGENT)
+            .header("X-Pinterest-PWS-Handler", "www/[username].js").build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
+            val body = response.body ?: throw AppError.Network
+            val text = body.byteStream().use { it.readBytesBounded(16 * 1024 * 1024) }.toString(Charsets.UTF_8)
+            val root = JSONObject(text).optJSONObject("resource_response")
+                ?: throw AppError.ExternalAccessBlocked("pinterest-resource-missing")
+            if (root.optString("status") == "failure" || root.optString("status") == "error")
+                throw AppError.ExternalAccessBlocked("pinterest-resource-denied")
+            return root
+        }
+    }
+
     internal fun parseImages(data: JSONObject, id: String): List<ExternalMedia>? {
         if (data.optString("id") != id) throw AppError.ExternalAccessBlocked("pinterest-id-mismatch")
         if (data.optJSONObject("videos") != null || data.optJSONObject("story_pin_data") != null ||

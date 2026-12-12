@@ -26,7 +26,7 @@ object ExternalTransfer {
         val selected = payload.optJSONArray("selected_ids")?.let { ids -> (0 until ids.length()).map { ids.getString(it) }.toSet() }.orEmpty()
         fun choice(item: ExternalMedia): Int? = payload.optJSONObject("choices")?.optInt(item.id)?.takeIf { it > 0 }
             ?: payload.optInt("edge").takeIf { it > 0 }
-        val zip = payload.optBoolean("zip")
+        var zip = payload.optBoolean("zip")
         val staging = File(context.cacheDir, "external_${taskId}_${worker.id}")
         val exported = mutableListOf<Uri>()
         var success = false
@@ -44,6 +44,7 @@ object ExternalTransfer {
             checkOwnership()
             staging.deleteRecursively(); check(staging.mkdirs())
             val all = ExternalEngine.metadata(context, link)
+            if (all.firstOrNull()?.collectionId != null) zip = true
             val media = if (selected.isEmpty()) all else all.filter { it.id in selected }
             if (media.isEmpty() || selected.isNotEmpty() && media.map { it.id }.toSet() != selected)
                 throw AppError.ExternalAccessBlocked("selected-media-changed")
@@ -68,9 +69,12 @@ object ExternalTransfer {
                 files.add(file)
             }
             checkOwnership()
-            val owner = media.first().owner
+            val owner = media.first().collectionOwner ?: media.first().owner
             val downloadedAt = System.currentTimeMillis()
-            val outputRoot = DownloadNames.root(DownloadNames.externalKind(link), owner, media.first().id, downloadedAt)
+            val first = media.first()
+            val outputRoot = if (first.collectionName != null)
+                DownloadNames.boardRoot(owner, first.collectionName, first.collectionId, downloadedAt)
+                else DownloadNames.root(DownloadNames.externalKind(link), owner, first.id, downloadedAt)
             val post = PostInfo(mediaId = "${link.service}:${media.first().id}", shortcode = null,
                 permalink = link.url, type = PostType.POST, caption = media.first().caption ?: media.first().title, takenAt = null,
                 receivedAt = System.currentTimeMillis(), ownerUsername = owner, ownerUrl = link.url,
@@ -81,8 +85,23 @@ object ExternalTransfer {
             if (zip) {
                 val (uri, output) = container.downloader.openOutput("$outputRoot.zip", "application/zip", owner)
                 exported.add(uri)
-                output.use { Packagers.writeZip(it, listOf(post), listOf(files.map { f -> f.absolutePath }),
-                    listOf(outputNames), outputRoot) }
+                output.use { stream ->
+                    if (first.collectionId == null) Packagers.writeZip(stream, listOf(post),
+                        listOf(files.map { f -> f.absolutePath }), listOf(outputNames), outputRoot)
+                    else {
+                        val groups = media.indices.groupBy { media[it].sourceUrl ?: media[it].id }.values.toList()
+                        val posts = groups.map { indexes ->
+                            val item = media[indexes.first()]
+                            post.copy(mediaId = "pinterest:${item.id}", permalink = item.sourceUrl ?: link.url,
+                                caption = item.caption, ownerUsername = item.owner,
+                                items = indexes.mapIndexed { index, global ->
+                                    MediaItem(index + 1, media[global].isVideo, null, emptyList(), media[global].id)
+                                })
+                        }
+                        Packagers.writeZip(stream, posts, groups.map { indexes -> indexes.map { files[it].absolutePath } },
+                            groups.map { indexes -> indexes.map { outputNames[it] } }, outputRoot)
+                    }
+                }
                 checkOwnership(); container.downloader.commit(uri)
             } else {
                 for ((i, file) in files.withIndex()) {

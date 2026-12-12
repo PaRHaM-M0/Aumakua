@@ -86,10 +86,20 @@ object ExternalEngine {
             if (link.service == ServiceLinks.Service.THREADS) return@withContext ThreadsPublic.resolve(link.url)
             val normalized = normalize(link)
             if (link.service == ServiceLinks.Service.PINTEREST) {
+                val resolved = ServiceLinks.parse(normalized) ?: throw AppError.InvalidLink("pinterest-target")
+                if (ServiceLinks.isPinterestBoard(resolved)) return@withContext PinterestBoards.resolve(resolved,
+                    { name, options -> PinterestPublic.resource(name, options) },
+                    { pin -> nativeMetadata(context, ServiceLinks.Link(ServiceLinks.Service.PINTEREST, pin)) })
                 try { PinterestPublic.imageMetadata(normalized)?.let { return@withContext it } }
                 catch (e: AppError.RateLimited) { throw e }
                 catch (_: Exception) { /* A resource refusal must not disable the independent video extractor. */ }
             }
+            nativeMetadata(context, ServiceLinks.Link(link.service, normalized))
+        }
+    }
+
+    private suspend fun nativeMetadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> {
+        val normalized = link.url
             init(context)
             val text = try {
                 withTimeout(120_000L) {
@@ -99,12 +109,11 @@ object ExternalEngine {
                 throw AppError.ExternalAccessBlocked("metadata-timeout")
             }
             val root = runCatching { JSONObject(text) }.getOrElse { throw AppError.ExternalAccessBlocked("invalid-extractor-json") }
-            ExternalMetadata.parse(root).also { items ->
+            return ExternalMetadata.parse(root).also { items ->
                 if (items.isEmpty()) throw AppError.NotFound
                 if (link.service == ServiceLinks.Service.YOUTUBE && items.any { !it.hasAudio })
                     throw AppError.ExternalAccessBlocked("no-audio-format-returned")
             }
-        }
     }
 
     suspend fun download(context: Context, link: ServiceLinks.Link, item: ExternalMedia, edge: Int?,
@@ -117,7 +126,10 @@ object ExternalEngine {
             if (link.service == ServiceLinks.Service.PINTEREST && !item.isVideo)
                 return@withContext PinterestPublic.download(item, directory, progress)
             init(context)
-            val normalized = normalize(link)
+            val source = item.sourceUrl?.let { ServiceLinks.parse(it) }
+            if (item.sourceUrl != null && (source == null || source.service != link.service || ServiceLinks.isPinterestBoard(source)))
+                throw AppError.ExternalAccessBlocked("invalid-pin-source")
+            val normalized = normalize(source ?: link)
             val req = request(normalized).addOption("--no-simulate").addOption("--newline")
                 .addOption("--no-part").addOption("--no-write-info-json").addOption("--no-write-thumbnail")
                 .addOption("--no-write-subs").addOption("--no-write-auto-subs")

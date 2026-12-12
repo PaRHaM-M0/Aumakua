@@ -316,4 +316,5 @@
     <string name="video_quality">Video quality</string>
     <string name="quality_done">Done</string>
     <string name="login_risk_warning">Unofficial automated access can trigger Instagram security checks, temporary restrictions or account suspension. Encrypted storage does not remove that risk. Do not use an account you cannot afford to lose.</string>
+    <string name="pinterest_board_title">Pinterest board: %1$s</string>
 </resources>

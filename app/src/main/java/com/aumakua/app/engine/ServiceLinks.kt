@@ -33,7 +33,8 @@ object ServiceLinks {
                 else path.matches(Regex("/(shorts|live|embed|v)/[A-Za-z0-9_-]{11}/?")) ||
                     (path.trimEnd('/') == "/watch" && uri.rawQuery.orEmpty().split('&').any { it.matches(Regex("v=[A-Za-z0-9_-]{11}")) })
             Service.X -> path.matches(Regex("/(?:[^/]+/status|i/web/status|statuses)/[0-9]+(?:/(?:video|photo)/[0-9]+)?/?"))
-            Service.PINTEREST -> host == "pin.it" && path.length > 1 || path.matches(Regex("/pin/(?:[A-Za-z0-9_-]+--)?[0-9]+(?:/sent)?/?"))
+            Service.PINTEREST -> host == "pin.it" && path.length > 1 || path.matches(Regex("/pin/(?:[A-Za-z0-9_-]+--)?[0-9]+(?:/sent)?/?")) ||
+                (host != "pin.it" && pinterestBoardPath(path))
             Service.TIKTOK -> host in setOf("vm.tiktok.com", "vt.tiktok.com") && path.length > 1 ||
                 path.matches(Regex("/(?:@[^/]+/(?:video|photo)/[0-9]+|t/[^/]+)/?"))
             Service.THREADS -> path.matches(Regex("/(?:@[^/]+/post|t)/[A-Za-z0-9_-]+/?"))
@@ -42,6 +43,16 @@ object ServiceLinks {
         return Link(service, URI("https", null, host, -1, uri.path, null, null).toASCIIString() +
             (uri.rawQuery?.let { "?$it" } ?: ""))
     }
+    private fun pinterestBoardPath(path: String): Boolean {
+        val parts = path.trim('/').split('/')
+        val reserved = setOf("pin", "search", "ideas", "today", "explore", "settings", "business", "login", "logout", "url_shortener", "resource", "topics", "categories", "_", "accounts")
+        return parts.size == 2 && parts[0].lowercase() !in reserved &&
+            parts.all { it.matches(Regex("[A-Za-z0-9_-]+")) }
+    }
+
+    fun isPinterestBoard(link: Link): Boolean = link.service == Service.PINTEREST &&
+        URI(link.url).host != "pin.it" && pinterestBoardPath(URI(link.url).path.orEmpty())
+
     /** Pinterest short links may traverse a same-provider shortener before the pin page.
      * This route is allowed ONLY during bounded redirect resolution, not as user content. */
     fun redirectUrl(service: Service, target: String): String? {

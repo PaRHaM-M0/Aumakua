@@ -11,7 +11,9 @@ data class ExternalFormat(val id: String, val width: Int, val height: Int, val f
 data class ExternalMedia(val id: String, val title: String, val owner: String, val thumbnail: String?,
                          val formats: List<ExternalFormat>, val hasAudio: Boolean,
                          val isVideo: Boolean = true, val directUrl: String? = null,
-                         val directVariants: List<VideoVariant> = emptyList(), val caption: String? = null) {
+                         val directVariants: List<VideoVariant> = emptyList(), val caption: String? = null,
+                         val sourceUrl: String? = null, val collectionName: String? = null,
+                         val collectionOwner: String? = null, val collectionId: String? = null) {
     fun resolutions(minimum: Int): List<Int> = formats.map { it.edge }.filter { it >= minimum }.distinct().sorted()
 }
 

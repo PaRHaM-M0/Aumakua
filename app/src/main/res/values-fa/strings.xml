@@ -316,4 +316,5 @@
     <string name="video_quality">کیفیت ویدیو</string>
     <string name="quality_done">تأیید</string>
     <string name="login_risk_warning">دسترسی خودکار غیررسمی می‌تواند باعث بررسی امنیتی، محدودیت موقت یا تعلیق حساب اینستاگرام شود. رمزنگاری کوکی این خطر را از بین نمی‌برد. از حسابی که از دست‌دادنش برایتان مهم است استفاده نکنید.</string>
+    <string name="pinterest_board_title">برد پینترست: %1$s</string>
 </resources>

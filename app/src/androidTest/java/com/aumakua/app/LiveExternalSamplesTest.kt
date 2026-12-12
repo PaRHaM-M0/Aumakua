@@ -42,4 +42,14 @@ class LiveExternalSamplesTest {
 
     @Test fun pinterestPublicSample() = probe("https://pin.it/3ri58b3kj", 1)
     @Test fun youtubePublicSampleWithAudio() = probe("https://youtu.be/8vpN5ILAK0Q?is=pPm68KEjfdng4ev0", 360)
+    @Test fun pinterestFullAndShortBoardResolveSameCollection() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val full = ExternalEngine.metadata(context, ServiceLinks.parse("https://www.pinterest.com/Parhamofficial/cool-crafts/")!!)
+        val short = ExternalEngine.metadata(context, ServiceLinks.parse("https://pin.it/3SS11K4sJ")!!)
+        assertTrue(full.isNotEmpty())
+        assertNotNull(full.first().collectionId)
+        assertEquals(full.first().collectionId, short.first().collectionId)
+        assertEquals(full.map { it.id }, short.map { it.id })
+    }
 }

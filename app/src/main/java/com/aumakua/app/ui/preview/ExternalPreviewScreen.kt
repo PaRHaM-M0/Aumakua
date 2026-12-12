@@ -42,6 +42,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
         try {
             media = ExternalEngine.metadata(container.appContext, link ?: throw AppError.InvalidLink(url))
             selected = emptySet(); choices = emptyMap()
+            if (media.firstOrNull()?.collectionId != null) zip = true
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = AppError.fromThrowable(e) }
         finally { busy = false }
@@ -70,6 +71,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                     TextButton(onClick = { selected = media.map { it.id }.toSet() }) { Text(stringResource(R.string.select_all)) }
                     TextButton(onClick = { selected = emptySet() }, enabled = selected.isNotEmpty()) { Text(stringResource(R.string.clear_selection)) }
                 }
+                media.firstOrNull()?.collectionName?.let { Text(stringResource(R.string.pinterest_board_title, it)) }
                 Text(stringResource(R.string.external_quality_note), style = MaterialTheme.typography.bodySmall)
             }
             if (sharedCaption != null) item {
@@ -122,14 +124,14 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
             }
             if (media.isNotEmpty()) item {
                 Row {
-                    Checkbox(zip, { zip = it }, enabled = !busy)
+                    Checkbox(zip, { zip = it }, enabled = !busy && media.firstOrNull()?.collectionId == null)
                     Text(stringResource(R.string.preview_mode_zip), Modifier.padding(top = 12.dp))
                 }
                 Button(enabled = !busy && error == null, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true; error = null
                     scope.launch {
                         try {
-                            DownloadLauncher.launchExternal(container, url, media.first().title, selected, choices, zip)
+                            DownloadLauncher.launchExternal(container, url, media.first().collectionName ?: media.first().title, selected, choices, zip)
                             onDownloads()
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { error = AppError.fromThrowable(e) }
