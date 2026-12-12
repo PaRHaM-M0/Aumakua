@@ -12,12 +12,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-/** Independent anonymous web session. No saved account cookies, proxy services or API secrets.
- * Public endpoints may still deny a connection: denial is not "not found" or successful empty data. */
+/** Anonymous by default. An explicitly constructed account client has its own context and
+ * a strict Instagram credential-origin gate; it is never an automatic guest fallback. */
 class PublicInstagramClient(
     private val client: OkHttpClient = guestClient(),
     private val web: String = "https://www.instagram.com",
     private val mobile: String = "https://i.instagram.com",
+    private val account: com.aumakua.app.data.session.SessionStore? = null,
+    private val accountRequest: (Request) -> okhttp3.Response = Http::execute,
 ) {
     companion object {
         fun guestClient(): OkHttpClient = Http.client.newBuilder().cookieJar(object : CookieJar {
@@ -58,6 +60,12 @@ class PublicInstagramClient(
     private var referer = "$web/"
 
     private fun headers(mobileRequest: Boolean = false): Map<String, String> = buildMap {
+        account?.let { store ->
+            store.assertRequestsAllowed()
+            val saved = store.get() ?: throw AppError.LoginRequired
+            put("Cookie", saved.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
+            saved.cookies["csrftoken"]?.let { put("X-CSRFToken", it) }
+        }
         put("User-Agent", if (mobileRequest) Http.MOBILE_USER_AGENT else Http.WEB_USER_AGENT)
         put("Accept", "*/*")
         put("Accept-Language", "en-US,en;q=0.9")
@@ -72,7 +80,7 @@ class PublicInstagramClient(
         val cookie = client.cookieJar.loadForRequest(web.toHttpUrl())
             .firstOrNull { it.name == "csrftoken" }?.value
         val csrf = cookie ?: module(context, "InstagramSecurityConfig")?.optString("csrf_token")
-        csrf?.takeIf { it.isNotBlank() }?.let { put("X-CSRFToken", it) }
+        if (account == null) csrf?.takeIf { it.isNotBlank() }?.let { put("X-CSRFToken", it) }
     }
     private fun request(path: String, stage: String, values: Map<String, String>? = null, isMobile: Boolean = false): String {
         if (System.currentTimeMillis() < blockedUntil) {
@@ -90,8 +98,16 @@ class PublicInstagramClient(
                 .removeHeader("X-CSRFToken").removeHeader("X-ASBD-ID")
         }
         if (values != null) request.header("Origin", web).post(FormBody.Builder().apply { values.forEach { (key, value) -> add(key, value) } }.build())
-        return client.newCall(request.build()).execute().use { response ->
+        val built = request.build()
+        if (account != null && !Http.canSendSessionCookies(built.url))
+            throw AppError.InvalidLink("account-credential-origin")
+        return (if (account == null) client.newCall(built).execute() else accountRequest(built)).use { response ->
+            if (account != null && (response.code == 401 || response.code in 300..399)) {
+                account.recordRefusal(AppError.LoginRequired)
+                throw AppError.LoginRequired
+            }
             if (response.code == 429) {
+                account?.recordRefusal(AppError.RateLimited, response.header("Retry-After")?.toLongOrNull())
                 blockIsRateLimit = true
                 blockedUntil = System.currentTimeMillis() + (response.header("Retry-After")?.toLongOrNull()
                     ?.coerceIn(60, 3600) ?: 60) * 1000
@@ -105,8 +121,11 @@ class PublicInstagramClient(
                 throw AppError.PublicAccessBlocked("$stage-http-${response.code}")
             }
             val path = response.request.url.encodedPath
-            if (path.startsWith("/challenge") || path.startsWith("/accounts/consent") || path.startsWith("/accounts/suspended"))
+            if (path.startsWith("/challenge") || path.startsWith("/accounts/consent") || path.startsWith("/accounts/suspended")) {
+                account?.recordRefusal(AppError.Challenge)
+                if (account != null) throw AppError.Challenge
                 throw AppError.PublicAccessBlocked("$stage-restricted-page")
+            }
             val body = response.body?.source()?.let { source ->
                 val limit = 20L * 1024 * 1024
                 if (source.request(limit + 1)) throw AppError.PublicAccessBlocked("$stage-response-size")
@@ -142,11 +161,21 @@ class PublicInstagramClient(
             val error = errors.optJSONObject(i)
             error?.optInt("code") == 1675004 || error?.optJSONObject("extensions")?.optInt("code") == 1675004
         }) {
+            account?.recordRefusal(AppError.RateLimited)
             blockIsRateLimit = true
             blockedUntil = System.currentTimeMillis() + 60_000
             throw AppError.RateLimited
         }
         if (root.optString("status") == "fail" || root.has("errors")) {
+            if (account != null) {
+                val reason = root.optString("message")
+                val refusal = when {
+                    reason.contains("challenge_required") || root.has("challenge") -> AppError.Challenge
+                    reason.contains("login_required") -> AppError.LoginRequired
+                    else -> null
+                }
+                if (refusal != null) { account.recordRefusal(refusal); throw refusal }
+            }
             blockIsRateLimit = false
             blockedUntil = System.currentTimeMillis() + 60_000
             throw AppError.PublicAccessBlocked(stage)
@@ -154,9 +183,19 @@ class PublicInstagramClient(
         return root
     }
     private fun graph(id: String, friendly: String?, variables: JSONObject, webApi: Boolean = false): JSONObject {
+        if (account != null && context.isBlank()) prepare("/")
         val values = mutableMapOf("doc_id" to id, "variables" to variables.toString(),
             "fb_api_caller_class" to "RelayModern",
             "server_timestamps" to "true", "__a" to "1", "__user" to "0", "av" to "0")
+        account?.let { store ->
+            store.assertRequestsAllowed()
+            val saved = store.get() ?: throw AppError.LoginRequired
+            val token = module(context, "DTSGInitialData")?.optString("token")
+                ?.takeIf { it.isNotBlank() && it != "null" } ?: throw AppError.LoginRequired
+            values["fb_dtsg"] = token
+            values["__user"] = saved.userId
+            values["av"] = saved.userId
+        }
         if (friendly != null) values["fb_api_req_friendly_name"] = friendly
         module(context, "LSD")?.optString("token")?.takeIf { it.isNotBlank() }?.let { values["lsd"] = it }
         module(context, "SiteData")?.let { site ->
@@ -175,6 +214,7 @@ class PublicInstagramClient(
 
     @Synchronized fun profileMetadata(username: String): SessionApi.Profile {
         require(LinkParser.looksLikeUsername(username) == username)
+        account?.let { it.assertRequestsAllowed(); if (!it.isLoggedIn()) throw AppError.LoginRequired }
         val now = System.currentTimeMillis()
         profileCache[username]?.takeIf { now - it.first < if (it.second.isPrivate) 30_000L else 300_000L }?.let { return it.second }
         val html = try { prepare("/$username/") } catch (e: AppError) {
@@ -188,6 +228,14 @@ class PublicInstagramClient(
         if (served != null && served.privacyKnown) {
             profileCache[username] = now to served
             return served
+        }
+        if (account != null) {
+            val root = json("/api/v1/web/search/topsearch/?context=blended&query=$username&include_reel=false", "account-profile-identity")
+            val users = root.optJSONArray("users") ?: throw AppError.PublicAccessBlocked("account-profile-search-payload")
+            val user = (0 until users.length()).mapNotNull { users.optJSONObject(it)?.optJSONObject("user") }
+                .firstOrNull { it.optString("username").equals(username, true) }
+                ?: throw AppError.NotFound
+            return ProfileParser.parse(user, username).also { profileCache[username] = now to it }
         }
         val resolved = try { ProfileParser.parse(profile(username, bootstrap = false), username) }
             catch (e: Exception) {
@@ -309,7 +357,7 @@ class PublicInstagramClient(
                 .put("__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider", false)
                 .put("__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider", false)
                 .put("enable_integrity_filters", true)
-            val root = graph("27937681195819736", "PolarisProfilePageContentQuery", variables, webApi = true)
+            val root = graph("27937681195819736", null, variables, webApi = true)
             merge(root.optJSONObject("data")?.optJSONObject("user")
                 ?: throw AppError.PublicAccessBlocked("profile-graph-user-missing"))
         }

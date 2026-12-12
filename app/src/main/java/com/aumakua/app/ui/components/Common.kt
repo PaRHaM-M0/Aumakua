@@ -97,7 +97,8 @@ fun errorMessage(error: AppError): String = stringResource(
         "err_not_found" -> R.string.err_not_found
         "err_login_required" -> R.string.err_login_required
         "err_external_access_blocked" -> R.string.external_access_error
-        "err_public_access_blocked" -> R.string.err_public_access_blocked
+        "err_public_access_blocked" -> if ((error as? AppError.PublicAccessBlocked)?.stage == "highlight-owner-required-for-account")
+            R.string.account_highlight_owner_required else R.string.err_public_access_blocked
         "err_rate_limited" -> R.string.err_rate_limited
         "err_expired_story" -> R.string.err_expired_story
         "login_challenge" -> R.string.login_challenge

@@ -26,6 +26,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Unit, onDownloads: () -> Unit) {
     val link = remember(url) { ServiceLinks.parse(url) }
+    var activeLink by remember(url) { mutableStateOf(link) }
+    var ready by remember(url) { mutableStateOf(link?.service != ServiceLinks.Service.PINTEREST || java.net.URI(link.url).host != "pin.it") }
+    var rssPhotos by remember(url) { mutableStateOf(false) }
     var media by remember(url) { mutableStateOf(emptyList<ExternalMedia>()) }
     var selected by remember(url) { mutableStateOf(emptySet<String>()) }
     var choices by remember(url) { mutableStateOf(emptyMap<String, Int>()) }
@@ -38,9 +41,20 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
     // One post's carousel shares one caption; do not repeat it for every attachment.
     val sharedCaption = media.mapNotNull { it.caption?.takeIf(String::isNotBlank) }.distinct().singleOrNull()
     LaunchedEffect(url, retry) {
+        if (ready) return@LaunchedEffect
         busy = true; error = null
         try {
-            media = ExternalEngine.metadata(container.appContext, link ?: throw AppError.InvalidLink(url))
+            activeLink = ExternalEngine.resolveLink(link ?: throw AppError.InvalidLink(url))
+            rssPhotos = false
+            ready = true
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = AppError.fromThrowable(e); busy = false }
+    }
+    LaunchedEffect(url, retry, ready, rssPhotos) {
+        if (!ready) return@LaunchedEffect
+        busy = true; error = null; media = emptyList()
+        try {
+            media = ExternalEngine.metadata(container.appContext, activeLink ?: throw AppError.InvalidLink(url), rssPhotos)
             selected = emptySet(); choices = emptyMap()
             if (media.firstOrNull()?.collectionId != null) zip = true
         } catch (e: CancellationException) { throw e }
@@ -56,6 +70,18 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
         }
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (activeLink?.let(ServiceLinks::isPinterestBoard) == true) item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = rssPhotos, onClick = { rssPhotos = true }, enabled = !busy,
+                        label = { Text(stringResource(R.string.pinterest_rss_mode)) })
+                    FilterChip(selected = !rssPhotos, onClick = { rssPhotos = false }, enabled = !busy,
+                        label = { Text(stringResource(R.string.pinterest_full_mode)) })
+                }
+                if (rssPhotos) Text(stringResource(R.string.pinterest_rss_warning), style = MaterialTheme.typography.bodySmall)
+            }
+            if (rssPhotos && media.isNotEmpty()) item {
+                Text(stringResource(R.string.pinterest_rss_count, media.first().rssListed, media.size, media.first().rssMissing))
+            }
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             error?.let { e -> item {
                 Text(when (e) {
@@ -133,13 +159,14 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                     busy = true; error = null
                     scope.launch {
                         try {
-                            DownloadLauncher.launchExternal(container, url, media.first().collectionName ?: media.first().title, selected, choices, zip)
+                            DownloadLauncher.launchExternal(container, url, media.first().collectionName ?: media.first().title, selected, choices, zip, rssPhotos)
                             onDownloads()
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { error = AppError.fromThrowable(e) }
                         finally { busy = false }
                     }
-                }) { Text(stringResource(if (selected.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected)) }
+                }) { Text(stringResource(if (selected.isEmpty() && rssPhotos) R.string.pinterest_rss_download
+                    else if (selected.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected)) }
             }
         }
     }

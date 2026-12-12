@@ -351,4 +351,16 @@
     <string name="pinterest_board_not_complete">برد پیدا شد، اما پینترست رسانهٔ همهٔ مواردش را ارائه نکرد. ZIP ناقص ذخیره نشده است.</string>
     <string name="profile_download_entire">دانلود تمام پست‌ها · ZIPهای ۵۰۰پستی</string>
     <string name="profile_archive_scan">دریافت فهرست تمام پست‌ها · @%1$s</string>
+    <string name="account_public_access_title">دریافت محتوای عمومی اینستاگرام با حساب من</string>
+    <string name="account_public_access_summary">پیش‌فرض خاموش؛ فقط برای حسابی که صریحاً تأیید می‌کنی. حالت مهمان مستقل می‌ماند.</string>
+    <string name="account_public_access_risk">اطلاعات پروفایل، عکس، پست‌ها، استوری و هایلایت عمومی ممکن است با نشست حساب واردشدهٔ تو دریافت شوند. دریافت خودکار می‌تواند باعث محدودیت درخواست، درخواست تأیید یا محدودیت حساب شود؛ خطر صفر تضمین نمی‌شود. اطلاعات ورود فقط روی همین دستگاه می‌ماند و فقط به اینستاگرام ارسال می‌شود، نه پینترست یا سرویس دیگر. اجازه فقط برای همین حساب است و اینجا خاموش می‌شود. دسترسی خصوصی همچنان بررسی می‌شود.</string>
+    <string name="account_public_access_accept">می‌دانم؛ برای همین حساب فعال کن</string>
+    <string name="account_access_active">محتوای عمومی: دریافت با حساب @%1$s</string>
+    <string name="account_access_guest">محتوای عمومی: حالت مهمان مستقل</string>
+    <string name="account_highlight_owner_required">برای دریافت با حساب، اول پروفایل را باز کن و هایلایت را از همان‌جا انتخاب کن تا صاحب محتوا و دسترسی بررسی شود.</string>
+    <string name="pinterest_rss_mode">فقط عکس‌های RSS</string>
+    <string name="pinterest_full_mode">برد کامل و ترکیبی</string>
+    <string name="pinterest_rss_warning">RSS فقط فید محدود عکس است، نه کل برد. ویدئو، اجزای کاروسل و پین‌های قدیمی ممکن است نباشند. وضوح همان تصویر ارائه‌شده در RSS است؛ کیفیت اصلی تضمین نمی‌شود.</string>
+    <string name="pinterest_rss_count">آیتم فید: %1$d · عکس قابل دریافت: %2$d · بدون عکس قابل استفاده: %3$d</string>
+    <string name="pinterest_rss_download">دانلود عکس‌های فید</string>
 </resources>

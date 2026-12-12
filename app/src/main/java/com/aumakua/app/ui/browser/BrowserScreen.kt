@@ -234,6 +234,10 @@ fun BrowserScreen(
                                 }
                             }
                         }
+                        if (!p.isPrivate) Text(
+                            if (container.publicAccountMode()) stringResource(R.string.account_access_active, container.session.username().orEmpty())
+                            else stringResource(R.string.account_access_guest), style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary)
                         if (p.isPrivate) Text(stringResource(if (p.privacyKnown) R.string.profile_private else R.string.profile_public_metadata_only), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedButton(onClick = {
                             download(listOf(com.aumakua.app.engine.ProfileMedia.avatar(p)), false)
@@ -276,6 +280,7 @@ fun BrowserScreen(
             }
             error?.let { e -> item {
                 Text(errorMessage(e), color = MaterialTheme.colorScheme.error)
+                if (e is AppError.LoginRequired) TextButton(onClick = onLogin) { Text(stringResource(R.string.login_button)) }
                 TextButton(onClick = { fetch(tab, if (retryAppend) retryCursor else collectionId, append = retryAppend) }) { Text(stringResource(R.string.browser_retry)) }
             } }
             if (!loggedIn && profile?.isPrivate == true) item {

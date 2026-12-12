@@ -1,0 +1,130 @@
+package com.aumakua.app
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.aumakua.app.core.AppError
+import com.aumakua.app.data.session.SessionStore
+import com.aumakua.app.engine.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Synthetic session transport only. Never sends test credentials to a real service. */
+@RunWith(AndroidJUnit4::class)
+class AccountMediaAccessTest {
+    private val fixture = SessionStore.Session("offline", "999", mapOf("sessionid" to "SYNTHETIC_TEST_ONLY", "csrftoken" to "FAKE_CSRF"))
+    private fun reply(request: Request, text: String) = Response.Builder().request(request)
+        .protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+        .body(text.toResponseBody("application/json".toMediaType())).build()
+    private fun html(private: Boolean = false) = """<script>["DTSGInitialData",[],{"token":"FAKE_DTSG"},1];</script>
+        <script type="application/json">{"xig_user_by_username":{"pk":"123","username":"sample","is_private":$private,"media_count":1,"profile_pic_url":"https://cdn.example/s150x150/avatar.jpg"}}</script>"""
+    private val image = """{"pk":"55","id":"55","media_type":1,"user":{"pk":"123","username":"sample"},"image_versions2":{"candidates":[{"url":"https://cdn.example/story.jpg","width":1080,"height":1920}]}}"""
+    private fun store() = SessionStore(InstrumentationRegistry.getInstrumentation().targetContext)
+
+    @Test fun approvedAccountUsesModernStoriesHighlightsAndAvatarWithoutGuestFallback() {
+        val store = store()
+        try {
+            store.save(fixture)
+            val requests = mutableListOf<String>()
+            var feedCalls = 0
+            val api = SessionApi(store, publicAccountEnabled = { true }, accountWebRequest = { request ->
+                assertTrue(Http.canSendSessionCookies(request.url))
+                assertTrue(request.header("Cookie").orEmpty().contains("SYNTHETIC_TEST_ONLY"))
+                val body = request.body?.let { okio.Buffer().also { buffer -> it.writeTo(buffer) }.readUtf8() }.orEmpty()
+                val form = java.net.URLDecoder.decode(body, "UTF-8")
+                requests += form
+                if (request.method == "POST") {
+                    assertTrue(form.contains("fb_dtsg=FAKE_DTSG"))
+                    assertTrue(form.contains("__user=999"))
+                    assertTrue(form.contains("av=999"))
+                    assertEquals("FAKE_CSRF", request.header("X-CSRFToken"))
+                }
+                reply(request, when {
+                    request.method == "GET" -> html()
+                    form.contains("38168009559465141") -> """{"data":{"highlights":{"edges":[{"node":{"id":"highlight:42","title":"Travel","user":{"pk":"123"}}}],"page_info":{"has_next_page":false}}}}"""
+                    form.contains("29341065465524437") -> {
+                        val id = if (form.contains("highlight:42")) "highlight:42" else "123"
+                        """{"data":{"xdt_api__v1__feed__reels_media":{"reels_media":[{"id":"$id","items":[$image]}]}}}"""
+                    }
+                    form.contains("27937681195819736") -> """{"data":{"user":{"pk":"123","username":"sample","is_private":false,"media_count":1,"hd_profile_pic_url_info":{"url":"https://cdn.example/full.jpg","width":1080,"height":1080}}}}"""
+                    else -> throw AssertionError("Unexpected account query")
+                })
+            }, accountGet = { url, headers ->
+                feedCalls++
+                assertTrue(headers["Cookie"].orEmpty().contains("SYNTHETIC_TEST_ONLY"))
+                reply(Request.Builder().url(url).build(), """{"items":[],"more_available":false}""")
+            })
+            val profile = api.profileByUsername("sample")
+            assertEquals("https://cdn.example/story.jpg", api.activeStories("sample").single().imageUrl)
+            assertEquals("42", api.highlights("sample").single().id)
+            assertEquals("https://cdn.example/story.jpg", api.highlightMedia("42").single().items.single().imageUrl)
+            assertEquals("https://cdn.example/full.jpg", api.avatarMedia(profile).items.single().imageUrl)
+            assertTrue(api.profilePostsPage(profile).posts.isEmpty())
+            assertEquals(1, feedCalls)
+            assertEquals(5, requests.size)
+        } finally { store.clear() }
+    }
+
+    @Test fun publicOptInDoesNotAuthorizeUnfollowedPrivateStories() {
+        val store = store()
+        try {
+            store.save(fixture)
+            var webCalls = 0
+            val api = SessionApi(store, publicAccountEnabled = { true }, accountWebRequest = { request ->
+                webCalls++; reply(request, html(private = true))
+            }, accountGet = { url, _ -> reply(Request.Builder().url(url).build(), """{"following":false}""") })
+            try { api.activeStories("sample"); fail("Unfollowed private content must be denied") }
+            catch (_: AppError.PrivateContent) { }
+            assertEquals("No reel query may run before private access was verified", 1, webCalls)
+        } finally { store.clear() }
+    }
+
+    @Test fun accountGraphqlRefusalPausesAccountAndDoesNotFallBackToGuest() {
+        val store = store()
+        try {
+            store.save(fixture)
+            var calls = 0
+            val client = PublicInstagramClient(account = store, accountRequest = { request ->
+                calls++
+                reply(request, if (request.method == "GET") html() else """{"errors":[{"code":1675004}]}""")
+            })
+            try { client.storyReels("123"); fail() } catch (_: AppError.RateLimited) { }
+            try { client.highlightTray("123"); fail() } catch (_: AppError.RateLimited) { }
+            try { store.assertRequestsAllowed(); fail() } catch (_: AppError.RateLimited) { }
+            assertEquals(2, calls)
+        } finally { store.save(fixture); store.clear() }
+    }
+
+    @Test fun optInNeverSendsCredentialsToAnUnrelatedHost() {
+        val store = store()
+        try {
+            store.save(fixture)
+            var calls = 0
+            val client = PublicInstagramClient(web = "https://unrelated.example", account = store,
+                accountRequest = { calls++; throw AssertionError("Credential-origin gate was bypassed") })
+            try { client.prepare("/"); fail() } catch (_: AppError.InvalidLink) { }
+            assertEquals(0, calls)
+        } finally { store.clear() }
+    }
+
+    @Test fun consentIsOffByDefaultAndBoundToTheApprovedAccountIdentity() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        val previous = container.settings.publicAccountUserId
+        try {
+            container.settings.publicAccountUserId = null
+            container.session.save(fixture)
+            assertFalse(container.publicAccountMode())
+            container.settings.publicAccountUserId = "999"
+            assertTrue(container.publicAccountMode())
+            container.session.save(fixture.copy(userId = "888"))
+            assertFalse(container.publicAccountMode())
+            container.session.clear()
+            assertFalse(container.publicAccountMode())
+        } finally { container.settings.publicAccountUserId = previous; container.session.clear() }
+    }
+}

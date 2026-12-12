@@ -1,3 +1,10 @@
+# 1.2.0-beta.11 (code 13) — experimental
+
+- Explicit, default-off, account-bound Instagram public-media consent; modern account stories/highlights and profile enrichment. No third-party backend or automatic guest fallback. Live signed-in behavior remains unverified.
+- Separate Pinterest RSS photo export with durable queue mode and visible feed counts/limitations. Full mixed-board extraction remains separate; RSS is not a completeness or original-resolution claim.
+- Public RSS probe: requested board returned 18 entries / 17 photos / 1 missing; guide example boards returned 404.
+- Synthetic account isolation and RSS parser/security regression coverage. CI/device results recorded separately.
+
 ## 1.2.0-beta.10 (12) — 2026-12-11
 - Replace legacy guest highlight listing and highlight-item requests with current web GraphQL contracts, complete cursor pagination and strict reel/owner matching.
 - Update story reel query; recognize HTTP200 GraphQL rate limit code 1675004 and stop subsequent attempts.

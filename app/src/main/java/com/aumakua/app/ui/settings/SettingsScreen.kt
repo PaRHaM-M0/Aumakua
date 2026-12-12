@@ -195,6 +195,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun logout() {
         viewModelScope.launch(Dispatchers.IO) {
+            container.settings.publicAccountUserId = null
             container.session.clear()
             loggedInUsername.value = null
         }
@@ -240,6 +241,8 @@ fun SettingsScreen(
     val settings = vm.settings
     val updateState by vm.updateState.collectAsStateWithLifecycle()
     val loggedInUsername by vm.loggedInUsername.collectAsStateWithLifecycle()
+    var accountMode by remember(loggedInUsername) { mutableStateOf(container.publicAccountMode()) }
+    var confirmAccountMode by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -283,6 +286,16 @@ fun SettingsScreen(
             },
         )
     }
+
+    if (confirmAccountMode) AlertDialog(
+        onDismissRequest = { confirmAccountMode = false },
+        title = { Text(stringResource(R.string.account_public_access_title)) },
+        text = { Text(stringResource(R.string.account_public_access_risk)) },
+        confirmButton = { TextButton(onClick = {
+            container.session.userId()?.let { settings.publicAccountUserId = it; accountMode = true }
+            confirmAccountMode = false
+        }, enabled = loggedInUsername != null) { Text(stringResource(R.string.account_public_access_accept)) } },
+        dismissButton = { TextButton(onClick = { confirmAccountMode = false }) { Text(stringResource(R.string.no)) } })
 
     if (confirmLogout) {
         AlertDialog(
@@ -470,6 +483,16 @@ fun SettingsScreen(
 
             // ---------- Account ----------
             SectionCard(stringResource(R.string.settings_section_account)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.account_public_access_title), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.account_public_access_summary), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = accountMode, onCheckedChange = { enabled ->
+                        if (!enabled) { settings.publicAccountUserId = null; accountMode = false }
+                        else if (loggedInUsername == null) onOpenLogin() else confirmAccountMode = true
+                    }, modifier = Modifier.testTag("public-account-access"))
+                }
                 Text(
                     loggedInUsername?.let {
                         stringResource(R.string.login_session_active, it)

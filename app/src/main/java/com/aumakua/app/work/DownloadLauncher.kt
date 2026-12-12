@@ -87,10 +87,10 @@ object DownloadLauncher {
     }
 
     suspend fun launchExternal(container: AppContainer, url: String, title: String, selected: Set<String>,
-                               choices: Map<String, Int>, zip: Boolean): Long {
+                               choices: Map<String, Int>, zip: Boolean, rssPhotos: Boolean = false): Long {
         require(com.aumakua.app.engine.ServiceLinks.parse(url) != null)
         val body = org.json.JSONObject().put("external_url", url).put("selected_ids", JSONArray(selected.toList()))
-            .put("choices", org.json.JSONObject(choices)).put("zip", zip)
+            .put("choices", org.json.JSONObject(choices)).put("zip", zip).put("pinterest_rss", rssPhotos)
         val payload = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             com.aumakua.app.engine.DownloadPayloads.save(java.io.File(container.appContext.filesDir, "download_payloads"), body.toString())
         }

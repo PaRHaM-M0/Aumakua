@@ -18,6 +18,12 @@ class SettingsRepository(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("aumakua_settings", Context.MODE_PRIVATE)
 
+    /** Explicit consent is bound to one signed-in identity, not every future login. */
+    var publicAccountUserId: String?
+        get() = prefs.getString("public_account_user_id", null)?.takeIf { it.matches(Regex("[0-9]+")) }
+        set(value) { require(value == null || value.matches(Regex("[0-9]+")))
+            prefs.edit().putString("public_account_user_id", value).apply() }
+
     var themeMode: ThemeMode
         get() = runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, ThemeMode.SYSTEM.name)!!) }
             .getOrDefault(ThemeMode.SYSTEM)

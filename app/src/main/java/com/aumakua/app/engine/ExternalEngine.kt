@@ -119,12 +119,23 @@ object ExternalEngine {
     private val metadataCache = object : LinkedHashMap<String, Pair<Long, List<ExternalMedia>>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, List<ExternalMedia>>>): Boolean = size > 16
     }
-    suspend fun metadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> {
-        synchronized(metadataCache) { metadataCache[link.url]?.takeIf {
+    suspend fun resolveLink(link: ServiceLinks.Link): ServiceLinks.Link = withContext(Dispatchers.IO) {
+        ServiceLinks.parse(normalize(link)) ?: throw AppError.InvalidLink("resolved-content-link")
+    }
+
+    suspend fun metadata(context: Context, link: ServiceLinks.Link, rssPhotos: Boolean = false): List<ExternalMedia> {
+        val key = link.url + if (rssPhotos) "#rss-photos" else ""
+        synchronized(metadataCache) { metadataCache[key]?.takeIf {
             android.os.SystemClock.elapsedRealtime() - it.first < 120_000
         }?.let { return it.second } }
-        return resolveMetadata(context, link).also { result ->
-            synchronized(metadataCache) { metadataCache[link.url] = android.os.SystemClock.elapsedRealtime() to result }
+        val items = if (rssPhotos) withContext(Dispatchers.IO) {
+            if (link.service != ServiceLinks.Service.PINTEREST) throw AppError.InvalidLink("rss-pinterest-only")
+            val board = ServiceLinks.parse(normalize(link)) ?: throw AppError.InvalidLink("rss-board")
+            if (!ServiceLinks.isPinterestBoard(board)) throw AppError.InvalidLink("rss-board-only")
+            PinterestRss.metadata(board)
+        } else resolveMetadata(context, link)
+        return items.also { result ->
+            synchronized(metadataCache) { metadataCache[key] = android.os.SystemClock.elapsedRealtime() to result }
         }
     }
 

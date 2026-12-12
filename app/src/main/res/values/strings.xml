@@ -351,4 +351,16 @@
     <string name="pinterest_board_not_complete">The board was found, but Pinterest did not supply all its media. An incomplete ZIP has not been saved.</string>
     <string name="profile_download_entire">Download all posts · ZIPs of 500</string>
     <string name="profile_archive_scan">Discover all posts · @%1$s</string>
+    <string name="account_public_access_title">Use my account for public Instagram content</string>
+    <string name="account_public_access_summary">Off by default. Applies only to the account you explicitly approve. Guest mode remains separate.</string>
+    <string name="account_public_access_risk">Public profile details, avatars, feeds, stories and highlights may be requested using your signed-in Instagram session. Automated access can trigger rate limits, verification or account restrictions; zero risk cannot be promised. Credentials stay on this device and are sent only to Instagram, never Pinterest or another provider. This permission is bound to this account and can be disabled here. Private content still requires verified access.</string>
+    <string name="account_public_access_accept">I understand; enable for this account</string>
+    <string name="account_access_active">Public content: using @%1$s</string>
+    <string name="account_access_guest">Public content: independent guest mode</string>
+    <string name="account_highlight_owner_required">For account-assisted access, open the profile and choose its highlight first so ownership and access can be checked.</string>
+    <string name="pinterest_rss_mode">RSS photos only</string>
+    <string name="pinterest_full_mode">Full mixed board</string>
+    <string name="pinterest_rss_warning">RSS is a limited photo feed, not the complete board. Videos, carousel attachments and older pins may be absent. Images keep the resolution actually served by RSS; original quality is not guaranteed.</string>
+    <string name="pinterest_rss_count">Feed entries: %1$d · exportable photos: %2$d · without usable photo: %3$d</string>
+    <string name="pinterest_rss_download">Download feed photos</string>
 </resources>

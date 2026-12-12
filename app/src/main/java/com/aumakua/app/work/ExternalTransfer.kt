@@ -44,7 +44,7 @@ object ExternalTransfer {
             worker.setForeground(ForegroundInfo(notificationId, notification(0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC))
             checkOwnership()
             check(staging.isDirectory || staging.mkdirs())
-            val all = ExternalEngine.metadata(context, link)
+            val all = ExternalEngine.metadata(context, link, payload.optBoolean("pinterest_rss"))
             if (all.firstOrNull()?.collectionId != null) zip = true
             val media = if (selected.isEmpty()) all else all.filter { it.id in selected }
             if (media.isEmpty() || selected.isNotEmpty() && media.map { it.id }.toSet() != selected)

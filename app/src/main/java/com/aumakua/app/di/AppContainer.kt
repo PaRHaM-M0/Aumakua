@@ -20,7 +20,9 @@ class AppContainer(context: Context) {
     val settings = SettingsRepository(appContext)
     val session = SessionStore(appContext)
     val publicClient = com.aumakua.app.engine.PublicInstagramClient()
-    val sessionApi = SessionApi(session, publicClient)
+    fun publicAccountMode(): Boolean = settings.publicAccountUserId != null &&
+        settings.publicAccountUserId == session.userId() && session.isLoggedIn()
+    val sessionApi = SessionApi(session, publicClient, publicAccountEnabled = { publicAccountMode() })
     val embed = EmbedResolver(publicClient)
     val downloader = MediaDownloader(appContext)
 
