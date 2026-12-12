@@ -30,6 +30,11 @@ class InstagramRoutingTest {
             request.url.encodedPath == "/sample/" -> """<script type="application/json">{"xig_user_by_username":{
                 "pk":"123","id":"opaque","username":"sample","is_private":$privateProfile,
                 "profile_pic_url":"https://cdn.example/avatar.jpg","follower_count":24}}</script>"""
+            request.url.encodedPath == "/api/graphql" -> """{"data":{"xdt_api__v1__feed__reels_media":{"reels_media":[]}}}"""
+            request.url.queryParameter("query_hash") == "7c16654f22c819fb63d1183034a5162f" ->
+                """{"data":{"user":{"id":"123","edge_highlight_reels":{"edges":[]}}}}"""
+            request.url.encodedPath.contains("web_profile_info") ->
+                """{"data":{"user":{"pk":"123","username":"sample","is_private":$privateProfile,"media_count":0,"profile_pic_url":"https://cdn.example/avatar.jpg"}}}"""
             request.url.encodedPath.contains("graphql/query") -> """{"data":{"user":{"timeline":{"edges":[],"page_info":{"has_next_page":false}}}}}"""
             request.url.encodedPath.contains("/story/") -> """{"reel":null}"""
             request.url.encodedPath.contains("/highlights/") -> """{"items":[]}"""

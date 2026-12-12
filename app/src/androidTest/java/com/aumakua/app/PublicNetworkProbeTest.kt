@@ -12,6 +12,32 @@ import org.junit.runner.RunWith
  * Uses a public service account, no user's credentials, cookies or private account data. */
 @RunWith(AndroidJUnit4::class)
 class PublicNetworkProbeTest {
+    @Test fun anonymousEnrichedAvatarReachesActual1000Pixels() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("livePublic") == "true")
+        val client = PublicInstagramClient()
+        val profile = client.enrichedProfile(client.profileMetadata("instagram"))
+        assertNotNull("An enriched total must come from metadata, not loaded-page length", profile.mediaCount)
+        Http.get(profile.avatarUrl!!, mapOf("User-Agent" to Http.WEB_USER_AGENT)).use { response ->
+            assertTrue(response.isSuccessful)
+            val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeStream(response.body!!.byteStream(), null, options)
+            assertTrue("Real served avatar is only ${options.outWidth}x${options.outHeight}",
+                options.outWidth >= 1000 && options.outHeight >= 1000)
+            android.util.Log.i("AumakuaGuestProbe", "enriched-avatar-dimensions=${options.outWidth}x${options.outHeight}")
+        }
+    }
+
+    @Test fun anonymousHighlightsAndStoryContractsUseNoAccountSession() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("livePublic") == "true")
+        val client = PublicInstagramClient()
+        val profile = client.profileMetadata("instagram")
+        assertFalse(profile.isPrivate)
+        assertTrue("Expected persistent public highlights on the reference profile",
+            client.highlightTray(profile.id).getJSONArray("tray").length() > 0)
+        // A real null reel is permitted: this probe cannot promise an active story at test time.
+        assertTrue(client.storyReels(profile.id).has("reel"))
+    }
+
     @Test fun anonymousCorvetteProfileMetadataAndServedAvatar() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("livePublic") == "true")
         val profile = PublicInstagramClient().profileMetadata("corvette")
