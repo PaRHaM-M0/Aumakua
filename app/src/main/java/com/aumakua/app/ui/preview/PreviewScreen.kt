@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
@@ -102,6 +103,8 @@ fun PreviewScreen(
     var selected by remember { mutableStateOf(setOf<Int>()) }
     var zipMode by remember { mutableStateOf(false) }
     var showDetails by remember { mutableStateOf(true) }
+    var qualityOpen by remember(url) { mutableStateOf(false) }
+    var qualityChoices by remember(url) { mutableStateOf(emptyMap<String, Int>()) }
     var showQualityNote by remember { mutableStateOf(false) }
 
     LaunchedEffect(url) { vm.load() }
@@ -117,11 +120,21 @@ fun PreviewScreen(
     val copiedLabel = stringResource(R.string.preview_caption_copied)
     val startedLabel = stringResource(R.string.preview_started)
 
+    val qualityItems = (state as? PreviewViewModel.State.Loaded)?.post?.items.orEmpty().filter { it.isVideo }
+    if (qualityOpen) VideoQualityDialog(qualityItems.map { item ->
+        QualityEntry(item.index.toString(), "#${item.index}", item.videoVariants.map { variant ->
+            if (variant.width > 0 && variant.height > 0) minOf(variant.width, variant.height)
+            else maxOf(variant.width, variant.height)
+        }.filter { it > 0 })
+    }, qualityChoices, { id, edge -> qualityChoices = qualityChoices + (id to edge) }, { qualityOpen = false })
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.preview_title)) },
                 actions = {
+                    if (qualityItems.isNotEmpty()) IconButton(onClick = { qualityOpen = true }) {
+                        Icon(Icons.Default.Settings, stringResource(R.string.video_quality))
+                    }
                     if (state is PreviewViewModel.State.Loaded) {
                         TextButton(onClick = {
                             val post = (state as PreviewViewModel.State.Loaded).post
@@ -209,7 +222,7 @@ fun PreviewScreen(
                         }
                     },
                     onDownload = {
-                        vm.download(s.post, selected, zipMode)
+                        vm.download(s.post, selected, zipMode, qualityChoices)
                         scope.launch { snackbar.showSnackbar(startedLabel) }
                     },
                 )

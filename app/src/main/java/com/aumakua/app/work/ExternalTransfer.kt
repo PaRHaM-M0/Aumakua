@@ -69,19 +69,20 @@ object ExternalTransfer {
             }
             checkOwnership()
             val owner = media.first().owner
-            val safe = { value: String -> value.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(100).ifBlank { "media" } }
+            val downloadedAt = System.currentTimeMillis()
+            val outputRoot = DownloadNames.root(DownloadNames.externalKind(link), owner, media.first().id, downloadedAt)
             val post = PostInfo(mediaId = "${link.service}:${media.first().id}", shortcode = null,
                 permalink = link.url, type = PostType.POST, caption = media.first().caption ?: media.first().title, takenAt = null,
                 receivedAt = System.currentTimeMillis(), ownerUsername = owner, ownerUrl = link.url,
                 likeCount = null, commentCount = null, viewCount = null, location = null,
                 taggedUsers = emptyList(), hashtags = emptyList(), thumbUrl = null,
                 items = media.mapIndexed { i, item -> MediaItem(i + 1, item.isVideo, null, emptyList(), "${link.service}:${item.id}") })
-            val outputNames = media.mapIndexed { i, item -> ExternalFileNames.media(link.service, item, i + 1, files[i].extension) }
+            val outputNames = media.mapIndexed { i, item -> DownloadNames.media(DownloadNames.externalKind(link), item.owner, item.id, downloadedAt, i + 1, files[i].extension) }
             if (zip) {
-                val (uri, output) = container.downloader.openOutput("${link.service.name.lowercase()}_${safe(media.first().id)}.zip", "application/zip", owner)
+                val (uri, output) = container.downloader.openOutput("$outputRoot.zip", "application/zip", owner)
                 exported.add(uri)
                 output.use { Packagers.writeZip(it, listOf(post), listOf(files.map { f -> f.absolutePath }),
-                    listOf(outputNames), "Aumakua") }
+                    listOf(outputNames), outputRoot) }
                 checkOwnership(); container.downloader.commit(uri)
             } else {
                 for ((i, file) in files.withIndex()) {

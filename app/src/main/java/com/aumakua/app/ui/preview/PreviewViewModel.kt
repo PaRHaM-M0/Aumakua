@@ -138,10 +138,18 @@ class PreviewViewModel(
      * Starts the download for the selected item indexes.
      * @param zip true = one ZIP with manifests, false = separate files.
      */
-    fun download(post: PostInfo, selectedIndexes: Set<Int>, zip: Boolean) {
+    fun download(post: PostInfo, selectedIndexes: Set<Int>, zip: Boolean, choices: Map<String, Int> = emptyMap()) {
         val items = com.aumakua.app.engine.MediaSelection.items(post.items, selectedIndexes)
         if (items.isEmpty()) return
-        val trimmed = post.copy(items = items, receivedAt = System.currentTimeMillis())
+        val configured = items.map { item ->
+            val edge = choices[item.index.toString()] ?: 0
+            if (!item.isVideo || edge == 0) item else item.copy(videoVariants = item.videoVariants.filter { variant ->
+                val actual = if (variant.width > 0 && variant.height > 0) minOf(variant.width, variant.height)
+                    else maxOf(variant.width, variant.height)
+                actual == edge
+            })
+        }
+        val trimmed = post.copy(items = configured, receivedAt = System.currentTimeMillis())
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 DownloadLauncher.launch(
@@ -153,7 +161,7 @@ class PreviewViewModel(
                         source = trimmed.permalink.ifBlank { url },
                         kind = if (zip) "ZIP" else if (items.size > 1) "GROUP" else "SINGLE",
                         mode = if (zip) DownloadWorker.MODE_ZIP else DownloadWorker.MODE_FILES,
-                        quality = container.settings.defaultQuality,
+                        quality = if (choices.isNotEmpty()) SettingsRepository.Quality.HIGHEST else container.settings.defaultQuality,
                         notify = false,
                     ),
                 )

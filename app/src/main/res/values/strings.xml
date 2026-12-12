@@ -313,4 +313,7 @@
     <string name="preview_caption_toggle">Caption</string>
     <string name="external_diagnostic_code">Diagnostic code: %1$s</string>
     <string name="external_invalid_link">This is not a supported post or video link, or its redirect did not lead to a supported content page.</string>
+    <string name="video_quality">Video quality</string>
+    <string name="quality_done">Done</string>
+    <string name="login_risk_warning">Unofficial automated access can trigger Instagram security checks, temporary restrictions or account suspension. Encrypted storage does not remove that risk. Do not use an account you cannot afford to lose.</string>
 </resources>

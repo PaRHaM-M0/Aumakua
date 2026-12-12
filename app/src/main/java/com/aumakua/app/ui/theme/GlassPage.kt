@@ -26,6 +26,7 @@ import com.aumakua.app.R
  * Callers apply padding INSIDE their scroll content so it can pass behind the toolbar. */
 @Composable
 fun GlassPage(title: String, onBack: () -> Unit, backTag: String = "page-back",
+              actions: (@Composable () -> Unit)? = null,
               content: @Composable (PaddingValues) -> Unit) {
     val backdrop = rememberGraphicsLayer()
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -49,6 +50,9 @@ fun GlassPage(title: String, onBack: () -> Unit, backTag: String = "page-back",
                 Text(title, Modifier.align(Alignment.CenterStart).padding(horizontal = 20.dp),
                     style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            actions?.let { action ->
+                GlassBackdrop(backdrop, origin, Modifier.size(52.dp)) { action() }
             }
         }
     }

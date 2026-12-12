@@ -133,6 +133,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             }
         }
 
+        val downloadedAt = System.currentTimeMillis()
         val cacheDir = File(applicationContext.cacheDir, "dl_$taskId")
         try {
             val zipMode = mode == MODE_ZIP
@@ -154,12 +155,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                     } else {
                         item.imageUrl ?: throw AppError.Unknown("no image url")
                     }
-                    val fileName = Packagers.mediaFileName(
-                        page = pageName,
-                        code = code,
-                        index = item.index,
-                        isVideo = item.isVideo,
-                        url = url,
+                    val fileName = com.aumakua.app.engine.DownloadNames.media(
+                        post.type.name.lowercase(java.util.Locale.ROOT), pageName, code, downloadedAt,
+                        item.index, Packagers.extensionFor(url, item.isVideo),
                     )
                     val listener = MediaDownloaderProgress { bytes, total ->
                         val frac = if (total > 0) bytes.toFloat() / total else 0f
@@ -194,12 +192,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             var outputPath: String? = null
             if (zipMode) {
                 val first = posts.first()
-                val root = Packagers.zipRootName(
-                    page = first.ownerUsername,
-                    id = first.shortcode ?: first.mediaId?.takeLast(10),
-                    epochMillis = System.currentTimeMillis(),
-                    calendar = settings.calendarType,
-                    locale = localeCtx.resources.configuration.locales[0],
+                val root = com.aumakua.app.engine.DownloadNames.root(
+                    first.type.name.lowercase(java.util.Locale.ROOT), first.ownerUsername,
+                    first.shortcode ?: first.mediaId, downloadedAt,
                 )
                 val zipName = Packagers.zipFileName(root)
                 val (uri, out) = container.downloader.openOutput(zipName, "application/zip", first.ownerUsername)

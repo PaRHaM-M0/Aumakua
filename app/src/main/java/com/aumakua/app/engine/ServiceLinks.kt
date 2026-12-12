@@ -8,7 +8,7 @@ object ServiceLinks {
     data class Link(val service: Service, val url: String)
     private val pattern = Regex("https?://[^\\s<>\"']+", RegexOption.IGNORE_CASE)
     val hosts = mapOf(
-        Service.YOUTUBE to setOf("youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"),
+        Service.YOUTUBE to setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com", "www.youtube-nocookie.com"),
         Service.X to setOf("x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"),
         Service.PINTEREST to setOf("pinterest.com", "www.pinterest.com", "pin.it"),
         Service.TIKTOK to setOf("tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"),
@@ -30,8 +30,8 @@ object ServiceLinks {
         val path = uri.path.orEmpty()
         val content = when (service) {
             Service.YOUTUBE -> if (host == "youtu.be") path.matches(Regex("/[A-Za-z0-9_-]{11}/?"))
-                else path.matches(Regex("/(shorts|live)/[A-Za-z0-9_-]{11}/?")) ||
-                    (path == "/watch" && uri.rawQuery.orEmpty().split('&').any { it.matches(Regex("v=[A-Za-z0-9_-]{11}")) })
+                else path.matches(Regex("/(shorts|live|embed|v)/[A-Za-z0-9_-]{11}/?")) ||
+                    (path.trimEnd('/') == "/watch" && uri.rawQuery.orEmpty().split('&').any { it.matches(Regex("v=[A-Za-z0-9_-]{11}")) })
             Service.X -> path.matches(Regex("/(?:[^/]+/status|i/web/status|statuses)/[0-9]+(?:/(?:video|photo)/[0-9]+)?/?"))
             Service.PINTEREST -> host == "pin.it" && path.length > 1 || path.matches(Regex("/pin/(?:[A-Za-z0-9_-]+--)?[0-9]+(?:/sent)?/?"))
             Service.TIKTOK -> host in setOf("vm.tiktok.com", "vt.tiktok.com") && path.length > 1 ||
@@ -42,4 +42,15 @@ object ServiceLinks {
         return Link(service, URI("https", null, host, -1, uri.path, null, null).toASCIIString() +
             (uri.rawQuery?.let { "?$it" } ?: ""))
     }
+    /** Remove share/tracking parameters, keeping the exact video ID. Never dereference arbitrary URLs. */
+    fun extractionUrl(link: Link): String {
+        if (link.service != Service.YOUTUBE) return link.url
+        val uri = URI(link.url)
+        val id = if (uri.host == "youtu.be" || uri.path != "/watch" && uri.path != "/watch/")
+            uri.path.trimEnd('/').substringAfterLast('/')
+        else uri.rawQuery.orEmpty().split('&').first { it.startsWith("v=") }.substringAfter("v=")
+        require(id.matches(Regex("[A-Za-z0-9_-]{11}")))
+        return "https://www.youtube.com/watch?v=$id"
+    }
+
 }

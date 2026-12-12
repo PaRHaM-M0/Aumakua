@@ -6,6 +6,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import com.aumakua.app.ui.preview.VideoQualityDialog
+import com.aumakua.app.ui.preview.QualityEntry
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +52,9 @@ fun BrowserScreen(
     var tab by remember { mutableStateOf("posts") }
     var collectionId by remember { mutableStateOf<String?>(null) }
     var collectionName by remember { mutableStateOf("") }
+    var qualityOpen by remember(username) { mutableStateOf(false) }
+    var qualityChoices by remember(username) { mutableStateOf(emptyMap<String, Int>()) }
+    fun key(post: PostInfo, index: Int) = "${post.mediaId ?: post.permalink}:$index"
     val loggedIn = container.session.isLoggedIn()
 
     fun fetch(kind: String, id: String? = null) {
@@ -108,13 +115,19 @@ fun BrowserScreen(
                 DownloadLauncher.launch(container, DownloadLauncher.Request(
                     posts = withContext(Dispatchers.IO) {
                         media.map { post -> if (post.mediaId?.startsWith("avatar:") == true && profile != null)
-                            container.sessionApi.avatarMedia(profile!!) else post }
+                            container.sessionApi.avatarMedia(profile!!) else post }.map { post -> post.copy(items = post.items.map { item ->
+                            val edge = qualityChoices[key(post, item.index)] ?: 0
+                            if (!item.isVideo || edge == 0) item else item.copy(videoVariants = item.videoVariants.filter { v ->
+                                (if (v.width > 0 && v.height > 0) minOf(v.width, v.height) else maxOf(v.width, v.height)) == edge
+                            })
+                        }) }
                     },
                     title = collectionName.ifBlank { username ?: "Saved" },
                     source = username?.let { "https://www.instagram.com/$it/" } ?: "https://www.instagram.com/",
                     kind = if (zip) "ZIP" else "GROUP",
                     mode = if (zip) DownloadWorker.MODE_ZIP else DownloadWorker.MODE_FILES,
-                    quality = container.settings.defaultQuality, notify = true,
+                    quality = if (qualityChoices.isNotEmpty()) com.aumakua.app.core.SettingsRepository.Quality.HIGHEST
+                        else container.settings.defaultQuality, notify = true,
                 ))
                 onDownloads()
             } catch (e: Exception) { error = AppError.fromThrowable(e) }
@@ -123,8 +136,18 @@ fun BrowserScreen(
     }
 
     LaunchedEffect(username, loggedIn) { fetch(if (username == null) "collections" else "profile") }
+    if (qualityOpen) VideoQualityDialog(posts.flatMap { post -> post.items.filter { it.isVideo }.map { item ->
+        QualityEntry(key(post, item.index), "${post.ownerUsername} · #${item.index}", item.videoVariants.map { v ->
+            if (v.width > 0 && v.height > 0) minOf(v.width, v.height) else maxOf(v.width, v.height)
+        }.filter { it > 0 })
+    } }, qualityChoices, { id, edge -> qualityChoices = qualityChoices + (id to edge) }, { qualityOpen = false })
     com.aumakua.app.ui.theme.GlassPage(
         title = username?.let { "@$it" } ?: stringResource(R.string.saved_collections), onBack = onBack,
+        actions = {
+            IconButton(onClick = { qualityOpen = true }, enabled = !busy && posts.any { post -> post.items.any { it.isVideo } }) {
+                Icon(Icons.Default.Settings, stringResource(R.string.video_quality))
+            }
+        },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             profile?.let { p -> item {
@@ -217,7 +240,13 @@ fun BrowserScreen(
                         AsyncImage(post.thumbUrl ?: post.items.firstOrNull()?.imageUrl, null, Modifier.size(76.dp))
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text("${index + 1} · ${post.ownerUsername}", style = MaterialTheme.typography.titleSmall)
-                            Text(post.caption.orEmpty(), maxLines = 3)
+                            if (!post.caption.isNullOrBlank()) {
+                                var captionOpen by remember(post.mediaId, posts.size) { mutableStateOf(posts.size == 1) }
+                                TextButton(onClick = { captionOpen = !captionOpen }) {
+                                    Text(stringResource(R.string.preview_caption_toggle) + if (captionOpen) " ▲" else " ▼")
+                                }
+                                if (captionOpen) Text(post.caption)
+                            }
                             if (post.shortcode != null) TextButton(onClick = { onPreview(post.permalink) }) {
                                 Text(stringResource(R.string.home_preview))
                             }

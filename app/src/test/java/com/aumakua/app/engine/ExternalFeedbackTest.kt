@@ -22,8 +22,7 @@ class ExternalFeedbackTest {
         assertNull(PinterestPublic.parseImages(data.put("videos", JSONObject()), "123"))
     }
     @Test fun `readable names retain Unicode and real container and exclude path controls`() {
-        val media = ExternalMedia("abc123", "عنوان / a video: test?", "owner", null, emptyList(), true)
-        val name = ExternalFileNames.media(ServiceLinks.Service.YOUTUBE, media, 1, "mkv")
+        val name = DownloadNames.media("youtube", "owner عنوان / :?", "abc123", 0, 1, "mkv")
         assertTrue(name.contains("عنوان")); assertTrue(name.contains("owner")); assertTrue(name.endsWith("_01.mkv"))
         assertFalse(name.contains('/')); assertFalse(name.contains(':')); assertFalse(name.contains('?'))
     }

@@ -206,6 +206,8 @@ fun LoginScreen(
                 modifier = Modifier.padding(16.dp),
             )
 
+            Text(stringResource(R.string.login_risk_warning), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
             when (val s = state) {
                 is LoginViewModel.State.Failed -> {
                     Text(

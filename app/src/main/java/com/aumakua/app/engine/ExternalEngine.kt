@@ -62,7 +62,7 @@ object ExternalEngine {
         val host = java.net.URI(url).host
         val short = host in setOf("pin.it", "vm.tiktok.com", "vt.tiktok.com") ||
             link.service == ServiceLinks.Service.TIKTOK && java.net.URI(url).path.startsWith("/t/")
-        if (!short) return url
+        if (!short) return ServiceLinks.extractionUrl(link)
         repeat(6) {
             val response = guest.newCall(okhttp3.Request.Builder().url(url)
                 .header("User-Agent", Http.WEB_USER_AGENT).build()).execute()

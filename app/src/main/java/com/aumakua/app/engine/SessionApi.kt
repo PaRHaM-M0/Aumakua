@@ -33,6 +33,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     private fun authHeaders(web: Boolean = true): Map<String, String> {
         val s = requireSession()
+        session.assertRequestsAllowed()
         return buildMap {
             put("User-Agent", if (web) Http.WEB_USER_AGENT else Http.MOBILE_USER_AGENT)
             put("Cookie", s.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
@@ -57,17 +58,24 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         }
         resp.use {
             val body = it.body?.string() ?: ""
-            if (!it.isSuccessful) throw AppError.fromHttp(it.code, body)
+            if (!it.isSuccessful) {
+                val error = AppError.fromHttp(it.code, body)
+                session.recordRefusal(error, it.header("Retry-After")?.toLongOrNull())
+                throw error
+            }
             val json = try { JSONObject(body) } catch (e: Exception) {
                 throw AppError.Unknown("non-json Instagram response")
             }
             val message = json.optString("message")
             if (json.optString("status") == "fail" || json.has("errors")) {
-                throw when {
+                val error = when {
                     message.contains("challenge_required") || json.has("challenge") -> AppError.Challenge
                     message.contains("login_required") -> AppError.LoginRequired
-                    else -> AppError.Unknown(message.ifBlank { "Instagram rejected the request" })
+                    message.contains("Please wait", true) || message.contains("rate", true) -> AppError.RateLimited
+                    else -> AppError.Unknown("Instagram rejected the request")
                 }
+                session.recordRefusal(error)
+                throw error
             }
             return json
         }
@@ -334,7 +342,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             val isVideo = it.optString("media_type") == "2"
             val image = it.optJSONObject("image_versions2")?.optJSONArray("candidates")
                 ?.let { c -> (0 until c.length()).mapNotNull { j -> c.optJSONObject(j) } }
-                ?.maxByOrNull { it.optInt("width") }
+                ?.maxByOrNull { it.optLong("width").coerceIn(0, 100_000) * it.optLong("height").coerceIn(0, 100_000) }
                 ?.optString("url")
             out.add(
                 StoryItem(
@@ -513,7 +521,11 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             "variables" to variables.toString(), "client_doc_id" to "26838444193647008103482058049",
         )).use { response ->
             val text = response.body?.string().orEmpty()
-            if (!response.isSuccessful) throw AppError.fromHttp(response.code, text)
+            if (!response.isSuccessful) {
+                val error = AppError.fromHttp(response.code, text)
+                session.recordRefusal(error, response.header("Retry-After")?.toLongOrNull())
+                throw error
+            }
             text
         }
         return NotesParser.snapshot(JSONObject(body), userId)

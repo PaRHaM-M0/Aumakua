@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -30,6 +32,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
     var busy by remember(url) { mutableStateOf(true) }
     var error by remember(url) { mutableStateOf<AppError?>(null) }
     var retry by remember(url) { mutableIntStateOf(0) }
+    var qualityOpen by remember(url) { mutableStateOf(false) }
     var zip by remember(url) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // One post's carousel shares one caption; do not repeat it for every attachment.
@@ -43,7 +46,14 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
         catch (e: Exception) { error = AppError.fromThrowable(e) }
         finally { busy = false }
     }
-    GlassPage(link?.service?.name ?: stringResource(R.string.preview_title), onBack) { padding ->
+    if (qualityOpen) VideoQualityDialog(media.filter { it.isVideo }.map {
+        QualityEntry(it.id, it.title, it.resolutions(if (link?.service == ServiceLinks.Service.YOUTUBE) 360 else 1))
+    }, choices, { id, edge -> choices = choices + (id to edge) }, { qualityOpen = false })
+    GlassPage(link?.service?.name ?: stringResource(R.string.preview_title), onBack, actions = {
+        IconButton(onClick = { qualityOpen = true }, enabled = !busy && media.any { it.isVideo }) {
+            Icon(Icons.Default.Settings, stringResource(R.string.video_quality))
+        }
+    }) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             error?.let { e -> item {

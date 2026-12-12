@@ -43,6 +43,7 @@ class SessionStore(context: Context) {
         session.cookies.forEach { (k, v) -> json.put(k, v) }
         val secure = prefs ?: throw com.aumakua.app.core.AppError.Unknown("Secure session storage unavailable")
         val written = secure.edit()
+            .remove("request_pause_until").remove("request_pause_reason")
             .putString(KEY_USER, session.username)
             .putString(KEY_UID, session.userId)
             .putString(KEY_COOKIES, json.toString())
@@ -67,6 +68,29 @@ class SessionStore(context: Context) {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    /** Persist account-wide refusals, including across process restarts. Fresh login clears them. */
+    fun assertRequestsAllowed() {
+        if (System.currentTimeMillis() < (prefs?.getLong("request_pause_until", 0) ?: 0)) {
+            throw when (prefs?.getString("request_pause_reason", "")) {
+                "challenge" -> com.aumakua.app.core.AppError.Challenge
+                "login" -> com.aumakua.app.core.AppError.LoginRequired
+                else -> com.aumakua.app.core.AppError.RateLimited
+            }
+        }
+    }
+
+    fun recordRefusal(error: com.aumakua.app.core.AppError, retryAfter: Long? = null) {
+        val reason = when (error) {
+            com.aumakua.app.core.AppError.Challenge -> "challenge"
+            com.aumakua.app.core.AppError.LoginRequired -> "login"
+            com.aumakua.app.core.AppError.RateLimited -> "rate"
+            else -> return
+        }
+        val until = if (reason == "rate") System.currentTimeMillis() +
+            (retryAfter ?: 900).coerceIn(60, 86400) * 1000 else Long.MAX_VALUE
+        prefs?.edit()?.putLong("request_pause_until", until)?.putString("request_pause_reason", reason)?.commit()
     }
 
     fun isLoggedIn(): Boolean = get() != null

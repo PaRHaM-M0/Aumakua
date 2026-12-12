@@ -384,14 +384,7 @@ class EmbedResolver(private val publicClient: PublicInstagramClient = PublicInst
                 node.optBoolean("is_video", false) ||
                 node.has("video_versions")
 
-            val imageUrl = when {
-                node.has("display_url") -> node.getString("display_url")
-                node.has("thumbnail_src") -> node.getString("thumbnail_src")
-                node.has("image_versions2") ->
-                    node.getJSONObject("image_versions2")
-                        .optJSONArray("candidates")?.let { pickBestImage(it) }
-                else -> null
-            }
+            val imageUrl = BestImage.from(node)
 
             val variants = mutableListOf<VideoVariant>()
             node.optJSONArray("video_versions")?.let { arr ->

@@ -313,4 +313,7 @@
     <string name="preview_caption_toggle">کپشن</string>
     <string name="external_diagnostic_code">کد تشخیص: %1$s</string>
     <string name="external_invalid_link">این لینکِ پست یا ویدیو پشتیبانی نمی‌شود، یا تغییرمسیر آن به صفحهٔ محتوای قابل‌شناسایی نرسید.</string>
+    <string name="video_quality">کیفیت ویدیو</string>
+    <string name="quality_done">تأیید</string>
+    <string name="login_risk_warning">دسترسی خودکار غیررسمی می‌تواند باعث بررسی امنیتی، محدودیت موقت یا تعلیق حساب اینستاگرام شود. رمزنگاری کوکی این خطر را از بین نمی‌برد. از حسابی که از دست‌دادنش برایتان مهم است استفاده نکنید.</string>
 </resources>
