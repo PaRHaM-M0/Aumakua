@@ -84,3 +84,49 @@ jobs:
           name: Aumakua-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
+
+  device-smoke:
+    name: Device smoke (API ${{ matrix.api }})
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 33]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run offline device smoke and Room migration tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            ./gradlew connectedDebugAndroidTest --stacktrace
+      - name: Collect screenshots and runtime logs
+        if: always()
+        run: |
+          mkdir -p device-smoke
+          adb pull /sdcard/Android/data/com.aumakua.app/files/smoke device-smoke/ || true
+          adb logcat -d > device-smoke/logcat.txt || true
+      - name: Upload device test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-smoke-api-${{ matrix.api }}
+          path: |
+            device-smoke/
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/

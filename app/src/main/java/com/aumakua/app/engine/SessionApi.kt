@@ -55,22 +55,18 @@ class SessionApi(private val session: SessionStore) {
         resp.use {
             val body = it.body?.string() ?: ""
             if (!it.isSuccessful) throw AppError.fromHttp(it.code, body)
-            // Instagram often returns 200 with an error payload.
-            if (body.contains("\"status\":\"fail\"") ||
-                body.contains("login_required") ||
-                body.contains("challenge_required")
-            ) {
+            val json = try { JSONObject(body) } catch (e: Exception) {
+                throw AppError.Unknown("non-json Instagram response")
+            }
+            val message = json.optString("message")
+            if (json.optString("status") == "fail" || json.has("errors")) {
                 throw when {
-                    body.contains("challenge_required") -> AppError.Challenge
-                    body.contains("login_required") -> AppError.LoginRequired
-                    else -> AppError.fromHttp(it.code, body)
+                    message.contains("challenge_required") || json.has("challenge") -> AppError.Challenge
+                    message.contains("login_required") -> AppError.LoginRequired
+                    else -> AppError.Unknown(message.ifBlank { "Instagram rejected the request" })
                 }
             }
-            return try {
-                JSONObject(body)
-            } catch (e: Exception) {
-                throw AppError.Unknown("non-json response")
-            }
+            return json
         }
     }
 
@@ -92,7 +88,13 @@ class SessionApi(private val session: SessionStore) {
             avatarUrl = user.optString("profile_pic_url").takeIf { it.isNotBlank() },
             isPrivate = user.optBoolean("is_private", false),
             biography = user.optString("biography"),
-            externalUrl = user.optString("external_url"),
+            externalUrl = buildList {
+                user.optString("external_url").takeIf { it.isNotBlank() && it != "null" }?.let { add(it) }
+                user.optJSONArray("bio_links")?.let { links ->
+                    for (i in 0 until links.length()) links.optJSONObject(i)?.optString("url")
+                        ?.takeIf { it.isNotBlank() }?.let { add(it) }
+                }
+            }.distinct().sorted().joinToString("\n"),
             mediaCount = if (user.has("media_count")) user.optLong("media_count") else null,
         )
     }
@@ -135,7 +137,13 @@ class SessionApi(private val session: SessionStore) {
                 ?: user.optString("profile_pic_url").takeIf { it.isNotBlank() },
             isPrivate = user.optBoolean("is_private", false),
             biography = user.optString("biography"),
-            externalUrl = user.optString("external_url"),
+            externalUrl = buildList {
+                user.optString("external_url").takeIf { it.isNotBlank() && it != "null" }?.let { add(it) }
+                user.optJSONArray("bio_links")?.let { links ->
+                    for (i in 0 until links.length()) links.optJSONObject(i)?.optString("url")
+                        ?.takeIf { it.isNotBlank() }?.let { add(it) }
+                }
+            }.distinct().sorted().joinToString("\n"),
             mediaCount = user.optJSONObject("edge_owner_to_timeline_media")
                 ?.optLong("count")
                 ?: if (user.has("media_count")) user.optLong("media_count") else null,

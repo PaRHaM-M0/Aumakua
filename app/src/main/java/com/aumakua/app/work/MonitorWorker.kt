@@ -127,6 +127,8 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             }.toString())
         }
         val previousHighlights = org.json.JSONObject(page.highlightSnapshot ?: "{}")
+        val removedHighlights = if (page.highlightSnapshot == null) 0 else
+            previousHighlights.keys().asSequence().count { !highlightState.has(it) && "highlights" in options }
         val isNewPage = page.profileSnapshot == null
 
         // ---- new posts ----
@@ -164,10 +166,10 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             posts.firstOrNull()?.mediaId ?: posts.firstOrNull()?.shortcode
         }
         val storyIdSet = (oldStoryIds + stories.map { it.mediaId }).toList().takeLast(200)
-        val highlightIdSet = (oldHighlightIds + highlights.map { it.id }).toList().takeLast(100)
+        val highlightIdSet = (oldHighlightIds + highlights.map { it.id }).toList()
 
         val behavior = behaviorOverride ?: page.behavior
-        val newCount = newPosts.size + newStories.size + newHighlights.size + profileChanges.size
+        val newCount = newPosts.size + newStories.size + newHighlights.size + profileChanges.size + removedHighlights
         if (!isNewPage && profileChanges.isNotEmpty()) {
             NotificationHelper.notify(localeCtx, NotificationHelper.CHANNEL_POSTS,
                 (60000 + page.id).toInt(), "@${profile.username}",
@@ -210,13 +212,14 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
                         route = "monitor",
                     )
                 }
-                if (newHighlights.isNotEmpty()) {
+                if (newHighlights.isNotEmpty() || removedHighlights > 0) {
                     NotificationHelper.notify(
                         localeCtx,
                         NotificationHelper.CHANNEL_POSTS,
                         (NOTIF_HIGHLIGHT_BASE + page.id).toInt(),
                         localeCtx.getString(R.string.monitor_highlight_new, page.username),
-                        newHighlights.joinToString(", ") { it.title },
+                        newHighlights.joinToString(", ") { it.title } +
+                            if (removedHighlights > 0) " · " + localeCtx.getString(R.string.watch_removed_highlights, removedHighlights) else "",
                         route = "monitor",
                     )
                 }

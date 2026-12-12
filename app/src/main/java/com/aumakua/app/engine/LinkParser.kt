@@ -48,7 +48,7 @@ object LinkParser {
     /** Extracts the first Instagram URL from arbitrary pasted text. */
     fun extractUrl(text: String): String? =
         URL_REGEX.find(text)?.value?.trim()?.trimEnd(',', '.', ';', ')')
-            ?.substringBefore('?')?.substringBefore('#')
+            ?.substringBefore('?')?.substringBefore('#')?.trimEnd('/')
 
     fun parse(input: String): Parsed {
         val url = extractUrl(input) ?: run {

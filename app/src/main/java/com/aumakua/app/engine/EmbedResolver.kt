@@ -69,7 +69,7 @@ class EmbedResolver {
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful) throw AppError.fromHttp(response.code, body)
                 parseJsonOrNull(body)?.let { root ->
-                    findMediaNode(root)?.let { media ->
+                    findMediaNode(root, code)?.let { media ->
                         val post = nodeToPost(media, permalink, code, kind)
                         if (post.items.isNotEmpty() && post.items.all {
                             if (it.isVideo) it.videoVariants.isNotEmpty() else !it.imageUrl.isNullOrBlank()
@@ -84,7 +84,7 @@ class EmbedResolver {
 
     internal fun postFromHtml(html: String, code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo? {
         val permalink = LinkParser.permalink(code, kind)
-        val node = extractMediaNode(html)
+        val node = extractMediaNode(html, code)
         if (node != null) {
             val actualCode = node.optString("shortcode").ifBlank { node.optString("code") }
             if (actualCode.isNotBlank() && actualCode != code) return null
@@ -102,18 +102,18 @@ class EmbedResolver {
     // JSON extraction strategies
     // ------------------------------------------------------------------
 
-    private fun extractMediaNode(html: String): JSONObject? {
+    private fun extractMediaNode(html: String, requestedCode: String): JSONObject? {
         // Modern Relay/data-sjs payloads, including xig_polaris_media wrappers.
         val scripts = Regex("""<script\b[^>]*type=["']application/json["'][^>]*>(.*?)</script>""",
             setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
         for (match in scripts.findAll(html)) {
-            parseJsonOrNull(match.groupValues[1])?.let { findMediaNode(it)?.let { media -> return media } }
+            parseJsonOrNull(match.groupValues[1])?.let { findMediaNode(it, requestedCode)?.let { media -> return media } }
         }
         // Strategy 1: window._sharedData = {...};
         val shared = extractAfter(html, "window._sharedData =") ?: extractAfter(html, "window._sharedData=")
         if (shared != null) {
             parseJsonOrNull(shared)?.let { root ->
-                findMediaNode(root)?.let { return it }
+                findMediaNode(root, requestedCode)?.let { return it }
             }
         }
         // Strategy 2: escaped JSON string values (additionalDataLoaded / contextJSON).
@@ -125,12 +125,12 @@ class EmbedResolver {
                     val literal = readJsonStringLiteral(html, start)
                     if (literal != null) {
                         parseJsonOrNull(literal)?.let { root ->
-                            findMediaNode(root)?.let { return it }
+                            findMediaNode(root, requestedCode)?.let { return it }
                         }
                         // literal may itself contain nested escaped JSON — try again
                         extractAfter(literal, "{")?.let { raw ->
                             parseJsonOrNull(raw)?.let { root ->
-                                findMediaNode(root)?.let { return it }
+                                findMediaNode(root, requestedCode)?.let { return it }
                             }
                         }
                     }
@@ -144,7 +144,7 @@ class EmbedResolver {
             val brace = html.indexOf('{', smIdx)
             if (brace >= 0) {
                 balancedJson(html, brace)?.let { raw ->
-                    parseJsonOrNull(raw)?.let { findMediaNode(it) }?.let { return it }
+                    parseJsonOrNull(raw)?.let { findMediaNode(it, requestedCode) }?.let { return it }
                 }
             }
         }
@@ -237,11 +237,12 @@ class EmbedResolver {
     }
 
     /** Recursively finds the node that represents the post's media. */
-    private fun findMediaNode(node: Any?): JSONObject? {
+    private fun findMediaNode(node: Any?, requestedCode: String? = null, depth: Int = 0): JSONObject? {
+        if (depth > 100) return null
         when (node) {
             is JSONObject -> {
                 if (node.has("shortcode_media")) {
-                    findMediaNode(node.opt("shortcode_media"))?.let { return it }
+                    findMediaNode(node.opt("shortcode_media"), requestedCode, depth + 1)?.let { return it }
                 }
                 val isMedia = (node.has("display_url") || node.has("video_url") || node.has("image_versions2") ||
                     node.has("video_versions") || node.has("carousel_media")) &&
@@ -249,16 +250,21 @@ class EmbedResolver {
                     (node.has("code") || node.has("shortcode") || node.has("shortcode_media") ||
                         node.has("caption") || node.has("edge_media_to_caption") ||
                         node.has("image_versions2") || node.has("carousel_media"))
-                if (isMedia) return node
+                val code = node.optString("shortcode").ifBlank { node.optString("code") }
+                if (isMedia && (requestedCode == null || code == requestedCode ||
+                    (code.isBlank() && (node.has("owner") || node.has("user"))))) return node
                 // Prefer deepest candidate: iterate keys.
                 val keys = node.keys()
                 while (keys.hasNext()) {
-                    findMediaNode(node.opt(keys.next()))?.let { return it }
+                    findMediaNode(node.opt(keys.next()), requestedCode, depth + 1)?.let { return it }
                 }
+            }
+            is String -> if (node.trimStart().startsWith("{")) {
+                parseJsonOrNull(node)?.let { findMediaNode(it, requestedCode, depth + 1)?.let { media -> return media } }
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    findMediaNode(node.opt(i))?.let { return it }
+                    findMediaNode(node.opt(i), requestedCode, depth + 1)?.let { return it }
                 }
             }
         }
@@ -266,6 +272,8 @@ class EmbedResolver {
     }
 
     private fun ogFallback(html: String, permalink: String, code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo? {
+        val canonical = Regex("""<meta[^>]+property="og:url"[^>]+content="([^"]+)"""").find(html)?.groupValues?.get(1)
+        if (canonical == null || (LinkParser.parse(canonical) as? LinkParser.Parsed.Post)?.code != code) return null
         val ogImage = Regex("""<meta[^>]+property="og:image"[^>]+content="([^"]+)"""").find(html)?.groupValues?.get(1)
             ?: return null
         val ogVideo = Regex("""<meta[^>]+property="og:video:url"[^>]+content="([^"]+)"""").find(html)?.groupValues?.get(1)

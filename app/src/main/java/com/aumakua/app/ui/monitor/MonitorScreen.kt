@@ -116,7 +116,10 @@ class MonitorViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    val saving = MutableStateFlow(false)
     fun addPage(profile: SessionApi.Profile, selection: Set<String>, onDone: (Long) -> Unit) {
+        if (saving.value) return
+        saving.value = true
         viewModelScope.launch {
             try {
                 val clean = profile.username
@@ -155,7 +158,7 @@ class MonitorViewModel(private val container: AppContainer) : ViewModel() {
                 _error.value = e.messageKey
             } catch (t: Throwable) {
                 _error.value = AppError.fromThrowable(t).messageKey
-            }
+            } finally { saving.value = false }
         }
     }
 
@@ -257,6 +260,7 @@ fun MonitorScreen(
 
     val searchedProfile by vm.searchResult.collectAsStateWithLifecycle()
     val searching by vm.searching.collectAsStateWithLifecycle()
+    val saving by vm.saving.collectAsStateWithLifecycle()
     var configuring by remember { mutableStateOf(false) }
     var watchSelection by remember { mutableStateOf(WatchOptions.selected(WatchOptions.DEFAULT)) }
     var showAdd by remember { mutableStateOf(false) }
@@ -303,6 +307,7 @@ fun MonitorScreen(
                         onValueChange = { addText = it; vm.searchResult.value = null; configuring = false },
                         label = { Text(stringResource(R.string.monitor_username_hint)) },
                         singleLine = true,
+                        enabled = !searching && !saving,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -352,7 +357,7 @@ fun MonitorScreen(
                             }
                         }
                     },
-                    enabled = !searching && addText.isNotBlank() && (!configuring || (loggedIn && watchSelection.isNotEmpty())),
+                    enabled = !saving && !searching && addText.isNotBlank() && (!configuring || (loggedIn && watchSelection.isNotEmpty())),
                 ) { Text(stringResource(when {
                     searchedProfile == null -> R.string.search
                     !configuring -> R.string.watch_start
@@ -452,6 +457,13 @@ fun MonitorScreen(
                     onToggleBehavior = { vm.toggleBehavior(page) },
                     onCheckNow = { vm.checkPage(page.id) },
                     onDelete = { pendingDelete = page },
+                    onWatchOptions = {
+                        addText = page.username
+                        watchSelection = WatchOptions.selected(page.watchOptions)
+                        configuring = true
+                        showAdd = true
+                        vm.search(page.username)
+                    },
                 )
             }
 
@@ -507,6 +519,7 @@ private fun PageCard(
     onToggleBehavior: () -> Unit,
     onCheckNow: () -> Unit,
     onDelete: () -> Unit,
+    onWatchOptions: () -> Unit,
 ) {
     val context = LocalContext.current
     val locale = context.resources.configuration.locales[0]
@@ -570,6 +583,10 @@ private fun PageCard(
                     )
                 }
             }
+
+            TextButton(onClick = onWatchOptions) { Text(stringResource(R.string.watch_options)) }
+            Text(WatchOptions.selected(page.watchOptions).joinToString(" · ") { context.getString(watchLabel(it)) },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             page.lastErrorKey?.let { key ->
                 Text(

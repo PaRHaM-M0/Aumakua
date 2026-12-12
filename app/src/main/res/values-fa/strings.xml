@@ -278,4 +278,6 @@
     <string name="watch_notes">نوت جدید (قابل‌مشاهده برای حساب شما)</string>
 <string name="home_hero">دیدنی‌ها را نگه دار.</string>
 <string name="home_subtitle">پست، استوری و کالکشن را مرور کن؛ مدیا را همراه با کپشن ذخیره کن.</string>
+<string name="watch_options">انتخاب موارد پایش</string>
+<string name="watch_removed_highlights">%1$d هایلایت حذف شد</string>
 </resources>

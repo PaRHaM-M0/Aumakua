@@ -278,4 +278,6 @@
     <string name="watch_notes">New Notes (visible to your account)</string>
 <string name="home_hero">Keep what inspires you.</string>
 <string name="home_subtitle">Preview posts, stories and collections. Save the media, keep the context.</string>
+<string name="watch_options">Watch options</string>
+<string name="watch_removed_highlights">%1$d highlights removed</string>
 </resources>

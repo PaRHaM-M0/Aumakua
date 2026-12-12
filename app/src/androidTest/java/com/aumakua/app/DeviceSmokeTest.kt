@@ -1,0 +1,50 @@
+package com.aumakua.app
+
+import android.Manifest
+import android.graphics.Bitmap
+import android.os.Build
+import android.view.Choreographer
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** Offline device tests: actual app startup and glass rendering, not Instagram success tests. */
+@RunWith(AndroidJUnit4::class)
+class DeviceSmokeTest {
+    @Test fun homeAndGlassRenderWithoutCrashing() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(
+            context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        val prefs = context.getSharedPreferences("aumakua_settings", 0)
+        for (mode in listOf("LIGHT", "LIQUID_GLASS", "DARK")) {
+            assertTrue(prefs.edit().putString("theme_mode", mode).commit())
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity -> assertFalse(activity.isFinishing) }
+                // Wait for real frame callbacks rather than arbitrary sleeps.
+                repeat(3) {
+                    val frame = CountDownLatch(1)
+                    instrumentation.runOnMainSync {
+                        Choreographer.getInstance().postFrameCallback { frame.countDown() }
+                    }
+                    assertTrue("UI frame did not render", frame.await(20, TimeUnit.SECONDS))
+                }
+                instrumentation.waitForIdleSync()
+                val screenshot = instrumentation.uiAutomation.takeScreenshot()
+                assertNotNull("No screenshot", screenshot)
+                val dir = context.getExternalFilesDir("smoke")!!
+                assertTrue(dir.isDirectory || dir.mkdirs())
+                File(dir, "home-${Build.VERSION.SDK_INT}-$mode.png").outputStream().use {
+                    assertTrue(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }
+                screenshot.recycle()
+            }
+        }
+    }
+}
