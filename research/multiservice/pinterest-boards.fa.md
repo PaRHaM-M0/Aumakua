@@ -19,3 +19,5 @@
 https://github.com/yt-dlp/yt-dlp/blob/1cc573c4f1944a84f96c6ab683a7b1c05c30926d/yt_dlp/extractor/pinterest.py
 
 private/secret board، refusal عمومی، پاسخ ناقص و story pin چندصفحه‌ای که extractor همهٔ مدیاهای آن را برنگرداند نباید به موفقیتِ کل برد تعبیر شوند. هیچ راه دورزدن login یا backend ناشناسِ شخص ثالث اضافه نشده است. مقایسهٔ live ترتیب در حین تغییر برد ممکن است به‌درستی fail شود؛ تست fixture با تست live یکی نیست.
+
+نتیجهٔ live پیش از اضافه‌شدن board reader: CI49003518659 روی API29 و33 هر دو Pinterest را با short-link-redirect-unrecognized و YouTube را با youtube-verification رد کردند. دامنهٔ دقیق api.pinterest.com برای مسیر واسط url_shortener نیز به allowlist ریدایرکت اضافه شد؛ این مجوز شامل صفحهٔ محتوای API، میزبان دلخواه یا انتقال کوکی نیست. موفقیت دانلود از این تغییر به‌تنهایی استنتاج نمی‌شود.

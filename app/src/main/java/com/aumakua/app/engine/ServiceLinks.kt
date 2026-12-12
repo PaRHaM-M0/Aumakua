@@ -59,7 +59,9 @@ object ServiceLinks {
         parse(target)?.takeIf { it.service == service }?.let { return it.url }
         if (service != Service.PINTEREST) return null
         val uri = runCatching { URI(target) }.getOrNull() ?: return null
-        if (uri.scheme != "https" || uri.userInfo != null || uri.port != -1 || !isPinterest(uri.host.orEmpty().lowercase())) return null
+        val host = uri.host.orEmpty().lowercase()
+        if (uri.scheme != "https" || uri.userInfo != null || uri.port != -1 ||
+            (!isPinterest(host) && host != "api.pinterest.com")) return null
         if (!uri.path.orEmpty().matches(Regex("/url_shortener/[A-Za-z0-9_-]+/(?:redirect/?)?"))) return null
         return target
     }

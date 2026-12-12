@@ -19,6 +19,9 @@ class DownloadNamingTest {
         val route = "https://www.pinterest.com/url_shortener/3ri58b3kj/redirect/"
         assertNull(ServiceLinks.parse(route))
         assertEquals(route, ServiceLinks.redirectUrl(ServiceLinks.Service.PINTEREST, route))
+        val api = route.replace("www.pinterest.com", "api.pinterest.com")
+        assertEquals(api, ServiceLinks.redirectUrl(ServiceLinks.Service.PINTEREST, api))
+        assertNull(ServiceLinks.parse(api))
         assertNull(ServiceLinks.redirectUrl(ServiceLinks.Service.PINTEREST, "https://attacker.test/url_shortener/abc/redirect/"))
         assertNull(ServiceLinks.redirectUrl(ServiceLinks.Service.PINTEREST, "https://pinterest.com/accounts/login/"))
         assertNull(ServiceLinks.redirectUrl(ServiceLinks.Service.YOUTUBE, route))
