@@ -148,7 +148,7 @@ fun BrowserScreen(
                         }, enabled = !busy && p.avatarUrl != null) { Text(stringResource(R.string.profile_download_avatar)) }
                         Text(p.biography)
                         if (p.externalUrl.isNotBlank()) Text(p.externalUrl, color = MaterialTheme.colorScheme.primary)
-                        Button(onClick = { onMonitor(p.username) }) { Text(stringResource(R.string.watch_start)) }
+                        if (!p.isPrivate) Button(onClick = { onMonitor(p.username) }) { Text(stringResource(R.string.watch_start)) }
                     }
                 }
             } }
