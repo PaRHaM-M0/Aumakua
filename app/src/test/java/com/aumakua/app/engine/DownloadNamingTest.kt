@@ -16,9 +16,14 @@ class DownloadNamingTest {
         assertEquals("youtube-shorts", DownloadNames.externalKind(ServiceLinks.parse("https://youtube.com/shorts/8vpN5ILAK0Q")!!))
     }
     @Test fun `download names encode kind owner UTC download time ID and ordered slide`() {
-        assertEquals("reel_owner_19700101T000000Z_ABC_02.mp4", DownloadNames.media("reel", "owner", "ABC", 0, 2, "mp4"))
-        assertEquals("highlight_owner_19700101T000000Z_123.zip", DownloadNames.root("highlight", "owner", "123", 0) + ".zip")
+        assertEquals("owner_reel_19700101T000000Z_ABC_02.mp4", DownloadNames.media("reel", "owner", "ABC", 0, 2, "mp4"))
+        assertEquals("owner_highlight_19700101T000000Z_123.zip", DownloadNames.root("highlight", "owner", "123", 0) + ".zip")
         assertEquals("1_2.jpg", Packagers.zipMediaFileName(0, 1, 3, "anything.jpg"))
+    }
+    @Test fun `owner prefix groups every content type and service under the same page`() {
+        for (kind in listOf("post", "reel", "story", "highlight", "youtube", "youtube-shorts", "x", "pinterest")) {
+            assertTrue(DownloadNames.root(kind, "corvette", "ABC123", 0).startsWith("corvette_${kind}_"))
+        }
     }
     @Test fun `image candidates outrank thumbnail and lower resolution display URL`() {
         val node = JSONObject("""{"display_url":"https://cdn.test/small.jpg","dimensions":{"width":320,"height":320},

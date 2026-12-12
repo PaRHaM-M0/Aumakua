@@ -15,7 +15,7 @@ object DownloadNames {
         val date = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.ROOT).apply {
             timeZone = TimeZone.getTimeZone("UTC")
         }.format(Date(downloadedAt))
-        return listOf(component(kind, 24), component(owner, 40), date, component(id.orEmpty(), 40)).joinToString("_")
+        return listOf(component(owner, 40), component(kind, 24), date, component(id.orEmpty(), 40)).joinToString("_")
     }
 
     fun media(kind: String, owner: String, id: String?, downloadedAt: Long, index: Int, extension: String): String {
