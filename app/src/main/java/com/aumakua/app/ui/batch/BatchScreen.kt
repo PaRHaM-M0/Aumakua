@@ -34,7 +34,7 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
             OutlinedTextField(value = text, onValueChange = { if (!busy) text = it },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).testTag("batch-editor"),
                 label = { Text(stringResource(R.string.batch_links)) }, enabled = !busy,
-                minLines = 8, textStyle = MaterialTheme.typography.bodyMedium)
+                minLines = 8, maxLines = 12, textStyle = MaterialTheme.typography.bodyMedium)
             Text(stringResource(R.string.batch_count, parsed.urls.size, parsed.duplicates))
             if (parsed.invalid.isNotEmpty()) Text(stringResource(R.string.batch_invalid, parsed.invalid.size) +
                 "\n" + parsed.invalid.take(5).joinToString("\n"), color = MaterialTheme.colorScheme.error)
