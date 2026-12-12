@@ -46,10 +46,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode = remember { mutableStateOf(container.settings.themeMode) }
             AumakuaTheme(mode = themeMode.value) {
-                var startRoute by remember { mutableStateOf("home") }
-                LaunchedEffect(Unit) {
-                    startRoute = intent?.getStringExtra("route") ?: "home"
-                }
+                val startRoute = remember { intent?.getStringExtra("route") ?: "home" }
                 AumakuaAppUi(
                     container = container,
                     startRoute = startRoute,

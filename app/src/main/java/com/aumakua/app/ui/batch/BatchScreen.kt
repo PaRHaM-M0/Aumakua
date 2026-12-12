@@ -27,7 +27,7 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
     val parsed = remember(text) { BatchLinks.parse(text) }
     val scope = rememberCoroutineScope()
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.batch_title)) },
-        navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.back)) } }) }) { padding ->
+        navigationIcon = { TextButton(onClick = onBack, modifier = Modifier.testTag("batch-back")) { Text(stringResource(R.string.back)) } }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(R.string.batch_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)

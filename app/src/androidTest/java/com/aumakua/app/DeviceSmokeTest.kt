@@ -9,6 +9,9 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
@@ -59,6 +62,22 @@ class DeviceSmokeTest {
                 compose.onNodeWithTag("tab-downloads").performClick()
                 val after = compose.onNodeWithTag("tab-downloads").getUnclippedBoundsInRoot()
                 assertEquals("Selected destination cannot jump", downloads.top.value, after.top.value, 0.1f)
+                compose.onNodeWithTag("tab-home").performClick()
+                compose.onNodeWithTag("home-title").assertIsDisplayed()
+                compose.onNodeWithTag("tab-home").performClick()
+                compose.onNodeWithTag("home-title").assertIsDisplayed()
+                compose.onNodeWithTag("tab-downloads").performClick()
+                instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                compose.onNodeWithTag("home-title").assertIsDisplayed()
+                compose.onNodeWithTag("home-batch").performScrollTo().performClick()
+                compose.onNodeWithTag("batch-editor").performTextInput((1..200).joinToString("\n") { "https://www.instagram.com/p/Test$it/" })
+                compose.onNodeWithTag("batch-start").performScrollTo().assertIsEnabled()
+                compose.onNodeWithTag("batch-back").performClick()
+                compose.onNodeWithTag("home-title").assertIsDisplayed()
+                compose.onNodeWithTag("tab-settings").performClick()
+                val lastQuality = compose.onNodeWithTag("choice-MAX_480").performScrollTo().getUnclippedBoundsInRoot()
+                assertTrue("Fourth quality must retain readable width", (lastQuality.right - lastQuality.left).value >= 70)
+                assertTrue("Fourth quality cannot become a vertical sliver", (lastQuality.bottom - lastQuality.top).value < 90)
                 compose.onNodeWithTag("tab-home").performClick()
                 compose.waitForIdle()
                 instrumentation.waitForIdleSync()

@@ -140,13 +140,17 @@ fun AumakuaAppUi(
         selectRoot(Routes.HOME)
     }
 
+    LaunchedEffect(startRoute) {
+        if (startRoute != Routes.HOME && tabs.any { it.route == startRoute }) selectRoot(startRoute)
+    }
+
     val backdrop = rememberGraphicsLayer()
     var sourceOrigin by remember { mutableStateOf(Offset.Zero) }
     val glass = LocalLiquidGlass.current && android.os.Build.VERSION.SDK_INT >= 31 && tabs.any { it.route == currentRoute }
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         NavHost(
             navController = navController,
-            startDestination = startRoute,
+            startDestination = Routes.HOME,
             modifier = Modifier.fillMaxSize()
                 .onGloballyPositioned { sourceOrigin = it.positionInRoot() }
                 .drawWithContent {

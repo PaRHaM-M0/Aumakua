@@ -409,8 +409,7 @@ fun SettingsScreen(
                 )
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Text(
-                    stringResource(R.string.settings_storage) + ": " +
-                        stringResource(R.string.settings_storage_value),
+                    stringResource(R.string.settings_storage_folder),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -604,6 +603,7 @@ private fun <T> SettingChoice(
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             options.forEach { (value, text) ->
                 FilterChip(
+                    modifier = Modifier.testTag("choice-$value"),
                     selected = selected == value,
                     onClick = { onSelect(value) },
                     label = { Text(text, maxLines = 2) },
