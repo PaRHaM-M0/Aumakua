@@ -118,6 +118,9 @@ interface DownloadDao {
     )
     fun observe(state: String): Flow<List<DownloadTaskEntity>>
 
+    @Query("SELECT * FROM download_tasks WHERE state IN ('DONE','FAILED','CANCELED')")
+    suspend fun finishedTasks(): List<DownloadTaskEntity>
+
     @Query("DELETE FROM download_tasks WHERE state IN ('DONE','FAILED','CANCELED')")
     suspend fun clearFinished()
 

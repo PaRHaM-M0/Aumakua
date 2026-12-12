@@ -37,6 +37,35 @@ class PinterestBoardsTest {
         assertEquals("https://www.pinterest.com/pin/201/", result.last().sourceUrl)
         assertEquals("Parhamofficial_pinterest-board_Cool_Crafts_19700101T000000Z_42", DownloadNames.boardRoot("Parhamofficial", "Cool Crafts", "42", 0))
     }
+    @Test fun `opaque feed identity consumes images and videos without refetching pin page`() = runBlocking {
+        val opaque = "e1_" + "A".repeat(52)
+        val image = pin(1).put("id", opaque)
+        val video = pin(2).put("id", opaque + "B").put("videos", JSONObject().put("video_list",
+            JSONObject().put("V_720P", JSONObject().put("url", "https://v1.pinimg.com/videos/test.mp4")
+                .put("width", 1280).put("height", 720))))
+        val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
+            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2))
+            else JSONObject().put("data", JSONArray(listOf(image, video))).put("bookmark", "-end-")
+        }, { error("Opaque IDs must never be refetched as numeric pin pages") })
+        assertEquals(2, result.size)
+        assertFalse(result[0].isVideo)
+        assertTrue(result[1].isVideo)
+        assertEquals(listOf(720), result[1].resolutions(1))
+        assertEquals("https://v1.pinimg.com/videos/test.mp4", result[1].directVariants.single().url)
+        assertTrue(result[0].sourceUrl!!.startsWith(full + "#pin="))
+    }
+    @Test fun `opaque unavailable video fails rather than exporting thumbnail or partial board`() = runBlocking {
+        try {
+            PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
+                if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 1))
+                else JSONObject().put("data", JSONArray(listOf(pin(1).put("id", "e1_" + "A".repeat(52))
+                    .put("videos", JSONObject())))).put("bookmark", "-end-")
+            }, { error("Do not refetch opaque pin") })
+            fail("Unavailable video must not become a thumbnail")
+        } catch (e: AppError.ExternalAccessBlocked) {
+            assertEquals("pinterest-board-opaque-media-unavailable", e.stage)
+        }
+    }
     @Test fun `partial board is not reported as complete`() = runBlocking {
         try {
             PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->

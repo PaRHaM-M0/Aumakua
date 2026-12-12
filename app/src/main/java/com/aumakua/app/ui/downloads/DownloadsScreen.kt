@@ -110,7 +110,9 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun clearFinished() {
-        viewModelScope.launch { container.downloadsRepo.clearFinished() }
+        viewModelScope.launch(Dispatchers.IO) {
+            container.downloadsRepo.clearFinished().forEach { com.aumakua.app.work.DownloadWorker.cleanRemoved(container, it) }
+        }
     }
 
     companion object {

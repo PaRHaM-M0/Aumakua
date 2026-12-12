@@ -38,24 +38,16 @@ object PinterestBoards {
                 // BoardFeed also contains layout/recommendation placeholders without a pin type.
                 if (pin.optString("type") != "pin") continue
                 val pinId = pin.optString("id")
-                if (!pinId.matches(Regex("[0-9]+"))) {
-                    // Schema only: never log full responses, destination URLs or tokens.
-                    val shape = when {
-                        !pin.has("id") -> "missing"
-                        pin.isNull("id") -> "null"
-                        pinId.isBlank() -> "blank"
-                        pin.opt("id") is JSONObject -> "object"
-                        pinId.matches(Regex("[0-9_-]+")) -> "numeric-separated"
-                        else -> "opaque"
-                    }
-                    val fields = listOf("pin_id", "entity_id", "url", "pin_url", "link", "images", "videos", "node", "pin", "is_unavailable", "is_ad")
-                        .filter { pin.has(it) }.joinToString(",")
-                    throw AppError.ExternalAccessBlocked("pinterest-board-pin-id:$shape:length=${pinId.length}:fields=$fields")
-                }
+                // Logged-out feeds also return opaque e1_ IDs. They are identities, not
+                // numeric PinResource addresses; consume their served media in-place.
+                if (!pinId.matches(Regex("[0-9]+|e1_[A-Za-z0-9_-]{16,256}")))
+                    throw AppError.ExternalAccessBlocked("pinterest-board-pin-id")
                 if (!seenPins.add(pinId)) continue
                 added++
-                val source = "https://www.pinterest.com/pin/$pinId/"
-                val media = PinterestPublic.parseImages(pin, pinId) ?: video(source)
+                val numeric = pinId.all { it.isDigit() }
+                val source = if (numeric) "https://www.pinterest.com/pin/$pinId/" else "${link.url}#pin=$pinId"
+                val media = PinterestPublic.parseFeedMedia(pin, pinId) ?: if (numeric) video(source)
+                    else throw AppError.ExternalAccessBlocked("pinterest-board-opaque-media-unavailable")
                 if (media.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-board-empty-pin")
                 output += media.map { it.copy(sourceUrl = source, collectionName = name,
                     collectionOwner = parts[0], collectionId = id) }

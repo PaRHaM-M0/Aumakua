@@ -65,21 +65,67 @@ object PinterestPublic {
             directUrl = image.getString("url"), caption = data.optString("description").takeIf { it.isNotBlank() }))
     }
 
+    /** Use the actual feed payload: opaque IDs cannot be resolved through PinResource. */
+    internal fun parseFeedMedia(data: JSONObject, id: String): List<ExternalMedia>? {
+        if (data.optString("id") != id) throw AppError.ExternalAccessBlocked("pinterest-id-mismatch")
+        val story = data.optJSONObject("story_pin_data")?.optJSONArray("pages")
+        if (story != null && story.length() > 0) {
+            val result = mutableListOf<ExternalMedia>()
+            for (page in 0 until story.length()) {
+                val blocks = story.optJSONObject(page)?.optJSONArray("blocks")
+                    ?: throw AppError.ExternalAccessBlocked("pinterest-story-blocks-missing")
+                for (block in 0 until blocks.length()) {
+                    val node = blocks.optJSONObject(block) ?: continue
+                    val video = node.optJSONObject("video")
+                    val image = node.optJSONObject("image")
+                    if (video == null && image == null) continue // text/decoration, not media
+                    val child = JSONObject().put("id", "$id:$page:$block")
+                        .put("title", data.optString("title")).put("description", data.optString("description"))
+                        .put("closeup_attribution", data.optJSONObject("closeup_attribution"))
+                    if (video != null) child.put("videos", video)
+                    else child.put("images", JSONObject().put("orig", image))
+                    result += parseFeedMedia(child, child.getString("id"))
+                        ?: throw AppError.ExternalAccessBlocked("pinterest-story-media-unavailable")
+                }
+            }
+            if (result.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-story-empty")
+            return result
+        }
+        val list = data.optJSONObject("videos")?.optJSONObject("video_list")
+        if (list != null) {
+            val variants = list.keys().asSequence().mapNotNull { key -> list.optJSONObject(key) }
+                .filter { validImage(it.optString("url")) &&
+                    java.net.URI(it.optString("url")).path.endsWith(".mp4", ignoreCase = true) }
+                .map { VideoVariant(it.getString("url"), it.optInt("width"), it.optInt("height"), null) }
+                .distinctBy { it.url }.toList()
+            if (variants.isNotEmpty()) return listOf(ExternalMedia(id,
+                data.optString("title").ifBlank { "Pinterest" },
+                data.optJSONObject("closeup_attribution")?.optString("username").orEmpty(),
+                data.optJSONObject("images")?.optJSONObject("orig")?.optString("url"),
+                variants.mapIndexed { index, v -> ExternalFormat("feed-$index", v.width, v.height, 0, "progressive", "unknown") },
+                hasAudio = false, directVariants = variants,
+                caption = data.optString("description").takeIf { it.isNotBlank() }))
+        }
+        return parseImages(data, id)
+    }
+
     private fun validImage(value: String): Boolean = runCatching {
         val uri = java.net.URI(value)
         uri.scheme == "https" && uri.userInfo == null && uri.port == -1 &&
             (uri.host == "pinimg.com" || uri.host?.endsWith(".pinimg.com") == true)
     }.getOrDefault(false)
 
-    suspend fun download(item: ExternalMedia, directory: File, progress: (Float) -> Unit): File {
-        val url = item.directUrl?.takeIf(::validImage) ?: throw AppError.ExternalAccessBlocked("pinterest-image-origin")
+    suspend fun download(item: ExternalMedia, directory: File, edge: Int? = null, progress: (Float) -> Unit): File {
+        val served = if (item.isVideo) item.directVariants.filter { edge == null || minOf(it.width, it.height) == edge }
+            .maxByOrNull { it.width.toLong() * it.height }?.url else item.directUrl
+        val url = served?.takeIf(::validImage) ?: throw AppError.ExternalAccessBlocked("pinterest-image-origin")
         val job = currentCoroutineContext()
         val ext = java.net.URI(url).path.substringAfterLast('.').lowercase().takeIf {
-            it in setOf("jpg", "jpeg", "png", "webp", "gif")
-        } ?: "jpg"
+            it in (if (item.isVideo) setOf("mp4") else setOf("jpg", "jpeg", "png", "webp", "gif"))
+        } ?: if (item.isVideo) "mp4" else "jpg"
         val file = File(directory, "media.$ext")
         ResumableFile.downloadCancellable(client, url, file, mapOf("User-Agent" to Http.WEB_USER_AGENT),
-            check = { job.ensureActive() }, acceptContentType = { it?.startsWith("image/") == true }) { bytes, total ->
+            check = { job.ensureActive() }, acceptContentType = { it?.startsWith(if (item.isVideo) "video/" else "image/") == true }) { bytes, total ->
             if (total > 0) progress(bytes.toFloat() / total)
         }
         return file

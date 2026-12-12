@@ -159,8 +159,8 @@ object ExternalEngine {
         if (link.service == ServiceLinks.Service.THREADS) return withContext(Dispatchers.IO) {
             ThreadsPublic.download(item, edge, directory, progress)
         }
-        if (link.service == ServiceLinks.Service.PINTEREST && !item.isVideo) return withContext(Dispatchers.IO) {
-            PinterestPublic.download(item, directory, progress)
+        if (link.service == ServiceLinks.Service.PINTEREST && (!item.isVideo || item.directVariants.isNotEmpty())) return withContext(Dispatchers.IO) {
+            PinterestPublic.download(item, directory, edge, progress)
         }
         return mutex.withLock { withContext(Dispatchers.IO) {
             init(context)

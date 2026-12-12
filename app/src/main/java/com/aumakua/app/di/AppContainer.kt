@@ -1,6 +1,7 @@
 package com.aumakua.app.di
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.aumakua.app.core.SettingsRepository
 import com.aumakua.app.data.db.AppDatabase
 import com.aumakua.app.data.db.ArchiveEntity
@@ -108,7 +109,9 @@ class ArchiveRepository(private val db: AppDatabase) {
 class DownloadsRepository(private val db: AppDatabase) {
     fun observe(state: String) = db.downloadDao().observe(state)
     suspend fun get(id: Long) = db.downloadDao().getById(id)
-    suspend fun clearFinished() = db.downloadDao().clearFinished()
+    suspend fun clearFinished(): List<com.aumakua.app.data.db.DownloadTaskEntity> = db.withTransaction {
+        db.downloadDao().finishedTasks().also { db.downloadDao().clearFinished() }
+    }
     suspend fun cancel(id: Long) = db.downloadDao().cancelActive(id, System.currentTimeMillis())
 }
 
