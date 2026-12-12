@@ -36,11 +36,11 @@ object ExternalEngine {
         initialized = true
     }
 
-    private fun request(url: String): YoutubeDLRequest = YoutubeDLRequest(url)
+    private fun request(url: String, directPinterest: Boolean = false): YoutubeDLRequest = YoutubeDLRequest(url)
         .addOption("--ignore-config").addOption("--no-plugin-dirs").addOption("--no-playlist")
         .addOption("--no-update").addOption("--socket-timeout", 25)
         .addOption("--retries", 2).addOption("--fragment-retries", 2)
-        .addOption("--use-extractors", "youtube.*,twitter.*,pinterest.*,tiktok.*")
+        .addOption("--use-extractors", if (directPinterest) "generic" else "youtube.*,twitter.*,pinterest.*,tiktok.*")
 
     private suspend fun execute(request: YoutubeDLRequest, progress: (Float) -> Unit = {}, transfer: Boolean = false, stats: (NativeProgress) -> Unit = {}, activity: () -> Long = { 0L }): String = coroutineScope {
         val id = UUID.randomUUID().toString() // internal only; never a URL, username or shell fragment
@@ -159,24 +159,29 @@ object ExternalEngine {
         if (link.service == ServiceLinks.Service.THREADS) return withContext(Dispatchers.IO) {
             ThreadsPublic.download(item, edge, directory, progress)
         }
-        if (link.service == ServiceLinks.Service.PINTEREST && (!item.isVideo || item.directVariants.isNotEmpty())) return withContext(Dispatchers.IO) {
+        val servedPinterest = if (link.service == ServiceLinks.Service.PINTEREST && item.isVideo)
+            PinterestPublic.servedVideo(item, edge) else null
+        if (item.directVariants.isNotEmpty() && link.service == ServiceLinks.Service.PINTEREST && servedPinterest == null)
+            throw AppError.ExternalAccessBlocked("pinterest-quality-unavailable")
+        val directHls = servedPinterest?.let { java.net.URI(it).path.endsWith(".m3u8", true) } == true
+        if (link.service == ServiceLinks.Service.PINTEREST && (!item.isVideo || servedPinterest != null && !directHls)) return withContext(Dispatchers.IO) {
             PinterestPublic.download(item, directory, edge, progress)
         }
         return mutex.withLock { withContext(Dispatchers.IO) {
             init(context)
             val source = item.sourceUrl?.let { ServiceLinks.parse(it) }
-            if (item.sourceUrl != null && (source == null || source.service != link.service || ServiceLinks.isPinterestBoard(source)))
+            if (!directHls && item.sourceUrl != null && (source == null || source.service != link.service || ServiceLinks.isPinterestBoard(source)))
                 throw AppError.ExternalAccessBlocked("invalid-pin-source")
-            val normalized = normalize(source ?: link)
-            val req = request(normalized).addOption("--no-simulate").addOption("--newline")
+            val normalized = if (directHls) servedPinterest!! else normalize(source ?: link)
+            val req = request(normalized, directPinterest = directHls).addOption("--no-simulate").addOption("--newline")
                 .addOption("--progress").addOption("--no-color").addOption("--progress-template", NativeProgress.TEMPLATE)
                 .addOption("--continue").addOption("--part").addOption("--concurrent-fragments", 4)
                 .addOption("--no-write-info-json").addOption("--no-write-thumbnail")
                 .addOption("--no-write-subs").addOption("--no-write-auto-subs")
-                .addOption("--match-filter", "id = ${safeId(item.id)}")
                 .addOption("--output", File(directory, "media.%(ext)s").absolutePath)
+            if (!directHls) req.addOption("--match-filter", "id = ${safeId(item.id)}")
             if (item.isVideo) {
-                req.addOption("--format", ExternalMetadata.selector(edge, item.hasAudio))
+                req.addOption("--format", if (directHls) "bestvideo*+bestaudio/best" else ExternalMetadata.selector(edge, item.hasAudio))
                     .addOption("--merge-output-format", "mkv")
             }
             execute(req, progress, transfer = true, stats = stats, activity = {

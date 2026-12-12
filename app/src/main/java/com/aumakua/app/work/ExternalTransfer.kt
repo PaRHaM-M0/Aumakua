@@ -1,5 +1,6 @@
 package com.aumakua.app.work
 
+import androidx.room.withTransaction
 import android.content.pm.ServiceInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -154,11 +155,17 @@ object ExternalTransfer {
                 }
             }
             checkOwnership()
-            container.archiveRepo.archivePost(post, exported.map { it.toString() }, container.settings.autoMetadata)
-            dao.updateProgress(taskId, "RUNNING", 100, media.size)
-            if (dao.finishActive(taskId, "DONE", System.currentTimeMillis(), null, null, exported.first().toString()) != 1)
-                throw CancellationException("Task paused before publication")
-            success = true
+            // Archive rows and terminal state must commit together. A concurrent pause
+            // winning the CAS rolls back archive writes before pending output is discarded.
+            withContext(NonCancellable) {
+                container.db.withTransaction {
+                    container.archiveRepo.archivePost(post, exported.map { it.toString() }, container.settings.autoMetadata)
+                    dao.updateProgress(taskId, "RUNNING", 100, media.size)
+                    if (dao.finishActive(taskId, "DONE", System.currentTimeMillis(), null, null, exported.first().toString()) != 1)
+                        throw CancellationException("Task paused before publication")
+                }
+                success = true
+            }
         } finally {
             if (!success) exported.forEach { container.downloader.discard(it) }
             withContext(NonCancellable) {

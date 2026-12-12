@@ -95,7 +95,7 @@ object PinterestPublic {
         if (list != null) {
             val variants = list.keys().asSequence().mapNotNull { key -> list.optJSONObject(key) }
                 .filter { validImage(it.optString("url")) &&
-                    java.net.URI(it.optString("url")).path.endsWith(".mp4", ignoreCase = true) }
+                    java.net.URI(it.optString("url")).path.substringAfterLast('.').lowercase() in setOf("mp4", "m3u8") }
                 .map { VideoVariant(it.getString("url"), it.optInt("width"), it.optInt("height"), null) }
                 .distinctBy { it.url }.toList()
             if (variants.isNotEmpty()) return listOf(ExternalMedia(id,
@@ -108,6 +108,11 @@ object PinterestPublic {
         }
         return parseImages(data, id)
     }
+
+    internal fun servedVideo(item: ExternalMedia, edge: Int?): String? = item.directVariants
+        .filter { (edge == null || minOf(it.width, it.height) == edge) && validImage(it.url) }
+        .maxWithOrNull(compareBy<VideoVariant> { it.width.toLong() * it.height }
+            .thenBy { if (java.net.URI(it.url).path.endsWith(".mp4", true)) 1 else 0 })?.url
 
     private fun validImage(value: String): Boolean = runCatching {
         val uri = java.net.URI(value)

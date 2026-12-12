@@ -54,6 +54,19 @@ class PinterestBoardsTest {
         assertEquals("https://v1.pinimg.com/videos/test.mp4", result[1].directVariants.single().url)
         assertTrue(result[0].sourceUrl!!.startsWith(full + "#pin="))
     }
+    @Test fun `story HLS is kept as served video and foreign origins are rejected`() {
+        val hls = JSONObject().put("video_list", JSONObject().put("HLS", JSONObject()
+            .put("url", "https://v1.pinimg.com/videos/story.m3u8").put("width", 1080).put("height", 1920)))
+        val pin = JSONObject().put("id", "e1_" + "A".repeat(52)).put("story_pin_data", JSONObject()
+            .put("pages", JSONArray(listOf(JSONObject().put("blocks", JSONArray(listOf(JSONObject().put("video", hls))))))))
+        val item = PinterestPublic.parseFeedMedia(pin, pin.getString("id"))!!.single()
+        assertTrue(item.isVideo)
+        assertEquals(listOf(1080), item.resolutions(1))
+        assertEquals("https://v1.pinimg.com/videos/story.m3u8", PinterestPublic.servedVideo(item, 1080))
+        assertNull(PinterestPublic.servedVideo(item, 720))
+        assertNull(PinterestPublic.servedVideo(item.copy(directVariants = listOf(
+            VideoVariant("https://evil.example/video.m3u8", 1080, 1920, null))), null))
+    }
     @Test fun `opaque unavailable video fails rather than exporting thumbnail or partial board`() = runBlocking {
         try {
             PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->

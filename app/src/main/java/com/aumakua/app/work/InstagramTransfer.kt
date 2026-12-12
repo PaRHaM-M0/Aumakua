@@ -1,5 +1,6 @@
 package com.aumakua.app.work
 
+import androidx.room.withTransaction
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import androidx.work.CoroutineWorker
@@ -118,18 +119,21 @@ object InstagramTransfer {
             }
             check()
             outputs.forEach { container.downloader.commit(it) }
-            var offset = 0
-            posts.forEachIndexed { pi, post ->
-                val local = if (mode == DownloadWorker.MODE_ZIP) outputs.map { it.toString() }
-                    else outputs.subList(offset, offset + files[pi].size).map { it.toString() }
-                container.archiveRepo.archivePost(post, local, container.settings.autoMetadata)
-                offset += files[pi].size
+            withContext(NonCancellable) {
+                container.db.withTransaction {
+                    var offset = 0
+                    posts.forEachIndexed { pi, post ->
+                        val local = if (mode == DownloadWorker.MODE_ZIP) outputs.map { it.toString() }
+                            else outputs.subList(offset, offset + files[pi].size).map { it.toString() }
+                        container.archiveRepo.archivePost(post, local, container.settings.autoMetadata)
+                        offset += files[pi].size
+                    }
+                    dao.updateProgress(taskId, "RUNNING", 100, totalItems)
+                    if (dao.finishActive(taskId, "DONE", System.currentTimeMillis(), null, null, outputs.first().toString()) != 1)
+                        throw CancellationException("Task paused before publication")
+                }
+                success = true
             }
-            check()
-            dao.updateProgress(taskId, "RUNNING", 100, totalItems)
-            if (dao.finishActive(taskId, "DONE", System.currentTimeMillis(), null, null, outputs.first().toString()) != 1)
-                throw CancellationException("Task paused before publication")
-            success = true
         } finally {
             if (!success) outputs.forEach { container.downloader.discard(it) }
             withContext(NonCancellable) {
