@@ -43,8 +43,9 @@ class StorageAndBatchTest {
             val tasks = container.db.downloadDao().observe("").first().filter { it.source in urls }
             assertEquals(200, tasks.size)
             tasks.forEach { task ->
-                assertTrue(task.payload!!.startsWith("aumakua-payload-v1:"))
-                val saved = DownloadPayloads.read(File(context.filesDir, "download_payloads"), task.payload)
+                val payload = requireNotNull(task.payload)
+                assertTrue(payload.startsWith("aumakua-payload-v1:"))
+                val saved = DownloadPayloads.read(File(context.filesDir, "download_payloads"), payload)
                 assertEquals(task.source, JSONObject(saved).getString("batch_url"))
             }
             val jobs = WorkManager.getInstance(context).getWorkInfosForUniqueWork("batch-download-serial").get()
