@@ -1,3 +1,8 @@
+## 1.2.0-beta.9 (11) — 2026-12-11
+- Treat Pinterest widget story-id/embed-src JSON null placeholders as empty metadata, not real story/video content.
+- Keep populated story/embed and is_video guards; add JVM and Android regressions for platform JSON-null differences.
+- Beta.8 build/unit tests passed; real Instagram HD/highlight probes were denied with HTTP429 before media measurement. No 1000px success claimed.
+
 ## 1.2.0-beta.8 (10) — 2026-12-11
 - Reject a terminal profile feed that contains fewer posts than the known metadata count; never queue a known partial scan as a complete profile archive.
 - Add explicit regression coverage for preservation of a known 1080-pixel avatar on later low-resolution responses.

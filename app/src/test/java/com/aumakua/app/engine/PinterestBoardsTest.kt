@@ -12,6 +12,13 @@ class PinterestBoardsTest {
     private fun pin(id: Int) = JSONObject().put("type", "pin").put("id", "$id").put("images",
         JSONObject().put("orig", JSONObject().put("url", "https://i.pinimg.com/originals/$id.jpg").put("width", 1500).put("height", 1000)))
 
+    @Test fun `widget null placeholders must not classify ordinary image as unavailable story`() {
+        val ordinary = pin(1).put("is_video", false)
+            .put("story_pin_data", JSONObject().put("id", JSONObject.NULL))
+            .put("embed", JSONObject().put("src", JSONObject.NULL))
+        assertFalse(PinterestPublic.parseFeedMedia(ordinary, "1")!!.single().isVideo)
+        assertNull(PinterestPublic.parseFeedMedia(ordinary.put("is_video", true), "1"))
+    }
     @Test fun `embedded media resolves supported destination while retaining saved pin identity`() = runBlocking {
         val pin = pin(1).put("embed", JSONObject().put("src", "https://www.youtube.com/embed/8vpN5ILAK0Q"))
         val result = PinterestBoards.recoverWidget(listOf(pin), emptyList()) { url ->

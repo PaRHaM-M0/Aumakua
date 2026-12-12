@@ -107,9 +107,18 @@ object PinterestPublic {
 
     internal fun parseImages(data: JSONObject, id: String): List<ExternalMedia>? {
         if (data.optString("id") != id) throw AppError.ExternalAccessBlocked("pinterest-id-mismatch")
+        val story = data.optJSONObject("story_pin_data")
+        // Widget records include {"id":null} and embed:{"src":null} for ordinary images.
+        // Android's org.json can stringify JSON null as "null", unlike the JVM test version.
+        // Only genuinely populated metadata must keep the thumbnail-as-video guard active.
+        val hasStory = story?.keys()?.asSequence()?.any { key ->
+            !story.isNull(key) && (key != "id" || story.optString(key).let { it.isNotBlank() && it != "null" })
+        } == true
+        val embed = data.optJSONObject("embed")
+        val hasEmbed = embed != null && !embed.isNull("src") &&
+            embed.optString("src").let { it.isNotBlank() && it != "null" }
         if (data.optBoolean("is_video") || data.optString("media_type") == "video" ||
-            data.optJSONObject("videos") != null || data.optJSONObject("story_pin_data")?.let { it.length() > 0 } == true ||
-            data.optJSONObject("embed")?.optString("src").orEmpty().isNotBlank()) return null
+            data.optJSONObject("videos") != null || hasStory || hasEmbed) return null
         val images = data.optJSONObject("images") ?: throw AppError.NotFound
         val candidates = images.keys().asSequence().mapNotNull { key -> images.optJSONObject(key) }
             .filter { validImage(it.optString("url")) }
