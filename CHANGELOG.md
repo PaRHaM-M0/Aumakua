@@ -1,3 +1,9 @@
+## 1.2.0-beta.7 (9) — 2026-12-11
+- Preserve known avatar dimensions across enrichment; surface refusal if no useful enrichment was possible.
+- Resolve supported Pinterest embeds from served board data while retaining saved-pin identity and validating extractor destinations.
+- Resolve and checkpoint profile-part metadata per post inside the foreground transfer, instead of a 500-request preflight.
+- Refresh expired metadata checkpoints; independent ZIP jobs keep their own pause/resume controls.
+
 ## 1.2.0-beta.6 (8) — 2026-12-11
 - Explicit anonymous profile avatar/count enrichment instead of accepting identity-only HTML as complete metadata.
 - Modern anonymous story GraphQL and highlight-tray normalization, with identity and malformed-payload checks.

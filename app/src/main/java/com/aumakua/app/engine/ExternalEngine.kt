@@ -136,14 +136,15 @@ object ExternalEngine {
                 val resolved = ServiceLinks.parse(normalized) ?: throw AppError.InvalidLink("pinterest-target")
                 if (ServiceLinks.isPinterestBoard(resolved)) return@withContext PinterestBoards.resolve(resolved,
                     { name, options -> PinterestPublic.resource(name, options) },
-                    { pin -> nativeMetadata(context, ServiceLinks.Link(ServiceLinks.Service.PINTEREST, pin)) },
+                    { pin -> nativeMetadata(context, ServiceLinks.parse(pin) ?: throw AppError.InvalidLink("pinterest-embed-target")) },
                     supplement = { boardId, expected, feed ->
                         val pins = PinterestPublic.widgetPins(resolved.url, boardId)
                         if (pins.size.toLong() < expected) throw AppError.ExternalAccessBlocked("pinterest-board-incomplete:expected=$expected:widget=${pins.size}")
                         PinterestBoards.recoverWidget(pins, feed) { pin ->
-                            val image = try { PinterestPublic.imageMetadata(pin) }
-                                catch (_: AppError.NotFound) { null }
-                            image ?: nativeMetadata(context, ServiceLinks.Link(ServiceLinks.Service.PINTEREST, pin))
+                            val target = ServiceLinks.parse(pin) ?: throw AppError.InvalidLink("pinterest-embed-target")
+                            val image = if (target.service == ServiceLinks.Service.PINTEREST)
+                                try { PinterestPublic.imageMetadata(pin) } catch (_: AppError.NotFound) { null } else null
+                            image ?: nativeMetadata(context, target)
                         }
                     })
                 try { PinterestPublic.imageMetadata(normalized)?.let { return@withContext it } }
@@ -192,14 +193,18 @@ object ExternalEngine {
             val source = item.sourceUrl?.let { ServiceLinks.parse(it) }
             if (!directHls && item.sourceUrl != null && (source == null || source.service != link.service || ServiceLinks.isPinterestBoard(source)))
                 throw AppError.ExternalAccessBlocked("invalid-pin-source")
-            val normalized = if (directHls) servedPinterest!! else normalize(source ?: link)
+            val embedded = item.embeddedUrl?.let { url -> ServiceLinks.parse(url)?.takeIf {
+                link.service == ServiceLinks.Service.PINTEREST && it.service in
+                    setOf(ServiceLinks.Service.YOUTUBE, ServiceLinks.Service.X, ServiceLinks.Service.TIKTOK)
+            } ?: throw AppError.ExternalAccessBlocked("invalid-pinterest-embed-source") }
+            val normalized = if (directHls) servedPinterest!! else normalize(embedded ?: source ?: link)
             val req = request(normalized, directPinterest = directHls).addOption("--no-simulate").addOption("--newline")
                 .addOption("--progress").addOption("--no-color").addOption("--progress-template", NativeProgress.TEMPLATE)
                 .addOption("--continue").addOption("--part").addOption("--concurrent-fragments", 4)
                 .addOption("--no-write-info-json").addOption("--no-write-thumbnail")
                 .addOption("--no-write-subs").addOption("--no-write-auto-subs")
                 .addOption("--output", File(directory, "media.%(ext)s").absolutePath)
-            if (!directHls) req.addOption("--match-filter", "id = ${safeId(item.id)}")
+            if (!directHls) req.addOption("--match-filter", "id = ${safeId(item.embeddedId ?: item.id)}")
             if (item.isVideo) {
                 req.addOption("--format", if (directHls) "bestvideo*+bestaudio/best" else ExternalMetadata.selector(edge, item.hasAudio))
                     .addOption("--merge-output-format", "mkv")

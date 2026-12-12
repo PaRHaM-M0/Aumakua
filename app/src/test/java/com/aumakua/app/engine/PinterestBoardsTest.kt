@@ -12,6 +12,18 @@ class PinterestBoardsTest {
     private fun pin(id: Int) = JSONObject().put("type", "pin").put("id", "$id").put("images",
         JSONObject().put("orig", JSONObject().put("url", "https://i.pinimg.com/originals/$id.jpg").put("width", 1500).put("height", 1000)))
 
+    @Test fun `embedded media resolves supported destination while retaining saved pin identity`() = runBlocking {
+        val pin = pin(1).put("embed", JSONObject().put("src", "https://www.youtube.com/embed/8vpN5ILAK0Q"))
+        val result = PinterestBoards.recoverWidget(listOf(pin), emptyList()) { url ->
+            assertEquals("https://www.youtube.com/embed/8vpN5ILAK0Q", url)
+            listOf(ExternalMedia("8vpN5ILAK0Q", "Clip", "Owner", null, emptyList(), true))
+        }.single()
+        assertEquals("1:8vpN5ILAK0Q", result.id)
+        assertEquals("https://www.pinterest.com/pin/1/", result.sourceUrl)
+        assertEquals("8vpN5ILAK0Q", result.embeddedId)
+        assertEquals("https://www.youtube.com/embed/8vpN5ILAK0Q", result.embeddedUrl)
+        assertNull(PinterestPublic.embeddedLink(pin(2).put("embed", JSONObject().put("src", "http://127.0.0.1/private"))))
+    }
     @Test fun `empty story metadata is not a video but real story metadata remains guarded`() {
         assertFalse(PinterestPublic.parseFeedMedia(pin(1).put("story_pin_data", JSONObject()), "1")!!.single().isVideo)
         assertNull(PinterestPublic.parseFeedMedia(pin(1).put("story_pin_data", JSONObject().put("id", "story")), "1"))

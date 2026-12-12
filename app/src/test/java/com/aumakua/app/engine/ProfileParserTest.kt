@@ -16,6 +16,7 @@ class ProfileParserTest {
         assertEquals(1520L, p.followerCount)
         assertEquals(52L, p.followingCount)
         assertEquals("https://cdn.example/1080.jpg", p.avatarUrl)
+        assertEquals(1080L * 1080, p.avatarPixels)
     }
     @Test fun `missing or malformed counts are unavailable not invented zero`() {
         val p = ProfileParser.parse(JSONObject("""{"id":"123","is_private":false,"follower_count":"unknown","following_count":0}"""), "sample")

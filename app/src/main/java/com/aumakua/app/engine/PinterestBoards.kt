@@ -50,7 +50,10 @@ object PinterestBoards {
                 added++
                 val numeric = pinId.all { it.isDigit() }
                 val source = if (numeric) "https://www.pinterest.com/pin/$pinId/" else "${link.url}#pin=$pinId"
-                val media = PinterestPublic.parseFeedMedia(pin, pinId) ?: if (numeric) video(source)
+                val embedded = PinterestPublic.embeddedLink(pin)
+                val media = PinterestPublic.parseFeedMedia(pin, pinId) ?: if (embedded != null)
+                    video(embedded.url).map { it.copy(id = "$pinId:${it.id}", embeddedUrl = embedded.url, embeddedId = it.id) }
+                    else if (numeric) video(source)
                     else throw AppError.ExternalAccessBlocked("pinterest-board-opaque-media-unavailable")
                 if (media.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-board-empty-pin")
                 output += media.map { it.copy(sourceUrl = source, collectionName = name,
@@ -94,7 +97,12 @@ object PinterestBoards {
             val source = "https://www.pinterest.com/pin/$id/"
             val matching = PinterestPublic.imageKey(PinterestPublic.cover(pin))?.let { available[it]?.pollFirst() }
             val media = matching?.map { item -> item.copy(id = id + item.id.removePrefix(item.id.substringBefore(':'))) }
-                ?: PinterestPublic.parseFeedMedia(pin, id) ?: try { resolve(source) }
+                ?: PinterestPublic.parseFeedMedia(pin, id) ?: try {
+                    val embedded = PinterestPublic.embeddedLink(pin)
+                    if (embedded == null) resolve(source) else resolve(embedded.url).map {
+                        it.copy(id = "$id:${it.id}", embeddedUrl = embedded.url, embeddedId = it.id)
+                    }
+                }
                 catch (e: AppError) {
                     if (e is AppError.RateLimited) throw e
                     val fields = listOf("images", "videos", "story_pin_data", "embed", "is_video").filter { pin.has(it) }.joinToString(",")

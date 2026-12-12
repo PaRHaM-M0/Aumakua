@@ -30,7 +30,8 @@ object ProfileParser {
             user.optBoolean("is_private"), count("media_count", "edge_owner_to_timeline_media")
                 ?: count("all_media_count", "edge_owner_to_timeline_media"),
             user.optString("biography").takeUnless { it == "null" }.orEmpty(), links.joinToString("\n"),
-            count("follower_count", "edge_followed_by"), count("following_count", "edge_follow"))
+            count("follower_count", "edge_followed_by"), count("following_count", "edge_follow"),
+            avatarPixels = avatarArea(user, avatar))
     }
     /** Only rank served URLs; never edit a signed CDN URL to invent an original. */
     internal fun avatarResolutionHint(url: String): Long {
@@ -45,6 +46,21 @@ object ProfileParser {
             val side = Regex("profile_pic\\.www\\.(\\d{2,5})\\.").find(tag)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
             side * side
         }.getOrDefault(0L)
+    }
+
+    /** Retain explicit dimensions across enrichment calls instead of forgetting a known HD size. */
+    internal fun avatarArea(user: JSONObject, url: String?): Long {
+        if (url == null) return 0
+        var area = avatarResolutionHint(url)
+        fun consider(info: JSONObject?) {
+            if (info?.optString("url") == url) area = maxOf(area,
+                info.optLong("width").coerceIn(0, 100_000) * info.optLong("height").coerceIn(0, 100_000))
+        }
+        consider(user.optJSONObject("hd_profile_pic_url_info"))
+        user.optJSONArray("hd_profile_pic_versions")?.let { array ->
+            for (i in 0 until array.length()) consider(array.optJSONObject(i))
+        }
+        return area
     }
 
     fun avatarUrl(user: JSONObject): String? {

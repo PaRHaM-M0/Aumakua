@@ -27,6 +27,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val followerCount: Long? = null,
         val followingCount: Long? = null,
         val privacyKnown: Boolean = true,
+        val avatarPixels: Long = 0,
     )
 
     private fun requireSession(): SessionStore.Session =

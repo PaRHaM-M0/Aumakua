@@ -27,7 +27,8 @@ object InstagramTransfer {
             job.ensureActive()
             if (worker.isStopped || !currentAttempt()) throw CancellationException("Transfer stopped")
         }
-        val totalItems = posts.sumOf { it.items.size }
+        var totalItems = posts.sumOf { maxOf(1, it.items.size) }
+        val resolvedPosts = mutableListOf<PostInfo>()
         dao.updateTotal(taskId, totalItems)
         val context = container.appContext
         val nid = (taskId % 1_000_000).toInt() + 1_000_000
@@ -42,7 +43,21 @@ object InstagramTransfer {
         var lastProgress = 0L
         val meter = TransferMeter(dao, taskId)
         try {
-            for ((pi, post) in posts.withIndex()) {
+            for ((pi, summary) in posts.withIndex()) {
+                check()
+                val metadata = File(staging, "${pi}.post.json")
+                val post = if (summary.items.isNotEmpty()) summary else if (metadata.isFile && System.currentTimeMillis() - metadata.lastModified() < 15 * 60_000L)
+                    PostInfo.fromJson(org.json.JSONObject(metadata.readText())) else
+                    container.sessionApi.resolveBrowserPost(summary).also { resolved ->
+                        val atomic = android.util.AtomicFile(metadata)
+                        val stream = atomic.startWrite()
+                        try { stream.write(resolved.toJson().toString().toByteArray(Charsets.UTF_8)); atomic.finishWrite(stream) }
+                        catch (t: Throwable) { atomic.failWrite(stream); throw t }
+                    }
+                if (post.items.isEmpty()) throw AppError.PublicAccessBlocked("profile-post-media-missing")
+                resolvedPosts += post
+                totalItems += post.items.size - maxOf(1, summary.items.size)
+                dao.updateTotal(taskId, totalItems)
                 val paths = mutableListOf<String>()
                 val postNames = mutableListOf<String>()
                 for ((ii, item) in post.items.withIndex()) {
@@ -91,7 +106,7 @@ object InstagramTransfer {
             check()
             dao.telemetry(taskId, 0, -1, completedBytes, completedBytes)
             if (mode == DownloadWorker.MODE_ZIP) {
-                val first = posts.first()
+                val first = resolvedPosts.first()
                 val archivePart = Regex("#archive=[0-9]+:([0-9]+)$").find(task.source)?.groupValues?.get(1)
                 val root = if (archivePart != null) Packagers.sanitizeFileName(
                     "${first.ownerUsername}_${archivePart.padStart(3, '0')}")
@@ -99,10 +114,10 @@ object InstagramTransfer {
                         first.shortcode ?: first.mediaId, task.createdAt)
                 val (uri, out) = container.downloader.openOutput(Packagers.zipFileName(root), "application/zip", first.ownerUsername)
                 outputs.add(uri)
-                out.use { Packagers.writeZip(it, posts, files, names, root) }
+                out.use { Packagers.writeZip(it, resolvedPosts, files, names, root) }
                 check()
             } else {
-                posts.forEachIndexed { pi, post ->
+                resolvedPosts.forEachIndexed { pi, post ->
                     files[pi].forEachIndexed { ii, path ->
                         check()
                         val name = names[pi][ii]
@@ -125,7 +140,7 @@ object InstagramTransfer {
             withContext(NonCancellable) {
                 container.db.withTransaction {
                     var offset = 0
-                    posts.forEachIndexed { pi, post ->
+                    resolvedPosts.forEachIndexed { pi, post ->
                         val local = if (mode == DownloadWorker.MODE_ZIP) outputs.map { it.toString() }
                             else outputs.subList(offset, offset + files[pi].size).map { it.toString() }
                         container.archiveRepo.archivePost(post, local, container.settings.autoMetadata)

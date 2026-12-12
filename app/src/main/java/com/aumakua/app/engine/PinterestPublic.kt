@@ -99,6 +99,12 @@ object PinterestPublic {
         return response
     }
 
+    /** Only supported public content URLs may leave Pinterest's served embed payload. */
+    internal fun embeddedLink(data: JSONObject): ServiceLinks.Link? =
+        data.optJSONObject("embed")?.optString("src")?.let(ServiceLinks::parse)?.takeIf {
+            it.service in setOf(ServiceLinks.Service.YOUTUBE, ServiceLinks.Service.X, ServiceLinks.Service.TIKTOK)
+        }
+
     internal fun parseImages(data: JSONObject, id: String): List<ExternalMedia>? {
         if (data.optString("id") != id) throw AppError.ExternalAccessBlocked("pinterest-id-mismatch")
         if (data.optBoolean("is_video") || data.optString("media_type") == "video" ||

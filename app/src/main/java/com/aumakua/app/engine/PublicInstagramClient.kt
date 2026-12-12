@@ -265,7 +265,8 @@ class PublicInstagramClient(
     /** Explicit enrichment, separate from the fast identity lookup. Never borrows account cookies. */
     @Synchronized fun enrichedProfile(profile: SessionApi.Profile): SessionApi.Profile {
         var result = profile
-        var hasLargeAvatar = ProfileParser.avatarResolutionHint(profile.avatarUrl.orEmpty()) >= 640L * 640
+        var hasLargeAvatar = maxOf(profile.avatarPixels, ProfileParser.avatarResolutionHint(profile.avatarUrl.orEmpty())) >= 640L * 640
+        var refusal: AppError? = null
         fun merge(user: JSONObject) {
             if (ProfileParser.identity(user) != profile.id ||
                 user.optString("username").let { it.isNotBlank() && !it.equals(profile.username, true) })
@@ -273,7 +274,8 @@ class PublicInstagramClient(
             val candidates = JSONObject(user.toString())
             val versions = candidates.optJSONArray("hd_profile_pic_versions") ?: JSONArray()
             result.avatarUrl?.let { versions.put(JSONObject().put("url", it)
-                .put("width", 0).put("height", 0)) }
+                .put("width", kotlin.math.sqrt(result.avatarPixels.toDouble()).toLong())
+                .put("height", kotlin.math.sqrt(result.avatarPixels.toDouble()).toLong())) }
             candidates.put("hd_profile_pic_versions", versions)
             val count = sequenceOf("media_count", "all_media_count").mapNotNull {
                 user.opt(it)?.toString()?.toLongOrNull()?.takeIf { n -> n >= 0 }
@@ -287,18 +289,19 @@ class PublicInstagramClient(
             hasLargeAvatar = hasLargeAvatar && chosen == result.avatarUrl ||
                 ProfileParser.avatarResolutionHint(chosen.orEmpty()) >= 640L * 640 ||
                 served.any { it.optString("url") == chosen && it.optLong("width") >= 640 && it.optLong("height") >= 640 }
-            result = result.copy(avatarUrl = chosen,
+            result = result.copy(avatarUrl = chosen, avatarPixels = ProfileParser.avatarArea(candidates, chosen),
                 mediaCount = count ?: result.mediaCount)
         }
         // A richer web response may exist even though the initial HTML was sufficient for identity.
         try { merge(profile(profile.username, bootstrap = false)) }
         catch (e: AppError) { if (e is AppError.RateLimited || e is AppError.PublicAccessBlocked &&
-            e.stage == "profile-enrichment-identity") throw e }
+            e.stage == "profile-enrichment-identity") throw e else refusal = e }
         if (!hasLargeAvatar) {
             try { avatarInfo(profile.id).optJSONObject("user")?.let(::merge) }
             catch (e: AppError) { if (e is AppError.RateLimited || e is AppError.PublicAccessBlocked &&
-                e.stage == "profile-enrichment-identity") throw e }
+                e.stage == "profile-enrichment-identity") throw e else refusal = e }
         }
+        if (result == profile && refusal != null) throw refusal!!
         profileCache[profile.username] = System.currentTimeMillis() to result
         return result
     }

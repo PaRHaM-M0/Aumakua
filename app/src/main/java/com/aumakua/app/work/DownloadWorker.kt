@@ -73,9 +73,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                         BatchResolver.resolve(container, value.getString("batch_url"))
                     } else (value as JSONArray).let { arr -> (0 until arr.length()).map { PostInfo.fromJson(arr.getJSONObject(it)) } }
                     if (posts.isEmpty()) throw AppError.NotFound
-                    InstagramTransfer.run(this@DownloadWorker, container, taskId,
-                        posts.map { if (it.items.isEmpty()) container.sessionApi.resolveBrowserPost(it) else it },
-                        mode, quality, ::currentAttempt)
+                    InstagramTransfer.run(this@DownloadWorker, container, taskId, posts, mode, quality, ::currentAttempt)
                 }
             }
             if (inputData.getBoolean(KEY_NOTIFY, false)) NotificationHelper.notify(applicationContext,
