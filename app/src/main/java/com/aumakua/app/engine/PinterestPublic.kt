@@ -52,7 +52,7 @@ object PinterestPublic {
         }
     }
 
-    internal fun widgetPinIds(boardUrl: String, expectedId: String): List<String> {
+    internal fun widgetPins(boardUrl: String, expectedId: String): List<JSONObject> {
         val parsed = ServiceLinks.parse(boardUrl)?.takeIf { ServiceLinks.isPinterestBoard(it) }
             ?: throw AppError.InvalidLink("pinterest-widget-board")
         val path = java.net.URI(parsed.url).path.trim('/')
@@ -62,7 +62,10 @@ object PinterestPublic {
             if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
             val text = response.body?.byteStream()?.use { it.readBytesBounded(4 * 1024 * 1024) }?.toString(Charsets.UTF_8)
                 ?: throw AppError.Network
-            return parseWidgetIds(JSONObject(text), expectedId)
+            val root = JSONObject(text)
+            val ids = parseWidgetIds(root, expectedId).toSet()
+            val pins = root.getJSONObject("data").getJSONArray("pins")
+            return (0 until pins.length()).map { pins.getJSONObject(it) }.filter { it.optString("id") in ids }.distinctBy { it.getString("id") }
         }
     }
 
@@ -98,7 +101,8 @@ object PinterestPublic {
 
     internal fun parseImages(data: JSONObject, id: String): List<ExternalMedia>? {
         if (data.optString("id") != id) throw AppError.ExternalAccessBlocked("pinterest-id-mismatch")
-        if (data.optJSONObject("videos") != null || data.optJSONObject("story_pin_data") != null ||
+        if (data.optBoolean("is_video") || data.optString("media_type") == "video" ||
+            data.optJSONObject("videos") != null || data.optJSONObject("story_pin_data") != null ||
             data.optJSONObject("embed")?.optString("src").orEmpty().isNotBlank()) return null
         val images = data.optJSONObject("images") ?: throw AppError.NotFound
         val candidates = images.keys().asSequence().mapNotNull { key -> images.optJSONObject(key) }
@@ -152,6 +156,16 @@ object PinterestPublic {
                 caption = data.optString("description").takeIf { it.isNotBlank() }))
         }
         return parseImages(data, id)
+    }
+
+    internal fun imageKey(url: String?): String? = url?.takeIf(::validImage)?.let {
+        java.net.URI(it).path.substringAfterLast('/').substringBeforeLast('.').takeIf { key -> key.isNotBlank() }
+    }
+
+    internal fun cover(data: JSONObject): String? {
+        val images = data.optJSONObject("images") ?: return null
+        return images.keys().asSequence().mapNotNull { images.optJSONObject(it)?.optString("url") }
+            .firstOrNull { validImage(it) }
     }
 
     private fun owner(data: JSONObject): String = listOf("closeup_attribution", "native_creator", "pinner", "origin_pinner")

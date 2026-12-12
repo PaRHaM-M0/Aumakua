@@ -24,7 +24,9 @@ class PublicInstagramClient(
             private val cookies = mutableListOf<Cookie>()
             @Synchronized override fun saveFromResponse(url: HttpUrl, incoming: List<Cookie>) {
                 incoming.forEach { next ->
-                    cookies.removeAll { it.expiresAt <= System.currentTimeMillis() || it.name == next.name && it.domain == next.domain && it.path == next.path }
+                    cookies.removeAll { old -> old.expiresAt <= System.currentTimeMillis() ||
+                        old.name == next.name && old.path == next.path &&
+                            (old.domain == next.domain || old.matches(url) && next.matches(url)) }
                     cookies.add(next)
                 }
             }
@@ -125,7 +127,8 @@ class PublicInstagramClient(
         val values = mapOf("csrftoken" to config?.optString("csrf_token"),
             "ig_did" to site?.optString("device_id"), "mid" to site?.optString("machine_id"))
         client.cookieJar.saveFromResponse(origin, values.mapNotNull { (name, value) ->
-            value?.takeIf { it.isNotBlank() && it != "null" }?.let {
+            value?.takeIf { it.isNotBlank() && it != "null" &&
+                client.cookieJar.loadForRequest(origin).none { existing -> existing.name == name } }?.let {
                 Cookie.Builder().name(name).value(it).hostOnlyDomain(origin.host).path("/").build()
             }
         })
@@ -164,7 +167,7 @@ class PublicInstagramClient(
     @Synchronized fun profileMetadata(username: String): SessionApi.Profile {
         require(LinkParser.looksLikeUsername(username) == username)
         val now = System.currentTimeMillis()
-        profileCache[username]?.takeIf { now - it.first < 300_000L }?.let { return it.second }
+        profileCache[username]?.takeIf { now - it.first < if (it.second.isPrivate) 30_000L else 300_000L }?.let { return it.second }
         val html = try { prepare("/$username/") } catch (e: AppError) {
             if (e is AppError.RateLimited) throw e else ""
         }

@@ -4,6 +4,14 @@ All notable changes to Aumakua are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · versions follow
 `gradle.properties`.
 
+## [1.2.0-beta.4] - 2026-12-11
+
+- Prevent duplicate anonymous CSRF cookies and keep server-provided tokens ahead of HTML fallbacks.
+- Recover widget listings using richer already-served feed renditions, preserving distinct saved
+  pins one-to-one and avoiding unnecessary individual pin-page requests that may return 404.
+- Fix startup synchronization in the download-card screenshot test; report measured engine and
+  transient storage separately in CI. Private-profile cache is limited to 30 seconds.
+
 ## [1.2.0-beta.3] - 2026-12-11
 
 - Small incomplete boards may be recovered only from an independent, board-identity-checked

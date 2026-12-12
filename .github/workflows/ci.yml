@@ -157,6 +157,9 @@ jobs:
       - name: Batch visual evidence
         if: always() && matrix.api == 33
         run: python3 tools/report_visual.py LIGHT batch
+      - name: Measured storage evidence
+        if: always()
+        run: python3 tools/report_storage.py
       - name: Downloads visual evidence
         if: always() && matrix.api == 33
         run: python3 tools/report_visual.py LIGHT downloads

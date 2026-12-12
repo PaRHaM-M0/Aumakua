@@ -88,7 +88,7 @@ class PinterestBoardsTest {
         val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
             if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2))
             else JSONObject().put("data", JSONArray(listOf(pin(1)))).put("bookmark", "-end-")
-        }, { error("Primary image") }, supplement = { boardId, expected ->
+        }, { error("Primary image") }, supplement = { boardId, expected, _ ->
             assertEquals("42", boardId); assertEquals(2L, expected)
             (1..2).map { PinterestPublic.parseImages(pin(it), "$it")!!.single()
                 .copy(sourceUrl = "https://www.pinterest.com/pin/$it/") }
@@ -99,6 +99,19 @@ class PinterestBoardsTest {
         assertEquals(listOf("1", "2"), PinterestPublic.parseWidgetIds(root, "42"))
         try { PinterestPublic.parseWidgetIds(root, "99"); fail("Wrong board must fail") }
         catch (_: AppError.ExternalAccessBlocked) { }
+    }
+    @Test fun `widget recovery retains larger feed renditions and duplicate saved pins one to one`() = runBlocking {
+        val richer = PinterestPublic.parseImages(pin(1), "1")!!.single().copy(id = "e1_AAAAA", sourceUrl = full + "#1")
+        val first = pin(101).put("images", JSONObject().put("237x", JSONObject()
+            .put("url", "https://i.pinimg.com/237x/1.jpg").put("width", 237).put("height", 158)))
+        val second = JSONObject(first.toString()).put("id", "102") // a distinct saved pin with the same photo
+        val recovered = PinterestBoards.recoverWidget(listOf(first, second), listOf(richer)) { error("No pin-page refetch for served images") }
+        assertEquals(2, recovered.size)
+        assertEquals("https://i.pinimg.com/originals/1.jpg", recovered[0].directUrl)
+        assertEquals("https://i.pinimg.com/237x/1.jpg", recovered[1].directUrl)
+        assertEquals(listOf("101", "102"), recovered.map { it.id })
+        val videoWithoutStream = pin(3).put("is_video", true)
+        assertNull(PinterestPublic.parseFeedMedia(videoWithoutStream, "3"))
     }
     @Test fun `partial board is not reported as complete`() = runBlocking {
         try {

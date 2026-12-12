@@ -34,6 +34,27 @@ class PublicTransportTest {
             assertEquals("guest-lsd", request.getHeader("X-FB-LSD"))
         }
     }
+    @Test fun `server guest CSRF wins over bootstrap config without duplicate cookie names`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().addHeader("Set-Cookie", "csrftoken=server-value; Path=/")
+                .setBody("""<script>["InstagramSecurityConfig",[],{"csrf_token":"html-value"},1];</script>"""))
+            server.enqueue(MockResponse().setBody("""{"data":{"user":{"id":"123","username":"sample","is_private":false}}}"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            PublicInstagramClient(PublicInstagramClient.guestClient(), base, base).profile("sample")
+            server.takeRequest()
+            val api = server.takeRequest()
+            assertEquals("server-value", api.getHeader("X-CSRFToken"))
+            assertEquals("csrftoken=server-value", api.getHeader("Cookie"))
+        }
+        val jar = PublicInstagramClient.guestClient().cookieJar
+        val origin = okhttp3.HttpUrl.Builder().scheme("https").host("www.instagram.com").build()
+        jar.saveFromResponse(origin, listOf(okhttp3.Cookie.Builder().name("csrftoken").value("old")
+            .hostOnlyDomain("www.instagram.com").path("/").build()))
+        jar.saveFromResponse(origin, listOf(okhttp3.Cookie.Builder().name("csrftoken").value("new")
+            .domain("instagram.com").path("/").build()))
+        assertEquals(listOf("new"), jar.loadForRequest(origin).map { it.value })
+    }
     @Test fun `HTTP 403 is an explicit anonymous-access denial not missing profile or empty success`() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(403))

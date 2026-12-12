@@ -12,7 +12,7 @@ object PinterestBoards {
     suspend fun resolve(link: ServiceLinks.Link,
         resource: suspend (String, JSONObject) -> JSONObject,
         video: suspend (String) -> List<ExternalMedia>,
-        supplement: suspend (String, Long) -> List<ExternalMedia> = { _, _ -> emptyList() }): List<ExternalMedia> {
+        supplement: suspend (String, Long, List<ExternalMedia>) -> List<ExternalMedia> = { _, _, _ -> emptyList() }): List<ExternalMedia> {
         require(ServiceLinks.isPinterestBoard(link))
         val parts = URI(link.url).path.trim('/').split('/')
         val board = resource("Board", JSONObject().put("username", parts[0]).put("slug", parts[1]))
@@ -61,7 +61,7 @@ object PinterestBoards {
                 if (expected >= 0 && seenPins.size.toLong() < expected) {
                     // The widget is a separate public listing, capped at 50, NOT a paginated
                     // replacement for BoardFeed. Accept it only if it supplies the entire count.
-                    val extra = if (expected <= 50) supplement(id, expected) else emptyList()
+                    val extra = if (expected <= 50) supplement(id, expected, output.toList()) else emptyList()
                     val listed = extra.mapNotNull { it.sourceUrl }.distinct().size
                     if (listed.toLong() >= expected) return extra.map { it.copy(collectionName = name,
                         collectionOwner = parts[0], collectionId = id) }
@@ -76,4 +76,28 @@ object PinterestBoards {
         if (output.isEmpty()) throw AppError.NotFound
         return output
     }
+    /** Cross-listing identity is matched one-to-one by Pinterest's served image key.
+     * Keep the richer feed renditions and all story pages; never deduplicate distinct
+     * saved pins merely because they share a picture. Widget-only pins use served media. */
+    internal suspend fun recoverWidget(pins: List<JSONObject>, feed: List<ExternalMedia>,
+                                       resolve: suspend (String) -> List<ExternalMedia>): List<ExternalMedia> {
+        val available = mutableMapOf<String, java.util.ArrayDeque<List<ExternalMedia>>>()
+        feed.groupBy { it.sourceUrl ?: it.id }.values.forEach { group ->
+            PinterestPublic.imageKey(group.first().thumbnail ?: group.first().directUrl)?.let { key ->
+                available.getOrPut(key) { java.util.ArrayDeque() }.add(group)
+            }
+        }
+        return pins.flatMap { pin ->
+            currentCoroutineContext().ensureActive()
+            val id = pin.getString("id")
+            require(id.matches(Regex("[0-9]+")))
+            val source = "https://www.pinterest.com/pin/$id/"
+            val matching = PinterestPublic.imageKey(PinterestPublic.cover(pin))?.let { available[it]?.pollFirst() }
+            val media = matching?.map { item -> item.copy(id = id + item.id.removePrefix(item.id.substringBefore(':'))) }
+                ?: PinterestPublic.parseFeedMedia(pin, id) ?: resolve(source)
+            if (media.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-widget-media-unavailable")
+            media.map { it.copy(sourceUrl = source) }
+        }
+    }
+
 }

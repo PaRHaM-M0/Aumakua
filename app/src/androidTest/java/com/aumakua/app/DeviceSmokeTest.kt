@@ -104,6 +104,10 @@ class DeviceSmokeTest {
         try {
             assertTrue(context.getSharedPreferences("aumakua_settings", 0).edit().putString("theme_mode", "LIGHT").commit())
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.waitUntil(20_000) {
+                    runCatching { compose.onAllNodes(androidx.compose.ui.test.hasTestTag("tab-downloads"))
+                        .fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
+                }
                 compose.onNodeWithTag("tab-downloads").performClick()
                 compose.waitUntil(10_000) {
                     compose.onAllNodes(androidx.compose.ui.test.hasTestTag("download-task-$id")).fetchSemanticsNodes().isNotEmpty()
