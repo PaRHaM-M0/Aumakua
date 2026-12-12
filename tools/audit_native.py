@@ -65,6 +65,9 @@ if __name__ == '__main__':
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + '\n')
     print(f"ELF components: {report['elf_count']}; 64-bit alignment failures: {len(report['alignment_16k_failures'])}; APK bytes: {report['apk_bytes']}")
+    import os
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        print(f"::notice title=Native audit::ELF={report['elf_count']}; 64-bit PT_LOAD alignment failures={len(report['alignment_16k_failures'])}; APK bytes={report['apk_bytes']}. Static only, not a 16KB device test.")
     for failure in report['alignment_16k_failures'][:20]:
         print(failure['path'], failure['load_alignments'])
     if args.require16k and report['alignment_16k_failures']:

@@ -134,7 +134,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
                     .header("User-Agent", com.aumakua.app.engine.Http.WEB_USER_AGENT)
                     .post(okhttp3.RequestBody.create(null, ByteArray(0)))
                     .build()
-                    .let { com.aumakua.app.engine.Http.client.newCall(it).execute() }
+                    .let { com.aumakua.app.engine.Http.execute(it) }
                     .close()
             }
             container.session.clear()
