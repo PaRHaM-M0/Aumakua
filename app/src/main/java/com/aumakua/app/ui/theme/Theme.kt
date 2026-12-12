@@ -5,6 +5,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -118,6 +124,17 @@ fun AumakuaTheme(
         SettingsRepository.ThemeMode.LIGHT -> false
         SettingsRepository.ThemeMode.DARK -> true
     }
+    val view = LocalView.current
+    SideEffect {
+        val activity = generateSequence(view.context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<android.app.Activity>().firstOrNull()
+        activity?.window?.let { window ->
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
     val glass = mode == SettingsRepository.ThemeMode.LIQUID_GLASS
     val palette = if (dark) DarkColors else LightColors
     val colors = if (glass) palette.copy(
@@ -136,7 +153,10 @@ fun AumakuaTheme(
                 else listOf(Color(0xFFFFFDFC), Color(0xFFF9DFE5), Color(0xFFE9EFF8), Color.White)
             } else listOf(palette.background, palette.background)),
         )) {
-            MaterialTheme(colorScheme = colors, typography = brandedTypography(), content = content)
+            MaterialTheme(colorScheme = colors, typography = brandedTypography(),
+                shapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(14.dp),
+                    medium = RoundedCornerShape(22.dp), large = RoundedCornerShape(28.dp), extraLarge = RoundedCornerShape(36.dp)),
+                content = content)
         }
     }
 }
