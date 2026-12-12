@@ -47,7 +47,7 @@ from pathlib import Path
 import base64
 for image in sorted(Path('device-smoke').rglob('home-*.jpg')):
     data = base64.b64encode(image.read_bytes()).decode('ascii')
-    parts = [data[i:i+12000] for i in range(0, len(data), 12000)]
+    parts = [data[i:i+3000] for i in range(0, len(data), 3000)]
     for index, part in enumerate(parts):
         print(f'::notice title=VISUAL|{image.name}|{index}|{len(parts)}::{part}')
 PYIMG
