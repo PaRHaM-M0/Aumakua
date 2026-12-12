@@ -7,6 +7,56 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PublicTransportTest {
+    @Test fun `explicit enrichment requests richer data even after HTML identity succeeded`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""<script>{"user":{"pk":"123","username":"sample","is_private":false,"profile_pic_url":"https://cdn.example/s150x150/a.jpg"}}</script>"""))
+            server.enqueue(MockResponse().setBody("""{"data":{"user":{"pk":"123","username":"sample","is_private":false,"media_count":1201,"hd_profile_pic_url_info":{"url":"https://cdn.example/full.jpg","width":1080,"height":1080}}}}"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
+            val initial = client.profileMetadata("sample")
+            assertNull(initial.mediaCount)
+            val enriched = client.enrichedProfile(initial)
+            assertEquals(1201L, enriched.mediaCount)
+            assertEquals("https://cdn.example/full.jpg", enriched.avatarUrl)
+            assertEquals(2, server.requestCount)
+        }
+    }
+    @Test fun `enrichment cannot substitute a different account`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"data":{"user":{"pk":"999","username":"sample","is_private":false}}}"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
+            val profile = SessionApi.Profile("123", "sample", null, "https://cdn.example/s150x150/a.jpg", false, null)
+            try { client.enrichedProfile(profile); fail("Identity mismatch must not be swallowed") }
+            catch (e: AppError.PublicAccessBlocked) { assertEquals("profile-enrichment-identity", e.stage) }
+        }
+    }
+    @Test fun `story GraphQL is anonymous and consumes modern reels media`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"data":{"xdt_api__v1__feed__reels_media":{"reels_media":[{"id":"123","items":[]}]}}}"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
+            assertEquals(0, client.storyReels("123").getJSONObject("reel").getJSONArray("items").length())
+            val request = server.takeRequest()
+            assertEquals("/api/graphql", request.path)
+            assertNull(request.getHeader("Authorization"))
+            assertFalse(request.getHeader("Cookie").orEmpty().contains("sessionid="))
+            val body = request.body.readUtf8()
+            assertTrue(body.contains("29184890191114309"))
+        }
+    }
+    @Test fun `highlight GraphQL edges normalize to tray and preserve real empty result`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"data":{"user":{"id":"123","edge_highlight_reels":{"edges":[{"node":{"id":"42","title":"Travel"}}]}}}}"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val result = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base).highlightTray("123")
+            assertEquals("42", result.getJSONArray("tray").getJSONObject(0).getString("id"))
+        }
+    }
     @Test fun `served HTML profile never needs restricted profile API`() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""<script type="application/json">{"data":{"user":{"id":"123","username":"sample","is_private":true,"profile_pic_url_hd":"https://cdn.example/photo.jpg","follower_count":24}}}</script>"""))

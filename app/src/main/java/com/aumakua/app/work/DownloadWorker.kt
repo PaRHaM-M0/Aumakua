@@ -56,6 +56,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             dao.updateProgress(taskId, "RUNNING", task.progress, task.doneItems)
             val value = JSONTokener(DownloadPayloads.read(File(applicationContext.filesDir, "download_payloads"), raw)).nextValue()
             when {
+                value is JSONObject && value.has("profile_archive") ->
+                    ProfileArchiveTransfer.run(this@DownloadWorker, container, taskId,
+                        value.getString("profile_archive"), quality, ::currentAttempt)
                 value is JSONObject && value.has("external_url") ->
                     ExternalTransfer.run(this@DownloadWorker, container, taskId, value, ::currentAttempt)
                 value is JSONObject && value.has("batch_url") && ServiceLinks.parse(value.getString("batch_url")) != null ->
@@ -70,7 +73,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                         BatchResolver.resolve(container, value.getString("batch_url"))
                     } else (value as JSONArray).let { arr -> (0 until arr.length()).map { PostInfo.fromJson(arr.getJSONObject(it)) } }
                     if (posts.isEmpty()) throw AppError.NotFound
-                    InstagramTransfer.run(this@DownloadWorker, container, taskId, posts, mode, quality, ::currentAttempt)
+                    InstagramTransfer.run(this@DownloadWorker, container, taskId,
+                        posts.map { if (it.items.isEmpty()) container.sessionApi.resolveBrowserPost(it) else it },
+                        mode, quality, ::currentAttempt)
                 }
             }
             if (inputData.getBoolean(KEY_NOTIFY, false)) NotificationHelper.notify(applicationContext,

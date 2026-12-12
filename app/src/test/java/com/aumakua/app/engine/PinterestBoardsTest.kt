@@ -12,6 +12,11 @@ class PinterestBoardsTest {
     private fun pin(id: Int) = JSONObject().put("type", "pin").put("id", "$id").put("images",
         JSONObject().put("orig", JSONObject().put("url", "https://i.pinimg.com/originals/$id.jpg").put("width", 1500).put("height", 1000)))
 
+    @Test fun `empty story metadata is not a video but real story metadata remains guarded`() {
+        assertFalse(PinterestPublic.parseFeedMedia(pin(1).put("story_pin_data", JSONObject()), "1")!!.single().isVideo)
+        assertNull(PinterestPublic.parseFeedMedia(pin(1).put("story_pin_data", JSONObject().put("id", "story")), "1"))
+        assertNull(PinterestPublic.parseFeedMedia(pin(1).put("story_pin_data", JSONObject()).put("is_video", true), "1"))
+    }
     @Test fun `full board recognized and short link remains unresolved until destination is known`() {
         assertTrue(ServiceLinks.isPinterestBoard(ServiceLinks.parse(full)!!))
         assertFalse(ServiceLinks.isPinterestBoard(ServiceLinks.parse("https://pin.it/3SS11K4sJ")!!))

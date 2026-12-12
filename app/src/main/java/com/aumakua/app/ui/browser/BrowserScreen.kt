@@ -89,10 +89,32 @@ fun BrowserScreen(
                             val p = if (kind == "posts") profile ?: container.sessionApi.profileByUsername(username!!)
                                 else container.sessionApi.profileByUsername(username!!)
                             withContext(Dispatchers.Main) { profile = p }
+                            if (kind == "profile" && p.privacyKnown) {
+                                // Enrichment must not discard an already usable header on refusal.
+                                try {
+                                    val enriched = container.sessionApi.enrichProfile(p)
+                                    withContext(Dispatchers.Main) { profile = enriched }
+                                } catch (e: AppError) { withContext(Dispatchers.Main) { error = e } }
+                            }
                             if (kind == "posts" && !p.privacyKnown) throw AppError.PublicAccessBlocked("privacy-not-confirmed")
                             if (kind == "posts") {
                                 val cursor = if (append) id else null
-                                val page = container.sessionApi.profilePostsPage(p, cursor)
+                                val gathered = mutableListOf<PostInfo>()
+                                val cursors = mutableSetOf<String>()
+                                var next = cursor
+                                do {
+                                    val chunk = container.sessionApi.profilePostsPage(p, next)
+                                    gathered += chunk.posts
+                                    withContext(Dispatchers.Main) {
+                                        posts = (if (append) posts + chunk.posts else gathered.toList())
+                                            .distinctBy { it.mediaId ?: it.permalink }
+                                        nextPostsCursor = chunk.nextCursor
+                                    }
+                                    next = chunk.nextCursor
+                                    if (next != null && (!cursors.add(next) || chunk.posts.isEmpty()))
+                                        throw AppError.PublicAccessBlocked("profile-browser-pagination-stalled")
+                                } while (next != null && gathered.size < 100)
+                                val page = SessionApi.ProfilePostsPage(gathered, next)
                                 withContext(Dispatchers.Main) {
                                     if (page.nextCursor != null && !visitedPostCursors.add(page.nextCursor))
                                         throw AppError.PublicAccessBlocked("profile-browser-cursor-repeated")
@@ -229,6 +251,18 @@ fun BrowserScreen(
                         FilterChip(selected = tab == key, onClick = { fetch(key) }, enabled = !busy,
                             label = { Text(stringResource(label)) })
                     }
+                }
+            }
+            if (username != null && profile?.privacyKnown == true && (profile?.isPrivate == false || loggedIn)) item {
+                Button(onClick = {
+                    scope.launch {
+                        busy = true
+                        try { DownloadLauncher.launchProfileArchive(container, username); onDownloads() }
+                        catch (e: Exception) { error = AppError.fromThrowable(e) }
+                        finally { busy = false }
+                    }
+                }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.profile_download_entire))
                 }
             }
             if (tab == "profile" && profile?.isPrivate == false && !busy) item {

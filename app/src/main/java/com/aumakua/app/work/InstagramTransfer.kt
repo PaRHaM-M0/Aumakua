@@ -92,8 +92,11 @@ object InstagramTransfer {
             dao.telemetry(taskId, 0, -1, completedBytes, completedBytes)
             if (mode == DownloadWorker.MODE_ZIP) {
                 val first = posts.first()
-                val root = DownloadNames.root(first.type.name.lowercase(java.util.Locale.ROOT), first.ownerUsername,
-                    first.shortcode ?: first.mediaId, task.createdAt)
+                val archivePart = Regex("#archive=[0-9]+:([0-9]+)$").find(task.source)?.groupValues?.get(1)
+                val root = if (archivePart != null) Packagers.sanitizeFileName(
+                    "${first.ownerUsername}_${archivePart.padStart(3, '0')}")
+                    else DownloadNames.root(first.type.name.lowercase(java.util.Locale.ROOT), first.ownerUsername,
+                        first.shortcode ?: first.mediaId, task.createdAt)
                 val (uri, out) = container.downloader.openOutput(Packagers.zipFileName(root), "application/zip", first.ownerUsername)
                 outputs.add(uri)
                 out.use { Packagers.writeZip(it, posts, files, names, root) }

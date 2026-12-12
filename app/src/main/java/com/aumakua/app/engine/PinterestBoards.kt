@@ -99,7 +99,7 @@ object PinterestBoards {
                     if (e is AppError.RateLimited) throw e
                     val fields = listOf("images", "videos", "story_pin_data", "embed", "is_video").filter { pin.has(it) }.joinToString(",")
                     val pages = pin.optJSONObject("story_pin_data")?.optJSONArray("pages")?.length() ?: -1
-                    throw AppError.ExternalAccessBlocked("pinterest-board-item-unavailable:fields=$fields:pages=$pages")
+                    throw AppError.ExternalAccessBlocked("pinterest-board-item-unavailable:fields=$fields:pages=$pages:storyKeys=${pin.optJSONObject("story_pin_data")?.keys()?.asSequence()?.toList()?.sorted()?.joinToString(",")}:video=${pin.opt("is_video")}:embedType=${pin.optJSONObject("embed")?.optString("type")}")
                 }
             if (media.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-widget-media-unavailable")
             media.map { it.copy(sourceUrl = source) }

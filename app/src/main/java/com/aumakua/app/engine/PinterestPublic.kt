@@ -102,7 +102,7 @@ object PinterestPublic {
     internal fun parseImages(data: JSONObject, id: String): List<ExternalMedia>? {
         if (data.optString("id") != id) throw AppError.ExternalAccessBlocked("pinterest-id-mismatch")
         if (data.optBoolean("is_video") || data.optString("media_type") == "video" ||
-            data.optJSONObject("videos") != null || data.optJSONObject("story_pin_data") != null ||
+            data.optJSONObject("videos") != null || data.optJSONObject("story_pin_data")?.let { it.length() > 0 } == true ||
             data.optJSONObject("embed")?.optString("src").orEmpty().isNotBlank()) return null
         val images = data.optJSONObject("images") ?: throw AppError.NotFound
         val candidates = images.keys().asSequence().mapNotNull { key -> images.optJSONObject(key) }

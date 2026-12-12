@@ -1,3 +1,10 @@
+## 1.2.0-beta.6 (8) — 2026-12-11
+- Explicit anonymous profile avatar/count enrichment instead of accepting identity-only HTML as complete metadata.
+- Modern anonymous story GraphQL and highlight-tray normalization, with identity and malformed-payload checks.
+- Profile preview aggregates up to 100 posts; durable all-profile discovery queues independent 500-post ZIP parts.
+- Pinterest distinguishes empty story metadata; full mixed-board success remains unverified.
+- No third-party scraping backend, session fallback, CDN URL rewriting or image upscaling.
+
 # Changelog
 
 All notable changes to Aumakua are documented here.

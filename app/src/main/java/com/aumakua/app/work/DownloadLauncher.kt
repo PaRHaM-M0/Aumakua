@@ -27,6 +27,22 @@ object DownloadLauncher {
         val notify: Boolean,
     )
 
+    suspend fun launchProfileArchive(container: AppContainer, username: String): Long {
+        require(com.aumakua.app.engine.LinkParser.looksLikeUsername(username) == username)
+        val payload = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.aumakua.app.engine.DownloadPayloads.save(java.io.File(container.appContext.filesDir, "download_payloads"),
+                org.json.JSONObject().put("profile_archive", username).toString())
+        }
+        val id = container.db.downloadDao().insert(DownloadTaskEntity(
+            title = container.appContext.getString(com.aumakua.app.R.string.profile_archive_scan, username),
+            source = "https://www.instagram.com/$username/", kind = "PROFILE_SCAN", state = "QUEUED",
+            progress = 0, totalItems = 0, doneItems = 0, errorKey = null, errorDetail = null,
+            outputPath = null, createdAt = System.currentTimeMillis(), finishedAt = null,
+            payload = payload, mode = DownloadWorker.MODE_ZIP))
+        enqueue(container.appContext, id, DownloadWorker.MODE_ZIP, container.settings.defaultQuality, true)
+        return id
+    }
+
     suspend fun launch(container: AppContainer, request: Request): Long {
         val owners = request.posts.groupBy { com.aumakua.app.engine.StoragePaths.owner(it.ownerUsername) }
         if (request.mode == DownloadWorker.MODE_ZIP && owners.size > 1) {

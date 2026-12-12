@@ -154,19 +154,10 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     /** Explicit avatar-download enrichment, including guests. Optional HD refusal does not
      * rewrite a signed URL or manufacture a larger image. Access/private gates stay unchanged. */
     fun avatarMedia(profile: Profile): PostInfo {
-        val enriched = if (profile.id.isBlank() || !profile.id.all(Char::isDigit)) profile else try {
-            val root = publicClient.avatarInfo(profile.id)
-            val user = root.optJSONObject("user") ?: throw AppError.NotFound
-            val id = user.optString("pk").ifBlank { user.optString("id") }
-            if (id != profile.id) throw AppError.PublicAccessBlocked("avatar-identity-mismatch")
-            val candidates = JSONObject(user.toString())
-            if (candidates.optString("profile_pic_url").isBlank()) candidates.put("profile_pic_url", profile.avatarUrl)
-            val url = ProfileParser.avatarUrl(candidates) ?: profile.avatarUrl
-            profile.copy(avatarUrl = url)
-        } catch (_: AppError) { profile }
-        catch (_: java.io.IOException) { profile }
-        return ProfileMedia.avatar(enriched)
+        return ProfileMedia.avatar(enrichProfile(profile))
     }
+
+    fun enrichProfile(profile: Profile): Profile = publicClient.enrichedProfile(profile)
 
     fun profileById(id: String): Profile {
         val json = publicClient.avatarInfo(id)
@@ -325,7 +316,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     fun activeStories(username: String): List<StoryItem> {
         val profile = profileByUsername(username)
         val authenticated = privateAccess(profile)
-        val json = if (!authenticated) publicClient.publicJson("/api/v1/feed/user/${profile.id}/story/") else getJson(
+        val json = if (!authenticated) publicClient.storyReels(profile.id) else getJson(
             "https://i.instagram.com/api/v1/feed/user/${profile.id}/story/", web = false)
         if (!json.has("reel")) throw AppError.PublicAccessBlocked("story-payload")
         val reel = json.optJSONObject("reel") ?: return emptyList()
@@ -354,7 +345,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     }
 
     private fun parseStoryItems(reel: JSONObject): List<StoryItem> {
-        val items = reel.optJSONArray("items") ?: return emptyList()
+        val items = reel.optJSONArray("items") ?: throw AppError.PublicAccessBlocked("story-items-missing")
         val out = mutableListOf<StoryItem>()
         for (i in 0 until items.length()) {
             val it = items.getJSONObject(i)
@@ -387,9 +378,10 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     fun highlights(username: String): List<Highlight> {
         val profile = profileByUsername(username)
         val authenticated = privateAccess(profile)
-        val json = if (!authenticated) publicClient.publicJson("/api/v1/highlights/${profile.id}/highlights/") else getJson(
-            "https://i.instagram.com/api/v1/highlights/${profile.id}/highlights/", web = false)
-        val items = json.optJSONArray("items") ?: return emptyList()
+        val json = if (!authenticated) publicClient.highlightTray(profile.id) else getJson(
+            "https://i.instagram.com/api/v1/highlights/${profile.id}/highlights_tray/", web = false)
+        val items = json.optJSONArray("tray") ?: json.optJSONArray("items")
+            ?: throw AppError.PublicAccessBlocked("highlight-tray-payload")
         val out = mutableListOf<Highlight>()
         for (i in 0 until items.length()) {
             val it = items.getJSONObject(i)

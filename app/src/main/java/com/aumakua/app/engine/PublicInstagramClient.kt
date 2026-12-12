@@ -262,6 +262,80 @@ class PublicInstagramClient(
         }).put("more_available", info.optBoolean("has_next_page"))
             .put("next_max_id", info.optString("end_cursor"))
     }
+    /** Explicit enrichment, separate from the fast identity lookup. Never borrows account cookies. */
+    @Synchronized fun enrichedProfile(profile: SessionApi.Profile): SessionApi.Profile {
+        var result = profile
+        var hasLargeAvatar = ProfileParser.avatarResolutionHint(profile.avatarUrl.orEmpty()) >= 640L * 640
+        fun merge(user: JSONObject) {
+            if (ProfileParser.identity(user) != profile.id ||
+                user.optString("username").let { it.isNotBlank() && !it.equals(profile.username, true) })
+                throw AppError.PublicAccessBlocked("profile-enrichment-identity")
+            val candidates = JSONObject(user.toString())
+            val versions = candidates.optJSONArray("hd_profile_pic_versions") ?: JSONArray()
+            result.avatarUrl?.let { versions.put(JSONObject().put("url", it)
+                .put("width", 0).put("height", 0)) }
+            candidates.put("hd_profile_pic_versions", versions)
+            val count = sequenceOf("media_count", "all_media_count").mapNotNull {
+                user.opt(it)?.toString()?.toLongOrNull()?.takeIf { n -> n >= 0 }
+            }.firstOrNull() ?: user.optJSONObject("edge_owner_to_timeline_media")?.opt("count")
+                ?.toString()?.toLongOrNull()?.takeIf { it >= 0 }
+            val chosen = ProfileParser.avatarUrl(candidates) ?: result.avatarUrl
+            val served = buildList {
+                user.optJSONObject("hd_profile_pic_url_info")?.let { add(it) }
+                for (i in 0 until versions.length()) versions.optJSONObject(i)?.let { add(it) }
+            }
+            hasLargeAvatar = hasLargeAvatar && chosen == result.avatarUrl ||
+                ProfileParser.avatarResolutionHint(chosen.orEmpty()) >= 640L * 640 ||
+                served.any { it.optString("url") == chosen && it.optLong("width") >= 640 && it.optLong("height") >= 640 }
+            result = result.copy(avatarUrl = chosen,
+                mediaCount = count ?: result.mediaCount)
+        }
+        // A richer web response may exist even though the initial HTML was sufficient for identity.
+        try { merge(profile(profile.username, bootstrap = false)) }
+        catch (e: AppError) { if (e is AppError.RateLimited || e is AppError.PublicAccessBlocked &&
+            e.stage == "profile-enrichment-identity") throw e }
+        if (!hasLargeAvatar) {
+            try { avatarInfo(profile.id).optJSONObject("user")?.let(::merge) }
+            catch (e: AppError) { if (e is AppError.RateLimited || e is AppError.PublicAccessBlocked &&
+                e.stage == "profile-enrichment-identity") throw e }
+        }
+        profileCache[profile.username] = System.currentTimeMillis() to result
+        return result
+    }
+
+    @Synchronized fun highlightTray(id: String): JSONObject {
+        require(id.isNotBlank() && id.all(Char::isDigit))
+        val variables = JSONObject().put("user_id", id).put("include_chaining", false)
+            .put("include_reel", false).put("include_suggested_users", false)
+            .put("include_logged_out_extras", false).put("include_highlight_reels", true)
+        val encoded = java.net.URLEncoder.encode(variables.toString(), "UTF-8")
+        val root = json("/graphql/query/?query_hash=7c16654f22c819fb63d1183034a5162f&variables=$encoded", "public-highlight-tray")
+        val user = root.optJSONObject("data")?.optJSONObject("user")
+            ?: throw AppError.PublicAccessBlocked("public-highlight-owner")
+        val returnedId = ProfileParser.identity(user)
+        if (returnedId.isNotBlank() && returnedId != id)
+            throw AppError.PublicAccessBlocked("public-highlight-owner-mismatch")
+        val edges = user.optJSONObject("edge_highlight_reels")?.optJSONArray("edges")
+            ?: throw AppError.PublicAccessBlocked("public-highlight-edges")
+        val tray = JSONArray()
+        for (i in 0 until edges.length()) tray.put(edges.getJSONObject(i).getJSONObject("node"))
+        return JSONObject().put("tray", tray)
+    }
+
+    @Synchronized fun storyReels(id: String): JSONObject {
+        val root = graph("29184890191114309", "PolarisStoriesV3ReelPageStandaloneQuery",
+            JSONObject().put("reel_ids_arr", JSONArray(listOf(id)))
+                .put("__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider", true), webApi = true)
+        val reels = root.optJSONObject("data")?.optJSONObject("xdt_api__v1__feed__reels_media")
+            ?.optJSONArray("reels_media") ?: throw AppError.PublicAccessBlocked("public-story-reels-payload")
+        if (reels.length() == 0) return JSONObject().put("reel", JSONObject.NULL)
+        val reel = (0 until reels.length()).mapNotNull { reels.optJSONObject(it) }
+            .firstOrNull { it.optString("id") == id || it.optJSONObject("user")?.let(ProfileParser::identity) == id }
+            ?: throw AppError.PublicAccessBlocked("public-story-owner-mismatch")
+        if (reel.optJSONArray("items") == null) throw AppError.PublicAccessBlocked("public-story-items")
+        return JSONObject().put("reel", reel)
+    }
+
     @Synchronized fun avatarInfo(id: String): JSONObject {
         require(id.isNotBlank() && id.all(Char::isDigit))
         return json("/api/v1/users/$id/info/", "public-avatar-info", isMobile = true)
