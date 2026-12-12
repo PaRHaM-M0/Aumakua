@@ -13,73 +13,19 @@ import org.json.JSONTokener
  *
  * This path only ever covers content Instagram itself serves publicly.
  */
-class EmbedResolver {
+class EmbedResolver(private val publicClient: PublicInstagramClient = PublicInstagramClient()) {
 
     data class EmbedResult(val post: PostInfo, val warnings: List<String> = emptyList())
 
-    fun resolve(code: String, kind: LinkParser.Parsed.Post.Kind): EmbedResult {
-        val permalink = LinkParser.permalink(code, kind)
-        var pageHtml = ""
-        val cookies = linkedMapOf<String, String>()
-        var failure: AppError = AppError.Unknown("Instagram did not expose public media")
-        // Public post HTML and embed HTML are independent: neither requires a saved session.
-        for (url in listOf(permalink, "https://www.instagram.com" + LinkParser.embedPath(code, kind))) {
-            try {
-                val html = Http.get(url, mapOf(
-                    "User-Agent" to Http.WEB_USER_AGENT,
-                    "Accept" to "text/html,application/xhtml+xml",
-                    "Accept-Language" to "en-US,en;q=0.9",
-                    "X-IG-App-Id" to Http.WEB_APP_ID,
-                )).use { response ->
-                    response.headers.values("Set-Cookie").forEach { value ->
-                        val pair = value.substringBefore(';').split('=', limit = 2)
-                        if (pair.size == 2) cookies[pair[0]] = pair[1]
-                    }
-                    val body = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) throw AppError.fromHttp(response.code, body)
-                    body
-                }
-                if (url == permalink) pageHtml = html
-                postFromHtml(html, code, kind)?.let { return EmbedResult(it) }
-                // Do not mistake the ordinary Login link on a public page for a login wall.
-                if (html.contains("content isn't available") || html.contains("Sorry, this page isn't available")) {
-                    failure = AppError.Deleted
-                }
-            } catch (e: AppError) { failure = e }
-            catch (e: Exception) { failure = AppError.fromThrowable(e) }
-        }
-        // Logged-out Relay request used by current public download tooling. Cookies here
-        // are only anonymous response cookies from this request, never a stored user session.
-        try {
-            val lsd = Regex("""\["LSD",\[\],\{"token":"([^"]+)"""").find(pageHtml)?.groupValues?.get(1)
-            val headers = mutableMapOf("User-Agent" to Http.WEB_USER_AGENT,
-                "X-IG-App-Id" to Http.WEB_APP_ID, "Referer" to permalink,
-                "X-FB-Friendly-Name" to "PolarisLoggedOutDesktopWWWPostRootContentQuery",
-                "X-Requested-With" to "XMLHttpRequest")
-            if (cookies.isNotEmpty()) headers["Cookie"] = cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
-            cookies["csrftoken"]?.let { headers["X-CSRFToken"] = it }
-            lsd?.let { headers["X-FB-LSD"] = it }
-            val values = mutableMapOf(
-                "fb_api_caller_class" to "RelayModern",
-                "fb_api_req_friendly_name" to "PolarisLoggedOutDesktopWWWPostRootContentQuery",
-                "server_timestamps" to "true", "doc_id" to "27130156389949648",
-                "variables" to JSONObject().put("media_id", LinkParser.mediaIdFromShortcode(code)).toString())
-            lsd?.let { values["lsd"] = it }
-            Http.postForm("https://www.instagram.com/api/graphql", headers, values).use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) throw AppError.fromHttp(response.code, body)
-                parseJsonOrNull(body)?.let { root ->
-                    findMediaNode(root, code)?.let { media ->
-                        val post = nodeToPost(media, permalink, code, kind)
-                        if (post.items.isNotEmpty() && post.items.all {
-                            if (it.isVideo) it.videoVariants.isNotEmpty() else !it.imageUrl.isNullOrBlank()
-                        }) return EmbedResult(post)
-                    }
-                }
-            }
-        } catch (e: AppError) { failure = e }
-        catch (e: Exception) { if (failure is AppError.Unknown) failure = AppError.fromThrowable(e) }
-        throw failure
+    fun resolve(code: String, kind: LinkParser.Parsed.Post.Kind): EmbedResult =
+        EmbedResult(publicClient.post(code, kind))
+
+    internal fun postFromJson(root: JSONObject, code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo? {
+        val node = findMediaNode(root, code) ?: return null
+        val post = nodeToPost(node, LinkParser.permalink(code, kind), code, kind)
+        return post.takeIf { it.items.isNotEmpty() && it.items.all { media ->
+            if (media.isVideo) media.videoVariants.isNotEmpty() else !media.imageUrl.isNullOrBlank()
+        } }
     }
 
     internal fun postFromHtml(html: String, code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo? {
@@ -152,47 +98,8 @@ class EmbedResolver {
     }
 
     /** Reads a JSON string literal starting at `start` (index of the quote). */
-    private fun readJsonStringLiteral(s: String, start: Int): String? {
-        if (start >= s.length || s[start] != '"') return null
-        val sb = StringBuilder()
-        var i = start + 1
-        while (i < s.length) {
-            val c = s[i]
-            when (c) {
-                '\\' -> {
-                    if (i + 1 >= s.length) return null
-                    val n = s[i + 1]
-                    when (n) {
-                        '"' -> sb.append('"')
-                        '\\' -> sb.append('\\')
-                        '/' -> sb.append('/')
-                        'n' -> sb.append('\n')
-                        'r' -> sb.append('\r')
-                        't' -> sb.append('\t')
-                        'b' -> sb.append('\b')
-                        'f' -> sb.append('\u000C')
-                        'u' -> {
-                            if (i + 5 >= s.length) return null
-                            val hex = s.substring(i + 2, i + 6)
-                            sb.append(hex.toInt(16).toChar())
-                            i += 4
-                        }
-                        else -> return null
-                    }
-                    i += 2
-                }
-                '"' -> {
-                    sb.append(c)
-                    return sb.toString()
-                }
-                else -> {
-                    sb.append(c)
-                    i++
-                }
-            }
-        }
-        return null
-    }
+    private fun readJsonStringLiteral(s: String, start: Int): String? =
+        runCatching { JSONTokener(s.substring(start)).nextValue() as? String }.getOrNull()
 
     /** Extracts a balanced JSON object starting at `from` (index of '{'). */
     private fun balancedJson(s: String, from: Int): String? {

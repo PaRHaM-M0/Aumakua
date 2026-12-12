@@ -72,14 +72,14 @@ import com.aumakua.app.ui.settings.SettingsScreen
 import java.net.URLDecoder
 import java.net.URLEncoder
 
-private data class Tab(
+internal data class Tab(
     val route: String,
     val labelRes: Int,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 )
 
-private val tabs = listOf(
+internal val tabs = listOf(
     Tab("home", R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home),
     Tab("downloads", R.string.nav_downloads, Icons.Filled.Download, Icons.Outlined.Download),
     Tab("monitor", R.string.nav_monitor, Icons.Filled.Visibility, Icons.Outlined.Visibility),
@@ -236,49 +236,16 @@ fun AumakuaAppUi(
                 )
             }
         }
-            if (tabs.any { it.route == currentRoute }) {
-                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .shadow(12.dp, RoundedCornerShape(40.dp))) {
-                if (glass) GlassBackdrop(backdrop, sourceOrigin, Modifier.matchParentSize()) {}
-                NavigationBar(
-                    modifier = Modifier.clip(RoundedCornerShape(40.dp))
-                        .background(Brush.linearGradient(listOf(
-                            MaterialTheme.colorScheme.surface.copy(alpha = if (glass) 0.24f else 1f),
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (glass) 0.10f else 1f),
-                        )))
-                        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.9f),
-                            Color.White.copy(alpha = 0.12f))), RoundedCornerShape(40.dp)),
-                    containerColor = Color.Transparent,
-                    tonalElevation = 0.dp,
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                ) {
-                    tabs.forEach { tab ->
-                        val selected = currentRoute == tab.route
-                        NavigationBarItem(
-                            selected = selected,
-                            alwaysShowLabel = false,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = stringResource(tab.labelRes),
-                                )
-                            },
-                            label = { Text(stringResource(tab.labelRes)) },
-                        )
-                    }
-                }
+        if (tabs.any { it.route == currentRoute }) {
+            MusicNavigation(tabs, currentRoute, backdrop, sourceOrigin,
+                modifier = Modifier.align(Alignment.BottomCenter)) { tab ->
+                navController.navigate(tab.route) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
                 }
             }
+        }
     }
 }
 

@@ -24,6 +24,11 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,24 +104,26 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 28.dp)
+            .padding(horizontal = 20.dp, vertical = 20.dp)
             .padding(bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            stringResource(R.string.app_name),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Text(stringResource(R.string.home_hero), style = MaterialTheme.typography.displaySmall)
-        Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyLarge,
+        Text(stringResource(R.string.nav_home), style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.testTag("home-title"))
+        Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         OutlinedTextField(
             value = link,
             onValueChange = { link = LinkParser.extractUrl(it) ?: it },
             label = { Text(stringResource(R.string.home_link_hint)) },
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
@@ -150,10 +157,6 @@ fun HomeScreen(
             )
         }
 
-        OutlinedButton(onClick = onCollections, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.saved_collections))
-        }
-
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = {
@@ -169,39 +172,24 @@ fun HomeScreen(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ShortcutCard(
-                title = stringResource(R.string.shortcut_monitor),
-                icon = { Icon(Icons.Default.Visibility, contentDescription = null) },
-                onClick = onOpenMonitor,
-                modifier = Modifier.weight(1f),
-            )
-            ShortcutCard(
-                title = stringResource(R.string.shortcut_zip),
-                icon = { Icon(Icons.Default.Download, contentDescription = null) },
-                onClick = onOpenDownloads,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ShortcutCard(
-                title = stringResource(R.string.shortcut_archive),
-                icon = { Icon(Icons.Default.Archive, contentDescription = null) },
-                onClick = onOpenArchive,
-                modifier = Modifier.weight(1f),
-            )
-            ShortcutCard(
-                title = stringResource(R.string.shortcut_schedule),
-                icon = { Icon(Icons.Default.Search, contentDescription = null) },
-                onClick = onOpenMonitor,
-                modifier = Modifier.weight(1f),
-            )
+        Text(stringResource(R.string.home_library), style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 16.dp))
+        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+            Column {
+                ShortcutCard(stringResource(R.string.saved_collections),
+                    { Icon(Icons.Default.Archive, null, tint = MaterialTheme.colorScheme.primary) }, onCollections)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(start = 56.dp))
+                ShortcutCard(stringResource(R.string.shortcut_downloads_label),
+                    { Icon(Icons.Default.Download, null, tint = MaterialTheme.colorScheme.primary) }, onOpenDownloads)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(start = 56.dp))
+                ShortcutCard(stringResource(R.string.shortcut_monitor),
+                    { Icon(Icons.Default.Visibility, null, tint = MaterialTheme.colorScheme.primary) }, onOpenMonitor)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(start = 56.dp))
+                ShortcutCard(stringResource(R.string.shortcut_archive),
+                    { Icon(Icons.Default.Archive, null, tint = MaterialTheme.colorScheme.primary) }, onOpenArchive)
+            }
         }
     }
 }
@@ -213,9 +201,9 @@ private fun ShortcutCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier.clickable(onClick = onClick)) {
+    Surface(modifier = modifier.fillMaxWidth().clickable(onClick = onClick), color = androidx.compose.ui.graphics.Color.Transparent) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             icon()

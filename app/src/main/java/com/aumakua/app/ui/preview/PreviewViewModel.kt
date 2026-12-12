@@ -76,7 +76,7 @@ class PreviewViewModel(
         } catch (e: AppError) {
             if (e is AppError.LoginRequired || e is AppError.PrivateContent ||
                 e is AppError.Deleted || e is AppError.NotFound ||
-                e is AppError.Unknown
+                e is AppError.Unknown || e is AppError.PublicAccessBlocked
             ) {
                 // Fall back to the authenticated path when a session exists.
                 if (container.session.isLoggedIn()) {
@@ -90,7 +90,6 @@ class PreviewViewModel(
     }
 
     private fun resolveStory(parsed: LinkParser.Parsed.Story): State {
-        if (!container.session.isLoggedIn()) return State.Failed(AppError.LoginRequired)
         val stories = container.sessionApi.activeStories(parsed.username)
         val story = stories.find { it.mediaId == parsed.mediaId }
             ?: return State.Failed(AppError.ExpiredStory)
@@ -98,7 +97,6 @@ class PreviewViewModel(
     }
 
     private fun resolveHighlight(parsed: LinkParser.Parsed.Highlight): State {
-        if (!container.session.isLoggedIn()) return State.Failed(AppError.LoginRequired)
         val media = container.sessionApi.highlightMedia(parsed.highlightId)
         if (media.isEmpty()) return State.Failed(AppError.NotFound)
         // Show the whole highlight as one collection so the user can pick items.

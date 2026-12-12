@@ -1,0 +1,177 @@
+package com.aumakua.app.engine
+
+import com.aumakua.app.core.AppError
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.FormBody
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+
+/** Independent anonymous web session. No saved account cookies, proxy services or API secrets.
+ * Public endpoints may still deny a connection: denial is not "not found" or successful empty data. */
+class PublicInstagramClient(
+    private val client: OkHttpClient = guestClient(),
+    private val web: String = "https://www.instagram.com",
+    private val mobile: String = "https://i.instagram.com",
+) {
+    companion object {
+        fun guestClient(): OkHttpClient = Http.client.newBuilder().cookieJar(object : CookieJar {
+            private val cookies = mutableListOf<Cookie>()
+            @Synchronized override fun saveFromResponse(url: HttpUrl, incoming: List<Cookie>) {
+                incoming.forEach { next ->
+                    cookies.removeAll { it.name == next.name && it.domain == next.domain && it.path == next.path }
+                    cookies.add(next)
+                }
+            }
+            @Synchronized override fun loadForRequest(url: HttpUrl): List<Cookie> =
+                cookies.filter { it.expiresAt > System.currentTimeMillis() && it.matches(url) }
+        }).build()
+
+        internal fun module(html: String, name: String): JSONObject? {
+            val marker = Regex("\\[\\s*\"${Regex.escape(name)}\"\\s*,\\s*\\[.*?]\\s*,\\s*(\\{)")
+                .find(html) ?: return null
+            return runCatching { JSONTokener(html.substring(marker.groups[1]!!.range.first)).nextValue() as? JSONObject }.getOrNull()
+        }
+        internal fun findObject(value: Any?, matches: (JSONObject) -> Boolean, depth: Int = 0): JSONObject? {
+            if (depth > 80) return null
+            when (value) {
+                is JSONObject -> {
+                    if (matches(value)) return value
+                    val keys = value.keys()
+                    while (keys.hasNext()) findObject(value.opt(keys.next()), matches, depth + 1)?.let { return it }
+                }
+                is JSONArray -> for (i in 0 until value.length()) findObject(value.opt(i), matches, depth + 1)?.let { return it }
+            }
+            return null
+        }
+    }
+    private var context = ""
+    private var referer = "$web/"
+
+    private fun headers(mobileRequest: Boolean = false): Map<String, String> = buildMap {
+        put("User-Agent", if (mobileRequest) Http.MOBILE_USER_AGENT else Http.WEB_USER_AGENT)
+        put("Accept", "*/*")
+        put("Accept-Language", "en-US,en;q=0.9")
+        put("Referer", referer)
+        put("X-IG-App-ID", Http.WEB_APP_ID)
+        put("X-ASBD-ID", "129477")
+        put("X-Requested-With", "XMLHttpRequest")
+        put("Sec-Fetch-Site", "same-origin")
+        put("Sec-Fetch-Mode", "cors")
+        put("Sec-Fetch-Dest", "empty")
+        module(context, "LSD")?.optString("token")?.takeIf { it.isNotBlank() }?.let { put("X-FB-LSD", it) }
+        val cookie = client.cookieJar.loadForRequest(web.toHttpUrl())
+            .firstOrNull { it.name == "csrftoken" }?.value
+        val csrf = cookie ?: module(context, "InstagramSecurityConfig")?.optString("csrf_token")
+        csrf?.takeIf { it.isNotBlank() }?.let { put("X-CSRFToken", it) }
+    }
+    private fun request(path: String, stage: String, values: Map<String, String>? = null, isMobile: Boolean = false): String {
+        val url = (if (isMobile) mobile else web) + path
+        val request = Request.Builder().url(url)
+        headers(isMobile).forEach { (key, value) -> request.header(key, value) }
+        if (values != null) request.post(FormBody.Builder().apply { values.forEach { (key, value) -> add(key, value) } }.build())
+        return client.newCall(request.build()).execute().use { response ->
+            if (response.code == 429) throw AppError.RateLimited
+            if (response.code == 401 || response.code == 403 || response.request.url.encodedPath.startsWith("/accounts/login"))
+                throw AppError.PublicAccessBlocked(stage)
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw AppError.fromHttp(response.code, body)
+            body
+        }
+    }
+    @Synchronized fun prepare(path: String): String {
+        referer = web + path
+        val html = request(path, "guest-bootstrap")
+        context = html
+        // Some guest cookies are delivered as bootstrap config rather than Set-Cookie.
+        val config = module(html, "InstagramSecurityConfig")
+        val site = module(html, "PolarisSiteData")
+        val origin = web.toHttpUrl()
+        val values = mapOf("csrftoken" to config?.optString("csrf_token"),
+            "ig_did" to site?.optString("device_id"), "mid" to site?.optString("machine_id"))
+        client.cookieJar.saveFromResponse(origin, values.mapNotNull { (name, value) ->
+            value?.takeIf { it.isNotBlank() && it != "null" }?.let {
+                Cookie.Builder().name(name).value(it).hostOnlyDomain(origin.host).path("/").build()
+            }
+        })
+        return html
+    }
+    private fun json(path: String, stage: String, values: Map<String, String>? = null, isMobile: Boolean = false): JSONObject {
+        val body = request(path, stage, values, isMobile).removePrefix("for (;;);")
+        val root = runCatching { JSONObject(body) }.getOrElse { throw AppError.PublicAccessBlocked(stage) }
+        if (root.optString("status") == "fail" || root.has("errors")) throw AppError.PublicAccessBlocked(stage)
+        return root
+    }
+    private fun graph(id: String, friendly: String, variables: JSONObject): JSONObject {
+        val values = mutableMapOf("doc_id" to id, "variables" to variables.toString(),
+            "fb_api_caller_class" to "RelayModern", "fb_api_req_friendly_name" to friendly,
+            "server_timestamps" to "true", "__a" to "1", "__user" to "0", "av" to "0")
+        module(context, "LSD")?.optString("token")?.takeIf { it.isNotBlank() }?.let { values["lsd"] = it }
+        module(context, "SiteData")?.let { site ->
+            for (key in listOf("__spin_r", "__spin_b", "__spin_t")) if (site.has(key)) values[key] = site.optString(key)
+            if (site.has("hsi")) values["__hsi"] = site.optString("hsi")
+        }
+        return json("/graphql/query", friendly, values)
+    }
+    @Synchronized fun profile(username: String): JSONObject {
+        require(LinkParser.looksLikeUsername(username) == username)
+        try { prepare("/$username/") } catch (e: AppError) { if (e is AppError.RateLimited) throw e }
+        try {
+            val root = json("/api/v1/users/web_profile_info/?username=$username", "public-profile")
+            findObject(root, { it.optString("username").equals(username, true) && it.has("is_private") })?.let { return it }
+        } catch (e: AppError) { if (e is AppError.RateLimited) throw e }
+        val search = graph("26347858941511777", "PolarisSearchBoxRefetchableQuery", JSONObject()
+            .put("hasQuery", true).put("query", username))
+        val user = findObject(search, { it.optString("username").equals(username, true) && (it.has("id") || it.has("pk")) })
+            ?: throw AppError.NotFound
+        val id = user.optString("pk").ifBlank { user.optString("id") }
+        val root = graph("28036671149327607", "PolarisProfilePageContentQuery", JSONObject()
+            .put("id", id).put("enable_integrity_filters", true).put("render_surface", "PROFILE")
+            .put("__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider", true)
+            .put("__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider", false)
+            .put("__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider", false)
+            .put("__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider", false)
+            .put("__relay_internal__pv__PolarisShortDramaEnabledrelayprovider", false))
+        return findObject(root, { it.optString("username").equals(username, true) && it.has("is_private") })
+            ?: throw AppError.PublicAccessBlocked("profile-payload")
+    }
+    @Synchronized fun post(code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo {
+        val parser = EmbedResolver(this)
+        for (path in listOf("/p/$code/", LinkParser.embedPath(code, kind))) {
+            try { parser.postFromHtml(prepare(path), code, kind)?.let { return it } }
+            catch (e: AppError) { if (e is AppError.RateLimited) throw e }
+        }
+        try {
+            val id = LinkParser.mediaIdFromShortcode(code)
+            parser.postFromJson(json("/api/v1/media/$id/info/", "public-media-info", isMobile = true), code, kind)?.let { return it }
+        } catch (e: AppError) { if (e is AppError.RateLimited) throw e }
+        for ((id, name, variables) in listOf(
+            Triple("8845758582119845", "PolarisPostActionLoadPostQueryQuery", JSONObject().put("shortcode", code)
+                .put("fetch_tagged_user_count", JSONObject.NULL).put("hoisted_comment_id", JSONObject.NULL).put("hoisted_reply_id", JSONObject.NULL)),
+            Triple("27130156389949648", "PolarisLoggedOutDesktopWWWPostRootContentQuery", JSONObject().put("media_id", LinkParser.mediaIdFromShortcode(code))),
+        )) {
+            try { parser.postFromJson(graph(id, name, variables), code, kind)?.let { return it } }
+            catch (e: AppError) { if (e is AppError.RateLimited) throw e }
+        }
+        throw AppError.PublicAccessBlocked("public-media-strategies")
+    }
+    @Synchronized fun feed(userId: String, cursor: String?): JSONObject {
+        val vars = JSONObject().put("id", userId).put("first", 50).put("after", cursor ?: JSONObject.NULL)
+        val query = java.net.URLEncoder.encode(vars.toString(), "UTF-8")
+        val root = json("/graphql/query/?query_hash=e7e2f4da4b02303f74f0841279e52d76&variables=$query", "public-feed")
+        val timeline = findObject(root, { it.has("edges") && it.has("page_info") })
+            ?: throw AppError.PublicAccessBlocked("public-feed-payload")
+        val edges = timeline.getJSONArray("edges")
+        val info = timeline.getJSONObject("page_info")
+        return JSONObject().put("items", JSONArray().apply {
+            for (i in 0 until edges.length()) put(edges.getJSONObject(i).getJSONObject("node"))
+        }).put("more_available", info.optBoolean("has_next_page"))
+            .put("next_max_id", info.optString("end_cursor"))
+    }
+    @Synchronized fun publicJson(path: String): JSONObject = json(path, "public-profile-media")
+}

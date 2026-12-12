@@ -43,10 +43,13 @@ fun GlassBackdrop(
                 val offset = sourceOrigin - origin
                 translate(offset.x, offset.y) { drawLayer(backdrop) }
             })
-        Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(
-            Color.White.copy(alpha = 0.23f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.16f),
-        ))).border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.85f),
-            Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.48f))), shape))
+        val dark = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() < 0.2f
+        val tint = androidx.compose.material3.MaterialTheme.colorScheme.surface
+        Box(Modifier.matchParentSize().background(tint.copy(alpha = if (dark) 0.76f else 0.82f))
+            .border(0.5.dp, Brush.verticalGradient(listOf(
+                Color.White.copy(alpha = if (dark) 0.24f else 0.95f),
+                if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f),
+            )), shape))
         content()
     }
 }

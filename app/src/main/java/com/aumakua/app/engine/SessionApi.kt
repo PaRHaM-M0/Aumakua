@@ -12,7 +12,7 @@ import java.io.IOException
  * they are unofficial and may change — every failure is mapped to a typed
  * [AppError] so the UI can explain it honestly.
  */
-class SessionApi(private val session: SessionStore) {
+class SessionApi(private val session: SessionStore, private val publicClient: PublicInstagramClient = PublicInstagramClient()) {
 
     data class Profile(
         val id: String,
@@ -23,6 +23,8 @@ class SessionApi(private val session: SessionStore) {
         val mediaCount: Long?,
         val biography: String = "",
         val externalUrl: String = "",
+        val followerCount: Long? = null,
+        val followingCount: Long? = null,
     )
 
     private fun requireSession(): SessionStore.Session =
@@ -104,21 +106,12 @@ class SessionApi(private val session: SessionStore) {
     // ------------------------------------------------------------------
 
     fun profileByUsername(username: String): Profile {
-        val json = getJson(
-            "https://i.instagram.com/api/v1/users/web_profile_info/?username=${java.net.URLEncoder.encode(username, "UTF-8")}",
-            public = true,
-        )
-        val user = json.optJSONObject("data")?.optJSONObject("user")
-            ?: json.optJSONObject("user")
-            ?: run {
-                val msg = json.optString("message")
-                if (msg.contains("not found") || msg.contains("user_not_found")) {
-                    throw AppError.NotFound
-                }
-                if (msg.isNotBlank()) throw AppError.Unknown(msg)
-                throw AppError.NotFound
-            }
-        return parseProfile(user, username)
+        val clean = LinkParser.profileUsername(username)?.lowercase() ?: throw AppError.InvalidLink(username)
+        try { return ProfileParser.parse(publicClient.profile(clean), clean) }
+        catch (e: AppError) { if (!session.isLoggedIn() || e is AppError.RateLimited) throw e }
+        val json = getJson("https://www.instagram.com/api/v1/users/web_profile_info/?username=$clean")
+        return ProfileParser.parse(json.optJSONObject("data")?.optJSONObject("user")
+            ?: json.optJSONObject("user") ?: throw AppError.NotFound, clean)
     }
 
     fun profileById(id: String): Profile {
@@ -126,30 +119,7 @@ class SessionApi(private val session: SessionStore) {
         return parseProfile(json.optJSONObject("user") ?: throw AppError.NotFound, "")
     }
 
-    private fun parseProfile(user: JSONObject, username: String): Profile {
-        val id = user.optString("id").ifBlank { user.optString("pk") }
-        if (id.isBlank() || !id.all { it.isDigit() }) throw AppError.Unknown("Missing Instagram profile identity")
-        return Profile(
-            id = id,
-            username = user.optString("username").ifBlank { username },
-            fullName = user.optString("full_name").takeIf { it.isNotBlank() },
-            avatarUrl = user.optString("profile_pic_url_hd")
-                .takeIf { it.isNotBlank() }
-                ?: user.optString("profile_pic_url").takeIf { it.isNotBlank() },
-            isPrivate = user.optBoolean("is_private", false),
-            biography = user.optString("biography"),
-            externalUrl = buildList {
-                user.optString("external_url").takeIf { it.isNotBlank() && it != "null" }?.let { add(it) }
-                user.optJSONArray("bio_links")?.let { links ->
-                    for (i in 0 until links.length()) links.optJSONObject(i)?.optString("url")
-                        ?.takeIf { it.isNotBlank() }?.let { add(it) }
-                }
-            }.distinct().sorted().joinToString("\n"),
-            mediaCount = user.optJSONObject("edge_owner_to_timeline_media")
-                ?.optLong("count")
-                ?: if (user.has("media_count")) user.optLong("media_count") else null,
-        )
-    }
+    private fun parseProfile(user: JSONObject, username: String): Profile = ProfileParser.parse(user, username)
 
     /** Recent posts of a profile (up to [limit], newest first). */
     fun recentPosts(username: String, limit: Int = 50): List<PostInfo> {
@@ -192,8 +162,12 @@ class SessionApi(private val session: SessionStore) {
     }
 
     /** Entire available profile feed, following server cursors without an app-imposed cap. */
-    fun allPosts(username: String): List<PostInfo> =
-        mobileFeedPosts(profileByUsername(username).id, Int.MAX_VALUE, username)
+    fun allPosts(username: String): List<PostInfo> = allPosts(profileByUsername(username))
+
+    fun allPosts(profile: Profile): List<PostInfo> {
+        if (profile.isPrivate) throw AppError.PrivateContent
+        return mobileFeedPosts(profile.id, Int.MAX_VALUE, profile.username)
+    }
 
     fun monitorPosts(profile: Profile, baseline: String?, firstCheck: Boolean): List<PostInfo> =
         mobileFeedPosts(profile.id, if (firstCheck) 50 else Int.MAX_VALUE, profile.username, baseline)
@@ -205,9 +179,9 @@ class SessionApi(private val session: SessionStore) {
         var cursor: String? = null
         do {
             val suffix = cursor?.let { "&max_id=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: ""
-            val json = getJson(
+            val json = if (!session.isLoggedIn()) publicClient.feed(userId, cursor) else getJson(
                 "https://i.instagram.com/api/v1/feed/user/$userId/?count=${minOf(limit, 50)}$suffix",
-                web = false, public = true,
+                web = false,
             )
             val items = json.optJSONArray("items") ?: throw AppError.Unknown("Missing feed items")
             for (i in 0 until items.length()) {
@@ -281,10 +255,10 @@ class SessionApi(private val session: SessionStore) {
 
     fun activeStories(username: String): List<StoryItem> {
         val profile = profileByUsername(username)
-        val json = getJson(
-            "https://i.instagram.com/api/v1/feed/user/${profile.id}/story/",
-            web = false,
-        )
+        if (profile.isPrivate) throw AppError.PrivateContent
+        val json = if (!session.isLoggedIn()) publicClient.publicJson("/api/v1/feed/user/${profile.id}/story/") else getJson(
+            "https://i.instagram.com/api/v1/feed/user/${profile.id}/story/", web = false)
+        if (!json.has("reel")) throw AppError.PublicAccessBlocked("story-payload")
         val reel = json.optJSONObject("reel") ?: return emptyList()
         val items = reel.optJSONArray("items") ?: return emptyList()
         val out = mutableListOf<StoryItem>()
@@ -318,10 +292,9 @@ class SessionApi(private val session: SessionStore) {
 
     fun highlights(username: String): List<Highlight> {
         val profile = profileByUsername(username)
-        val json = getJson(
-            "https://i.instagram.com/api/v1/highlights/${profile.id}/highlights/",
-            web = false,
-        )
+        if (profile.isPrivate) throw AppError.PrivateContent
+        val json = if (!session.isLoggedIn()) publicClient.publicJson("/api/v1/highlights/${profile.id}/highlights/") else getJson(
+            "https://i.instagram.com/api/v1/highlights/${profile.id}/highlights/", web = false)
         val items = json.optJSONArray("items") ?: return emptyList()
         val out = mutableListOf<Highlight>()
         for (i in 0 until items.length()) {
@@ -344,10 +317,8 @@ class SessionApi(private val session: SessionStore) {
     }
 
     fun highlightMedia(highlightId: String): List<PostInfo> {
-        val json = getJson(
-            "https://i.instagram.com/api/v1/feed/reels_media/?reel_ids=highlight:$highlightId",
-            web = false,
-        )
+        val path = "/api/v1/feed/reels_media/?reel_ids=highlight:$highlightId"
+        val json = if (!session.isLoggedIn()) publicClient.publicJson(path) else getJson("https://i.instagram.com$path", web = false)
         val reel = json.optJSONObject("reels")?.optJSONObject("highlight:$highlightId")
             ?: json.optJSONArray("reels_media")?.let { array ->
                 (0 until array.length()).mapNotNull { array.optJSONObject(it) }

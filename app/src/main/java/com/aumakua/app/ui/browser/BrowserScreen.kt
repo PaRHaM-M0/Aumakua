@@ -51,7 +51,7 @@ fun BrowserScreen(
     val loggedIn = container.session.isLoggedIn()
 
     fun fetch(kind: String, id: String? = null) {
-        if (busy) return
+        if (busy || (profile?.isPrivate == true && kind in setOf("stories", "highlights", "highlight"))) return
         tab = kind
         selected = emptySet()
         posts = emptyList()
@@ -65,8 +65,10 @@ fun BrowserScreen(
                         "posts" -> {
                             val p = container.sessionApi.profileByUsername(username!!)
                             withContext(Dispatchers.Main) { profile = p }
-                            val media = container.sessionApi.allPosts(p.username)
-                            withContext(Dispatchers.Main) { profile = p; posts = media }
+                            if (!p.isPrivate) {
+                                val media = container.sessionApi.allPosts(p)
+                                withContext(Dispatchers.Main) { posts = media }
+                            }
                         }
                         "stories" -> {
                             val media = container.sessionApi.activeStories(username!!).map {
@@ -129,13 +131,35 @@ fun BrowserScreen(
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         AsyncImage(p.avatarUrl, null, Modifier.size(84.dp))
                         Text(p.fullName ?: p.username, style = MaterialTheme.typography.headlineMedium)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            listOf(p.mediaCount to R.string.profile_posts, p.followerCount to R.string.profile_followers,
+                                p.followingCount to R.string.profile_following).forEach { (value, label) ->
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(value?.let { java.text.NumberFormat.getIntegerInstance().format(it) } ?: "—",
+                                        style = MaterialTheme.typography.titleLarge)
+                                    Text(stringResource(label), style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        if (p.isPrivate) Text(stringResource(R.string.profile_private), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedButton(onClick = {
+                            val avatar = p.avatarUrl ?: return@OutlinedButton
+                            download(listOf(PostInfo(mediaId = "avatar:${p.id}", shortcode = null,
+                                permalink = "https://www.instagram.com/${p.username}/", type = com.aumakua.app.engine.PostType.POST,
+                                caption = null, takenAt = null, receivedAt = System.currentTimeMillis(),
+                                ownerUsername = p.username, ownerUrl = "https://www.instagram.com/${p.username}/",
+                                likeCount = null, commentCount = null, viewCount = null, location = null,
+                                taggedUsers = emptyList(), hashtags = emptyList(), thumbUrl = avatar,
+                                items = listOf(com.aumakua.app.engine.MediaItem(1, false, avatar, emptyList(), "avatar:${p.id}")))), false)
+                        }, enabled = !busy && p.avatarUrl != null) { Text(stringResource(R.string.profile_download_avatar)) }
                         Text(p.biography)
                         if (p.externalUrl.isNotBlank()) Text(p.externalUrl, color = MaterialTheme.colorScheme.primary)
                         Button(onClick = { onMonitor(p.username) }) { Text(stringResource(R.string.watch_start)) }
                     }
                 }
             } }
-            if (username != null) item {
+            if (username != null && profile?.isPrivate == false) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("posts" to R.string.watch_posts, "stories" to R.string.watch_stories,
                         "highlights" to R.string.watch_highlights).forEach { (key, label) ->
@@ -149,7 +173,7 @@ fun BrowserScreen(
                 Text(errorMessage(e), color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { fetch(tab, collectionId) }) { Text(stringResource(R.string.browser_retry)) }
             } }
-            if (!loggedIn) item {
+            if (!loggedIn && profile?.isPrivate != true) item {
                 Text(stringResource(R.string.browser_login_hint), style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = onLogin) { Text(stringResource(R.string.browser_login)) }
             }
@@ -204,7 +228,7 @@ fun BrowserScreen(
                     }
                 }
             }
-            if (!busy && error == null && posts.isEmpty() && highlights.isEmpty() && tab != "collections") item {
+            if (profile?.isPrivate != true && !busy && error == null && posts.isEmpty() && highlights.isEmpty() && tab != "collections") item {
                 Text(stringResource(R.string.browser_empty))
             }
         }

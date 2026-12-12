@@ -29,54 +29,39 @@ import com.aumakua.app.core.SettingsRepository
 
 val LocalLiquidGlass = staticCompositionLocalOf { false }
 
-// Stable white and wine-red brand palette, independent of wallpaper colors.
-private val BrandPrimary = Color(0xFF990B22)
-private val BrandOnPrimary = Color(0xFFFFFFFF)
-private val BrandPrimaryContainer = Color(0xFFFFE9EC)
-private val BrandOnPrimaryContainer = Color(0xFF40000C)
-private val BrandSecondary = Color(0xFF76565B)
-private val BrandTertiary = Color(0xFFA44151)
-
-private val LightColors = lightColorScheme(
-    primary = BrandPrimary,
-    onPrimary = BrandOnPrimary,
-    primaryContainer = BrandPrimaryContainer,
-    onPrimaryContainer = BrandOnPrimaryContainer,
-    secondary = BrandSecondary,
-    tertiary = BrandTertiary,
-    background = Color(0xFFFAF9F8),
-    surface = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF251B1D),
-    onSurface = Color(0xFF251B1D),
-    surfaceVariant = Color(0xFFF4ECEE),
-    onSurfaceVariant = Color(0xFF705D62),
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFFFFCFC),
-    surfaceContainer = Color(0xFFF8F3F3),
-    surfaceContainerHigh = Color(0xFFF4EEEE),
-    surfaceContainerHighest = Color(0xFFEFE7E8),
-    outline = Color(0xFF9B858B),
-    outlineVariant = Color(0xFFE4DADC),
-)
-
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFFFFB3BF),
-    onPrimary = Color(0xFF5F0014),
-    primaryContainer = Color(0xFF80051E),
-    onPrimaryContainer = Color(0xFFFFE9EC),
-    secondary = Color(0xFFE6BDC4),
-    tertiary = Color(0xFFFFB3BF),
-    background = Color(0xFF171315),
-    surface = Color(0xFF211A1D),
-    surfaceVariant = Color(0xFF3C2E33),
-    onSurface = Color(0xFFF8EDEF),
-    onBackground = Color(0xFFF8EDEF),
-    onSurfaceVariant = Color(0xFFDCC5CB),
-    surfaceContainerLowest = Color(0xFF120F11),
-    surfaceContainerLow = Color(0xFF211A1D),
-    surfaceContainer = Color(0xFF291F23),
-    surfaceContainerHigh = Color(0xFF33262B),
-    surfaceContainerHighest = Color(0xFF3C2E33),
+/** Neutral Music-like semantic colors. Every Material slot used by controls is explicit. */
+internal fun musicColors(dark: Boolean) = if (dark) darkColorScheme(
+    primary = Color(0xFFFF375F), onPrimary = Color.White,
+    primaryContainer = Color(0xFF392027), onPrimaryContainer = Color(0xFFFFB4C3),
+    secondary = Color(0xFFABABAF), onSecondary = Color.Black,
+    secondaryContainer = Color(0xFF353537), onSecondaryContainer = Color(0xFFF5F5F7),
+    tertiary = Color(0xFFFF375F), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFF392027), onTertiaryContainer = Color.White,
+    background = Color(0xFF000000), onBackground = Color(0xFFF5F5F7),
+    surface = Color(0xFF1C1C1E), onSurface = Color(0xFFF5F5F7),
+    surfaceVariant = Color(0xFF2C2C2E), onSurfaceVariant = Color(0xFFB2B2B8),
+    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF151517),
+    surfaceContainer = Color(0xFF1C1C1E), surfaceContainerHigh = Color(0xFF242426),
+    surfaceContainerHighest = Color(0xFF2C2C2E),
+    outline = Color(0xFF68686C), outlineVariant = Color(0xFF38383A),
+    inverseSurface = Color(0xFFF2F2F7), inverseOnSurface = Color(0xFF161618),
+    inversePrimary = Color(0xFFB90B32), surfaceTint = Color.Transparent,
+) else lightColorScheme(
+    primary = Color(0xFFBD1035), onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFE8ED), onPrimaryContainer = Color(0xFF8C0928),
+    secondary = Color(0xFF636368), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE8E8ED), onSecondaryContainer = Color(0xFF1C1C1E),
+    tertiary = Color(0xFFBD1035), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFFE8ED), onTertiaryContainer = Color(0xFF8C0928),
+    background = Color(0xFFF9F9FB), onBackground = Color(0xFF161618),
+    surface = Color.White, onSurface = Color(0xFF161618),
+    surfaceVariant = Color(0xFFF2F2F7), onSurfaceVariant = Color(0xFF626269),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainer = Color(0xFFF2F2F7), surfaceContainerHigh = Color(0xFFEDEDF2),
+    surfaceContainerHighest = Color(0xFFE5E5EA),
+    outline = Color(0xFF8E8E93), outlineVariant = Color(0xFFD8D8DE),
+    inverseSurface = Color(0xFF1C1C1E), inverseOnSurface = Color(0xFFF5F5F7),
+    inversePrimary = Color(0xFFFF6684), surfaceTint = Color.Transparent,
 )
 
 /** Barlow for Latin, with bundled Vazirmatn glyph fallback for Persian. */
@@ -135,28 +120,14 @@ fun AumakuaTheme(
             }
         }
     }
-    val glass = mode == SettingsRepository.ThemeMode.LIQUID_GLASS
-    val palette = if (dark) DarkColors else LightColors
-    val colors = if (glass) palette.copy(
-        background = Color.Transparent,
-        surface = palette.surface.copy(alpha = 0.82f),
-        surfaceVariant = palette.surfaceVariant.copy(alpha = 0.72f),
-        surfaceContainerLow = palette.surface.copy(alpha = 0.62f),
-        surfaceContainer = palette.surface.copy(alpha = 0.66f),
-        surfaceContainerHigh = palette.surface.copy(alpha = 0.70f),
-        surfaceContainerHighest = palette.surface.copy(alpha = 0.74f),
-    ) else palette
-    CompositionLocalProvider(LocalLiquidGlass provides glass) {
-        Box(Modifier.fillMaxSize().background(
-            Brush.linearGradient(if (glass) {
-                if (dark) listOf(Color(0xFF211A20), Color(0xFF452132), Color(0xFF16191F))
-                else listOf(Color(0xFFFFFDFC), Color(0xFFF9DFE5), Color(0xFFE9EFF8), Color.White)
-            } else listOf(palette.background, palette.background)),
-        )) {
-            MaterialTheme(colorScheme = colors, typography = brandedTypography(),
-                shapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(14.dp),
-                    medium = RoundedCornerShape(22.dp), large = RoundedCornerShape(28.dp), extraLarge = RoundedCornerShape(36.dp)),
-                content = content)
+    // Glass is a control material in both appearances, not a separate purple theme.
+    val colors = musicColors(dark)
+    CompositionLocalProvider(LocalLiquidGlass provides true) {
+        MaterialTheme(colorScheme = colors, typography = brandedTypography(),
+            shapes = Shapes(extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
+                medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(30.dp))) {
+            androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = colors.background,
+                contentColor = colors.onBackground, content = content)
         }
     }
 }

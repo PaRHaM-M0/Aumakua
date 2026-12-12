@@ -182,7 +182,7 @@
     <string name="settings_lang_system">پیروی از سیستم</string>
     <string name="settings_lang_fa">فارسی</string>
     <string name="settings_lang_en">انگلیسی</string>
-    <string name="settings_theme">ظاهر</string>
+    <string name="settings_theme">ظاهر · لیکوئید گلس</string>
     <string name="settings_theme_system">پیروی از سیستم</string>
     <string name="settings_theme_light">روشن</string>
     <string name="settings_theme_dark">تیره</string>
@@ -268,7 +268,7 @@
     <string name="browser_back">بازگشت</string>
     <string name="browser_retry">تلاش دوباره</string>
     <string name="browser_login">ورود به اینستاگرام</string>
-    <string name="browser_login_hint">دریافت پست عمومی بدون ورود امتحان می‌شود. استوری و کالکشن ذخیره‌شده به ورود نیاز دارند. اینستاگرام ممکن است درخواست‌های دیگر را هم محدود کند.</string>
+    <string name="browser_login_hint">درخواست عمومی بدون حساب شما امتحان می‌شود. اینستاگرام ممکن است آن را محدود کند؛ برای پروفایل عمومی ورود اجباری نیست. کالکشن‌های ذخیره‌شده به حساب خودتان نیاز دارند.</string>
     <string name="browser_count">%1$d پست</string>
     <string name="browser_select_all">انتخاب / لغو انتخاب همه</string>
     <string name="browser_zip">دانلود ZIP</string>
@@ -277,8 +277,16 @@
     <string name="glass_theme">لیکوئید گلس</string>
     <string name="watch_notes">نوت جدید (قابل‌مشاهده برای حساب شما)</string>
 <string name="home_hero">دیدنی‌ها را نگه دار.</string>
-<string name="home_subtitle">پست، استوری و کالکشن را مرور کن؛ مدیا را همراه با کپشن ذخیره کن.</string>
+<string name="home_subtitle">یک پروفایل پیدا کنید یا لینک اینستاگرام را بررسی کنید.</string>
 <string name="watch_options">انتخاب موارد پایش</string>
 <string name="watch_removed_highlights">%1$d هایلایت حذف شد</string>
 <string name="saved_all">همهٔ ذخیره‌شده‌ها</string>
+    <string name="err_public_access_blocked">اینستاگرام دسترسی بدون ورود را روی این اتصال رد کرد؛ مدیایی دریافت نشد. بعداً دوباره امتحان کنید یا از سشن حساب خودتان استفاده کنید. عمومی بودن حساب، دسترسی ناشناس همهٔ مسیرها را تضمین نمی‌کند.</string>
+    <string name="profile_posts">پست</string>
+    <string name="profile_followers">دنبال‌کننده</string>
+    <string name="profile_following">دنبال‌شونده</string>
+    <string name="profile_private">این حساب خصوصی است. فقط اطلاعات عمومی پروفایل و عکس پروفایلِ قابل‌دسترسی نمایش داده می‌شود.</string>
+    <string name="profile_download_avatar">ذخیرهٔ عکس پروفایل با بالاترین کیفیت موجود</string>
+    <string name="home_library">کتابخانهٔ شما</string>
+    <string name="shortcut_downloads_label">دانلودها</string>
 </resources>

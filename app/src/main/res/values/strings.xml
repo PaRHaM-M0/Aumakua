@@ -182,7 +182,7 @@
     <string name="settings_lang_system">Follow system</string>
     <string name="settings_lang_fa">Persian</string>
     <string name="settings_lang_en">English</string>
-    <string name="settings_theme">Theme</string>
+    <string name="settings_theme">Appearance · Liquid Glass</string>
     <string name="settings_theme_system">Follow system</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
@@ -268,7 +268,7 @@
     <string name="browser_back">Back</string>
     <string name="browser_retry">Retry</string>
     <string name="browser_login">Sign in to Instagram</string>
-    <string name="browser_login_hint">Public posts are attempted without sign-in. Stories and saved collections need your Instagram session. Instagram may restrict other requests.</string>
+    <string name="browser_login_hint">Public requests are tried without your account. Instagram may still restrict access; signing in is optional for public profiles. Saved collections require your own account.</string>
     <string name="browser_count">%1$d media posts</string>
     <string name="browser_select_all">Select / deselect all</string>
     <string name="browser_zip">Download ZIP</string>
@@ -277,8 +277,16 @@
     <string name="glass_theme">Liquid Glass</string>
     <string name="watch_notes">New Notes (visible to your account)</string>
 <string name="home_hero">Keep what inspires you.</string>
-<string name="home_subtitle">Preview posts, stories and collections. Save the media, keep the context.</string>
+<string name="home_subtitle">Find a profile or preview an Instagram link.</string>
 <string name="watch_options">Watch options</string>
 <string name="watch_removed_highlights">%1$d highlights removed</string>
 <string name="saved_all">All saved</string>
+    <string name="err_public_access_blocked">Instagram declined anonymous access from this connection. No media was returned. Retry later or use your own Instagram session; a public account does not guarantee every endpoint allows anonymous access.</string>
+    <string name="profile_posts">Posts</string>
+    <string name="profile_followers">Followers</string>
+    <string name="profile_following">Following</string>
+    <string name="profile_private">This account is private. Only its public profile information and available profile photo are shown.</string>
+    <string name="profile_download_avatar">Save highest available profile photo</string>
+    <string name="home_library">Your library</string>
+    <string name="shortcut_downloads_label">Downloads</string>
 </resources>
