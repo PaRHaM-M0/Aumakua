@@ -143,7 +143,13 @@ object Packagers {
     }
 
     fun captionFileName(index: Int, total: Int): String =
-        if (total <= 1) "caption.txt" else "caption_${index + 1}.txt"
+        "${index + 1}.txt"
+
+    /** One-based post number, with a slide sub-number for carousels. */
+    fun zipMediaFileName(postIndex: Int, itemIndex: Int, itemCount: Int, original: String): String {
+        val stem = if (itemCount > 1) "${postIndex + 1}_${itemIndex + 1}" else "${postIndex + 1}"
+        return "$stem.${original.substringAfterLast('.', "bin")}"
+    }
 
     // ------------------------------------------------------------------
     // manifest.json
@@ -207,11 +213,16 @@ object Packagers {
         fileNames: List<List<String>>,
         rootName: String,
     ) {
+        require(posts.size == files.size && posts.size == fileNames.size)
+        val numberedNames = fileNames.mapIndexed { pi, names ->
+            require(names.size == files[pi].size)
+            names.mapIndexed { ii, name -> zipMediaFileName(pi, ii, names.size, name) }
+        }
         ZipOutputStream(out.buffered()).use { zip ->
             // Media files
             files.forEachIndexed { pi, paths ->
                 paths.forEachIndexed { fi, path ->
-                    val name = fileNames[pi][fi]
+                    val name = numberedNames[pi][fi]
                     zip.putNextEntry(ZipEntry("$rootName/$name"))
                     java.io.File(path).inputStream().use { it.copyTo(zip) }
                     zip.closeEntry()
@@ -219,18 +230,17 @@ object Packagers {
             }
             // Captions
             posts.forEachIndexed { i, p ->
-                if (p.caption.isNullOrBlank()) return@forEachIndexed
                 zip.putNextEntry(ZipEntry("$rootName/${captionFileName(i, posts.size)}"))
                 zip.write(captionText(p).toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
             // Manifests
             zip.putNextEntry(ZipEntry("$rootName/manifest.csv"))
-            zip.write(manifestCsv(posts, fileNames).toByteArray(Charsets.UTF_8))
+            zip.write(manifestCsv(posts, numberedNames).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
 
             zip.putNextEntry(ZipEntry("$rootName/manifest.json"))
-            zip.write(manifestJson(posts, fileNames).toByteArray(Charsets.UTF_8))
+            zip.write(manifestJson(posts, numberedNames).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
         }
     }

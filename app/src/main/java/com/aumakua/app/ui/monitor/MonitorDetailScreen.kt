@@ -109,7 +109,7 @@ class MonitorDetailViewModel(
                 return@launch
             }
             try {
-                val posts = container.sessionApi.recentPosts(page.username, 12)
+                val posts = withContext(Dispatchers.IO) { container.sessionApi.allPosts(page.username) }
                 val stories = runCatching { container.sessionApi.activeStories(page.username) }
                     .getOrDefault(emptyList())
                 val highlights = runCatching { container.sessionApi.highlights(page.username) }

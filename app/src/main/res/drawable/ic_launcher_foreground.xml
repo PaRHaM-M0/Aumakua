@@ -1,20 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Downward arrow into a tray: "download" motif -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,32 L54,58 M54,58 L44,48 M54,58 L64,48"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="6"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,64 L72,64 L72,72 L36,72 Z"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="0" />
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Edge-to-edge white comes from the adaptive background, not a nested tile. -->
+    <path android:fillColor="@android:color/transparent"
+        android:strokeColor="#990B22" android:strokeWidth="8"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M54,31 L54,60 M44,48 L54,59 L64,48 M44,65 L54,78 L64,65" />
 </vector>

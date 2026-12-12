@@ -70,7 +70,7 @@ object DownloadLauncher {
             .setInputData(
                 Data.Builder()
                     .putLong(DownloadWorker.KEY_TASK_ID, taskId)
-                    .putString(DownloadWorker.KEY_POSTS, postsJson)
+                    // The payload is persisted in the task row; WorkManager Data is capped at 10 KB.
                     .putString(DownloadWorker.KEY_MODE, mode)
                     .putString(DownloadWorker.KEY_QUALITY, quality.name)
                     .putBoolean(DownloadWorker.KEY_NOTIFY, notify)

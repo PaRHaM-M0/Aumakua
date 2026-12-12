@@ -162,26 +162,42 @@ class SessionApi(private val session: SessionStore) {
         return out
     }
 
+    /** Entire available profile feed, following server cursors without an app-imposed cap. */
+    fun allPosts(username: String): List<PostInfo> =
+        mobileFeedPosts(profileByUsername(username).id, Int.MAX_VALUE, username)
+
     private fun mobileFeedPosts(userId: String, limit: Int, username: String): List<PostInfo> {
-        val json = getJson(
-            "https://i.instagram.com/api/v1/feed/user/$userId/?count=$limit",
-            web = false,
-        )
-        val items = json.optJSONArray("items") ?: return emptyList()
         val out = mutableListOf<PostInfo>()
-        for (i in 0 until minOf(items.length(), limit)) {
-            val node = items.getJSONObject(i)
-            val pk = node.optString("pk").ifBlank { node.optString("id") }
-            val code = runCatching { LinkParser.shortcodeFromMediaId(pk) }.getOrDefault("")
-            out.add(
-                EmbedResolver.nodeToPost(
+        val seenMedia = mutableSetOf<String>()
+        val seenCursors = mutableSetOf<String>()
+        var cursor: String? = null
+        do {
+            val suffix = cursor?.let { "&max_id=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: ""
+            val json = getJson(
+                "https://i.instagram.com/api/v1/feed/user/$userId/?count=${minOf(limit, 50)}$suffix",
+                web = false,
+            )
+            val items = json.optJSONArray("items") ?: throw AppError.Unknown("Missing feed items")
+            for (i in 0 until items.length()) {
+                val node = items.getJSONObject(i)
+                val pk = node.optString("pk").ifBlank { node.optString("id") }
+                if (!seenMedia.add(pk)) continue
+                val code = node.optString("code").ifBlank {
+                    runCatching { LinkParser.shortcodeFromMediaId(pk.substringBefore('_')) }.getOrDefault("")
+                }
+                out.add(EmbedResolver.nodeToPost(
                     n = node,
                     permalink = LinkParser.permalink(code, LinkParser.Parsed.Post.Kind.P),
                     code = code,
                     kind = LinkParser.Parsed.Post.Kind.P,
-                ),
-            )
-        }
+                ))
+                if (out.size >= limit) return out
+            }
+            if (!json.optBoolean("more_available")) break
+            cursor = json.optString("next_max_id").takeIf { it.isNotBlank() && it != "null" }
+                ?: throw AppError.Unknown("Missing feed pagination cursor")
+            if (!seenCursors.add(cursor)) throw AppError.Unknown("Repeated feed pagination cursor")
+        } while (true)
         return out
     }
 

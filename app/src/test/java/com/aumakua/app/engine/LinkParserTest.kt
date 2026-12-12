@@ -34,7 +34,7 @@ class LinkParserTest {
     fun `extracts url from messy text`() {
         val text = "Check this https://www.instagram.com/p/AbCdEf123/?igsh=xyz out!"
         val url = LinkParser.extractUrl(text)
-        assertEquals("https://www.instagram.com/p/AbCdEf123/?igsh=xyz", url)
+        assertEquals("https://www.instagram.com/p/AbCdEf123/", url)
         val parsed = LinkParser.parse(text)
         assertTrue(parsed is LinkParser.Parsed.Post)
     }
@@ -111,5 +111,10 @@ class LinkParserTest {
         val p = LinkParser.parse("https://www.instagram.com/share/AbC123/")
         assertTrue(p is LinkParser.Parsed.Share)
         assertEquals("AbC123", (p as LinkParser.Parsed.Share).token)
+    }
+    @Test
+    fun `tracking and fragment are removed from shared reel`() {
+        assertEquals("https://www.instagram.com/reel/DgmmNG4K3iZ/",
+            LinkParser.extractUrl("https://www.instagram.com/reel/DgmmNG4K3iZ/?knvt=N3J3cnNhdXNnejZu#extra"))
     }
 }

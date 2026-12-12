@@ -28,7 +28,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
 
     override suspend fun doWork(): Result {
         val taskId = inputData.getLong(KEY_TASK_ID, -1L)
-        val postsJson = inputData.getString(KEY_POSTS) ?: return Result.failure()
+        val postsJson = inputData.getString(KEY_POSTS)
+            ?: container.db.downloadDao().getById(taskId)?.payload
+            ?: return Result.failure()
         val mode = inputData.getString(KEY_MODE) ?: MODE_FILES
         val qualityName = inputData.getString(KEY_QUALITY)
             ?: SettingsRepository.Quality.HIGHEST.name
@@ -128,7 +130,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                         reportProgress((doneItems + frac) / totalItems.toFloat())
                     }
                     if (zipMode) {
-                        val target = File(cacheDir, fileName)
+                        val target = File(cacheDir, Packagers.zipMediaFileName(pi, ii, post.items.size, fileName))
                         downloadToCache(url, target, listener)
                         savedPaths.getOrPut(pi) { mutableListOf() }.add(target.absolutePath)
                     } else {

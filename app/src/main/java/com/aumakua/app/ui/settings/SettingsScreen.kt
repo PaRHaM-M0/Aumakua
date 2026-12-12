@@ -245,7 +245,6 @@ fun SettingsScreen(
     var calendar by remember { mutableStateOf(settings.calendarType) }
     var showStats by remember { mutableStateOf(settings.showStats) }
     var quality by remember { mutableStateOf(settings.defaultQuality) }
-    var zipCount by remember { mutableStateOf(settings.zipPostCount) }
     var autoMeta by remember { mutableStateOf(settings.autoMetadata) }
     var notifyPost by remember { mutableStateOf(settings.notifyNewPost) }
     var notifyStory by remember { mutableStateOf(settings.notifyNewStory) }
@@ -395,15 +394,6 @@ fun SettingsScreen(
                     },
                 )
                 Spacer(Modifier.height(8.dp))
-                SettingChoice(
-                    label = stringResource(R.string.settings_zip_count),
-                    options = listOf(3 to "3", 6 to "6", 12 to "12"),
-                    selected = zipCount,
-                    onSelect = {
-                        zipCount = it
-                        settings.zipPostCount = it
-                    },
-                )
                 Spacer(Modifier.height(4.dp))
                 SwitchRow(
                     label = stringResource(R.string.settings_auto_metadata),
