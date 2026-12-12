@@ -92,7 +92,13 @@ object ExternalEngine {
                 catch (_: Exception) { /* A resource refusal must not disable the independent video extractor. */ }
             }
             init(context)
-            val text = execute(request(normalized).addOption("--dump-single-json").addOption("--skip-download"))
+            val text = try {
+                withTimeout(120_000L) {
+                    execute(request(normalized).addOption("--dump-single-json").addOption("--skip-download"))
+                }
+            } catch (_: TimeoutCancellationException) {
+                throw AppError.ExternalAccessBlocked("metadata-timeout")
+            }
             val root = runCatching { JSONObject(text) }.getOrElse { throw AppError.ExternalAccessBlocked("invalid-extractor-json") }
             ExternalMetadata.parse(root).also { items ->
                 if (items.isEmpty()) throw AppError.NotFound
