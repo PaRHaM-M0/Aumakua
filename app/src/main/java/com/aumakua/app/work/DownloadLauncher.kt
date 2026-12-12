@@ -28,7 +28,11 @@ object DownloadLauncher {
     )
 
     suspend fun launch(container: AppContainer, request: Request): Long {
-        val postsJson = JSONArray(request.posts.map { it.toJson() }).toString()
+        val payload = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.aumakua.app.engine.DownloadPayloads.save(
+                java.io.File(container.appContext.filesDir, "download_payloads"),
+                JSONArray(request.posts.map { it.toJson() }).toString())
+        }
         val taskId = container.db.downloadDao().insert(
             DownloadTaskEntity(
                 title = request.title,
@@ -43,14 +47,13 @@ object DownloadLauncher {
                 outputPath = null,
                 createdAt = System.currentTimeMillis(),
                 finishedAt = null,
-                payload = postsJson,
+                payload = payload,
                 mode = request.mode,
             ),
         )
         enqueue(
             context = container.appContext,
             taskId = taskId,
-            postsJson = postsJson,
             mode = request.mode,
             quality = request.quality,
             notify = request.notify,
@@ -61,7 +64,6 @@ object DownloadLauncher {
     fun enqueue(
         context: Context,
         taskId: Long,
-        postsJson: String,
         mode: String,
         quality: SettingsRepository.Quality,
         notify: Boolean,
@@ -103,7 +105,6 @@ object DownloadLauncher {
         enqueue(
             context = container.appContext,
             taskId = taskId,
-            postsJson = payload,
             mode = task.mode,
             quality = container.settings.defaultQuality,
             notify = true,

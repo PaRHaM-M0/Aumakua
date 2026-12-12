@@ -55,13 +55,10 @@ private val DarkColors = darkColorScheme(
 
 /** Barlow for Latin, with bundled Vazirmatn glyph fallback for Persian. */
 private val AumakuaFont = FontFamily(
-    Font(R.font.barlow_regular, FontWeight.Normal),
-    Font(R.font.barlow_medium, FontWeight.Medium),
-    Font(R.font.barlow_semibold, FontWeight.SemiBold),
-    Font(R.font.barlow_bold, FontWeight.Bold),
-    Font(R.font.vazirmatn_regular, FontWeight.Normal),
-    Font(R.font.vazirmatn_medium, FontWeight.Medium),
-    Font(R.font.vazirmatn_bold, FontWeight.Bold),
+    Font(R.font.brand_regular, FontWeight.Normal),
+    Font(R.font.brand_medium, FontWeight.Medium),
+    Font(R.font.brand_semibold, FontWeight.SemiBold),
+    Font(R.font.brand_bold, FontWeight.Bold),
 )
 
 private fun brandedTypography(): Typography {

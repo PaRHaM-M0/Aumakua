@@ -30,6 +30,7 @@ sealed class AppError(
         }
 
         fun fromThrowable(t: Throwable): AppError = when (t) {
+            is AppError -> t
             is java.io.IOException -> Network
             else -> Unknown(t::class.java.simpleName + ": " + (t.message ?: ""))
         }

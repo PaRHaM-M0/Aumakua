@@ -263,7 +263,7 @@
     <string name="watch_stories">Stories</string>
     <string name="watch_posts">Posts &amp; reels</string>
     <string name="watch_highlights">Highlight changes</string>
-    <string name="watch_notes_explanation">Notes are shared with a restricted DM audience. Instagram exposes no verified profile Notes feed; this app does not pretend to monitor them.</string>
+    <string name="watch_notes_explanation">Only Notes visible to your signed-in account in Direct can be checked. This cannot reveal Notes outside their permitted audience.</string>
     <string name="saved_collections">Saved collections</string>
     <string name="browser_back">Back</string>
     <string name="browser_retry">Retry</string>
@@ -275,4 +275,5 @@
     <string name="browser_files">Separate files</string>
     <string name="browser_empty">No accessible media in this section.</string>
     <string name="glass_theme">Liquid Glass</string>
+    <string name="watch_notes">New Notes (visible to your account)</string>
 </resources>

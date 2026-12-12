@@ -109,9 +109,11 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
         val options = com.aumakua.app.engine.WatchOptions.selected(page.watchOptions)
         // Stable numeric identity survives username changes.
         val profile = page.instagramId?.let { api.profileById(it) } ?: api.profileByUsername(page.username)
-        val snapshot = com.aumakua.app.engine.WatchOptions.snapshot(profile)
+        val snapshot = org.json.JSONObject(com.aumakua.app.engine.WatchOptions.snapshot(profile)).apply {
+            if ("notes" in options) put("notes", api.visibleNoteSnapshot(profile.id))
+        }.toString()
         val profileChanges = com.aumakua.app.engine.WatchOptions.changes(page.profileSnapshot, snapshot, page.watchOptions)
-        val posts = if ("posts" in options) api.recentPosts(profile.username, limit = 50) else emptyList()
+        val posts = if ("posts" in options) api.monitorPosts(profile, page.baselineMediaId) else emptyList()
         // Do not turn an endpoint error into an empty successful baseline.
         val stories = if ("stories" in options) api.activeStories(profile.username) else emptyList()
         val highlights = if ("highlights" in options) api.highlights(profile.username) else emptyList()
@@ -125,7 +127,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             }.toString())
         }
         val previousHighlights = org.json.JSONObject(page.highlightSnapshot ?: "{}")
-        val isNewPage = page.lastCheckedAt == null
+        val isNewPage = page.profileSnapshot == null
 
         // ---- new posts ----
         val newPosts: List<PostInfo> = if (isNewPage) {
@@ -175,6 +177,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
                         "bio" -> R.string.watch_bio
                         "link" -> R.string.watch_link
                         "username" -> R.string.watch_username
+                        "notes" -> R.string.watch_notes
                         else -> R.string.watch_privacy
                     })
                 }, route = "monitor")

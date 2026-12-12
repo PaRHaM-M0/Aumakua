@@ -263,7 +263,7 @@
     <string name="watch_stories">استوری‌ها</string>
     <string name="watch_posts">پست و ریل</string>
     <string name="watch_highlights">تغییرات هایلایت</string>
-    <string name="watch_notes_explanation">نوت‌ها فقط برای مخاطبان مجاز دایرکت نمایش داده می‌شوند. مسیر تأییدشده‌ای برای دریافت نوت از پروفایل نداریم؛ برنامه ادعای پایش آن‌ها را نمی‌کند.</string>
+    <string name="watch_notes_explanation">فقط نوت‌هایی پایش می‌شوند که حساب واردشدهٔ شما اجازهٔ دیدن آن‌ها را در دایرکت دارد؛ نوت خارج از مخاطبان مجاز قابل کشف نیست.</string>
     <string name="saved_collections">کالکشن‌های ذخیره‌شده</string>
     <string name="browser_back">بازگشت</string>
     <string name="browser_retry">تلاش دوباره</string>
@@ -275,4 +275,5 @@
     <string name="browser_files">فایل‌های جدا</string>
     <string name="browser_empty">در این بخش محتوای قابل‌دسترسی پیدا نشد.</string>
     <string name="glass_theme">لیکوئید گلس</string>
+    <string name="watch_notes">نوت جدید (قابل‌مشاهده برای حساب شما)</string>
 </resources>

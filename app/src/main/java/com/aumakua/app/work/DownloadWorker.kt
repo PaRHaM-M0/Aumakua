@@ -43,7 +43,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
         }.getOrDefault(SettingsRepository.Quality.HIGHEST)
 
         val posts = try {
-            val arr = JSONArray(postsJson)
+            val json = com.aumakua.app.engine.DownloadPayloads.read(
+                File(applicationContext.filesDir, "download_payloads"), postsJson)
+            val arr = JSONArray(json)
             (0 until arr.length()).map { PostInfo.fromJson(arr.getJSONObject(it)) }
         } catch (t: Throwable) {
             return Result.failure()

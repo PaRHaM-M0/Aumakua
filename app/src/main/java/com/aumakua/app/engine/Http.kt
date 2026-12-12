@@ -33,4 +33,10 @@ object Http {
         headers.forEach { (k, v) -> rb.header(k, v) }
         return client.newCall(rb.build()).execute()
     }
+    fun postForm(url: String, headers: Map<String, String>, values: Map<String, String>): okhttp3.Response {
+        val body = okhttp3.FormBody.Builder().apply { values.forEach { (key, value) -> add(key, value) } }.build()
+        val request = Request.Builder().url(url).post(body)
+        headers.forEach { (key, value) -> request.header(key, value) }
+        return client.newCall(request.build()).execute()
+    }
 }

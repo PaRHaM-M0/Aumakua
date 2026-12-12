@@ -201,6 +201,7 @@ fun AumakuaAppUi(
                     container = container,
                     onOpenPage = { id -> navController.navigate(Routes.monitorDetail(id)) },
                     onEditSchedule = { id -> navController.navigate(Routes.scheduleEdit(id)) },
+                    onOpenLogin = { navController.navigate(Routes.LOGIN) },
                 )
             }
             composable(

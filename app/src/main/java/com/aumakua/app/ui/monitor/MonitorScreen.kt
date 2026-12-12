@@ -97,9 +97,7 @@ class MonitorViewModel(private val container: AppContainer) : ViewModel() {
         container.schedulesRepo.observeAll()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val loggedIn: StateFlow<Boolean> = kotlinx.coroutines.flow.flow {
-        emit(container.session.isLoggedIn())
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, container.session.isLoggedIn())
+    val loggedIn = MutableStateFlow(container.session.isLoggedIn())
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
@@ -238,12 +236,21 @@ fun MonitorScreen(
     container: AppContainer,
     onOpenPage: (Long) -> Unit,
     onEditSchedule: (Long) -> Unit,
+    onOpenLogin: () -> Unit,
 ) {
     val vm: MonitorViewModel = viewModel(factory = MonitorViewModel.factory(container))
     val pages by vm.pages.collectAsStateWithLifecycle()
     val schedules by vm.schedules.collectAsStateWithLifecycle()
     val errorKey by vm.error.collectAsStateWithLifecycle()
     val loggedIn by vm.loggedIn.collectAsStateWithLifecycle()
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.loggedIn.value = container.session.isLoggedIn()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -325,6 +332,7 @@ fun MonitorScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
+                        TextButton(onClick = { showAdd = false; onOpenLogin() }) { Text(stringResource(R.string.browser_login)) }
                     }
                 }
             },
@@ -657,5 +665,6 @@ private fun watchLabel(key: String): Int = when (key) {
     "privacy" -> R.string.watch_privacy
     "stories" -> R.string.watch_stories
     "posts" -> R.string.watch_posts
+    "notes" -> R.string.watch_notes
     else -> R.string.watch_highlights
 }

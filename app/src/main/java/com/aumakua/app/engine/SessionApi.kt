@@ -186,7 +186,10 @@ class SessionApi(private val session: SessionStore) {
     fun allPosts(username: String): List<PostInfo> =
         mobileFeedPosts(profileByUsername(username).id, Int.MAX_VALUE, username)
 
-    private fun mobileFeedPosts(userId: String, limit: Int, username: String): List<PostInfo> {
+    fun monitorPosts(profile: Profile, baseline: String?): List<PostInfo> =
+        mobileFeedPosts(profile.id, if (baseline == null) 50 else Int.MAX_VALUE, profile.username, baseline)
+
+    private fun mobileFeedPosts(userId: String, limit: Int, username: String, stopAt: String? = null): List<PostInfo> {
         val out = mutableListOf<PostInfo>()
         val seenMedia = mutableSetOf<String>()
         val seenCursors = mutableSetOf<String>()
@@ -211,7 +214,7 @@ class SessionApi(private val session: SessionStore) {
                     code = code,
                     kind = LinkParser.Parsed.Post.Kind.P,
                 ))
-                if (out.size >= limit) return out
+                if (out.size >= limit || (stopAt != null && (pk == stopAt || code == stopAt))) return out
             }
             if (!json.optBoolean("more_available")) break
             cursor = json.optString("next_max_id").takeIf { it.isNotBlank() && it != "null" }
@@ -443,9 +446,34 @@ class SessionApi(private val session: SessionStore) {
     }
 
     private fun nextCursor(json: JSONObject, seen: MutableSet<String>): String {
-        val cursor = json.optString("next_max_id").takeIf { it.isNotBlank() && it != "null" }
+        val cursor = json.optString("next_max_id").ifBlank { json.optString("max_id") }.takeIf { it.isNotBlank() && it != "null" }
             ?: throw AppError.Unknown("Missing pagination cursor")
         if (!seen.add(cursor)) throw AppError.Unknown("Repeated pagination cursor")
         return cursor
+    }
+
+    /** Only notes visible in the signed-in account's Direct tray; never arbitrary public notes. */
+    fun visibleNoteSnapshot(userId: String): String {
+        val variables = JSONObject("""{
+            "should_fetch_friend_map_user":true,"should_fetch_friend_map_entrypoint":false,
+            "should_fetch_comment_info":false,"request":{"include_quicksnap_pog":false,
+            "include_friend_map_pog":false,"inbox_tray_item_ids_on_client":[]},
+            "is_saved_media_on_map_enabled":false,"is_location_likes_v2_enabled":true
+        }""")
+        val headers = authHeaders(false) + mapOf("X-FB-Friendly-Name" to "InboxTrayRequest",
+            "X-Root-Field-Name" to "xdt_get_inbox_tray_items",
+            "X-Client-Doc-Id" to "26838444193647008103482058049")
+        val body = Http.postForm("https://i.instagram.com/graphql/query", headers, mapOf(
+            "method" to "post", "pretty" to "false", "format" to "json", "server_timestamps" to "true",
+            "locale" to "user", "fb_api_req_friendly_name" to "InboxTrayRequest",
+            "enable_canonical_naming" to "true", "enable_canonical_variable_overrides" to "true",
+            "enable_canonical_naming_ambiguous_type_prefixing" to "true",
+            "variables" to variables.toString(), "client_doc_id" to "26838444193647008103482058049",
+        )).use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw AppError.fromHttp(response.code, text)
+            text
+        }
+        return NotesParser.snapshot(JSONObject(body), userId)
     }
 }

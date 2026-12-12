@@ -2,10 +2,9 @@ package com.aumakua.app.engine
 
 import org.json.JSONObject
 
-/** Persistent selection and comparable profile values. Notes are intentionally not an option:
- * Instagram exposes them to a restricted DM audience, not as a public profile feed. */
+/** Persistent, user-selected profile and content watches. */
 object WatchOptions {
-    val keys = listOf("avatar", "bio", "link", "username", "privacy", "stories", "posts", "highlights")
+    val keys = listOf("avatar", "bio", "link", "username", "privacy", "stories", "posts", "highlights", "notes")
     const val DEFAULT = "posts,stories,highlights"
     fun selected(value: String) = value.split(',').filter { it in keys }.toSet()
     fun snapshot(profile: SessionApi.Profile): String = JSONObject().apply {
@@ -19,6 +18,7 @@ object WatchOptions {
         if (before == null) return emptyList()
         val old = JSONObject(before)
         val current = JSONObject(after)
-        return selected(selection).filter { current.has(it) && old.optString(it) != current.optString(it) }
+        return selected(selection).filter { current.has(it) && old.optString(it) != current.optString(it) &&
+            (it != "notes" || current.optString(it).isNotBlank()) }
     }
 }
