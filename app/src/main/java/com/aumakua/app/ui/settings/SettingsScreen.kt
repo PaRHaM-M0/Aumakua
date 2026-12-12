@@ -323,6 +323,7 @@ fun SettingsScreen(
                             stringResource(R.string.settings_theme_light),
                         SettingsRepository.ThemeMode.DARK to
                             stringResource(R.string.settings_theme_dark),
+                        SettingsRepository.ThemeMode.LIQUID_GLASS to stringResource(R.string.glass_theme),
                     ),
                     selected = theme,
                     onSelect = {

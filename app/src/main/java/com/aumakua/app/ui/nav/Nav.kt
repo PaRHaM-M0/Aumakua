@@ -1,5 +1,10 @@
 package com.aumakua.app.ui.nav
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import com.aumakua.app.ui.theme.LocalLiquidGlass
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -40,6 +45,7 @@ import com.aumakua.app.R
 import com.aumakua.app.core.SettingsRepository
 import com.aumakua.app.di.AppContainer
 import com.aumakua.app.ui.archive.ArchiveScreen
+import com.aumakua.app.ui.browser.BrowserScreen
 import com.aumakua.app.ui.downloads.DownloadsScreen
 import com.aumakua.app.ui.home.HomeScreen
 import com.aumakua.app.ui.login.LoginScreen
@@ -102,8 +108,14 @@ fun AumakuaAppUi(
                     modifier = Modifier.navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                         .shadow(12.dp, RoundedCornerShape(40.dp))
-                        .clip(RoundedCornerShape(40.dp)),
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                        .clip(RoundedCornerShape(40.dp))
+                        .background(Brush.linearGradient(listOf(
+                            MaterialTheme.colorScheme.surface.copy(alpha = if (LocalLiquidGlass.current) 0.78f else 1f),
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (LocalLiquidGlass.current) 0.52f else 1f),
+                        )))
+                        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.9f),
+                            Color.White.copy(alpha = 0.12f))), RoundedCornerShape(40.dp)),
+                    containerColor = Color.Transparent,
                     tonalElevation = 0.dp,
                     windowInsets = WindowInsets(0, 0, 0, 0),
                 ) {
@@ -141,7 +153,11 @@ fun AumakuaAppUi(
             composable(Routes.HOME) {
                 HomeScreen(
                     container = container,
-                    onPreview = { url -> navController.navigate(Routes.preview(url)) },
+                    onPreview = { url ->
+                        val profile = com.aumakua.app.engine.LinkParser.profileUsername(url)
+                        navController.navigate(if (profile != null) "profile/$profile" else Routes.preview(url))
+                    },
+                    onCollections = { navController.navigate("collections") },
                     onOpenMonitor = { navController.navigate(Routes.MONITOR) },
                     onOpenArchive = { navController.navigate(Routes.ARCHIVE) },
                     onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
@@ -157,11 +173,25 @@ fun AumakuaAppUi(
                     url = raw,
                     onOpenLogin = { navController.navigate(Routes.LOGIN) },
                     onOpenMonitorPrefilled = { username ->
-                        MonitorPrefilledHolder.username.value = username
-                        navController.navigate(Routes.MONITOR)
+                        navController.navigate("profile/$username")
                     },
                     onDownloadStarted = { navController.navigate(Routes.DOWNLOADS) },
                 )
+            }
+            composable("profile/{username}", arguments = listOf(navArgument("username") { type = NavType.StringType })) { entry ->
+                BrowserScreen(container, entry.arguments?.getString("username"),
+                    onBack = { navController.popBackStack() },
+                    onLogin = { navController.navigate(Routes.LOGIN) },
+                    onPreview = { navController.navigate(Routes.preview(it)) },
+                    onMonitor = { MonitorPrefilledHolder.username.value = it; navController.navigate(Routes.MONITOR) },
+                    onDownloads = { navController.navigate(Routes.DOWNLOADS) })
+            }
+            composable("collections") {
+                BrowserScreen(container, null, onBack = { navController.popBackStack() },
+                    onLogin = { navController.navigate(Routes.LOGIN) },
+                    onPreview = { navController.navigate(Routes.preview(it)) },
+                    onMonitor = { MonitorPrefilledHolder.username.value = it; navController.navigate(Routes.MONITOR) },
+                    onDownloads = { navController.navigate(Routes.DOWNLOADS) })
             }
             composable(Routes.DOWNLOADS) {
                 DownloadsScreen(container = container)

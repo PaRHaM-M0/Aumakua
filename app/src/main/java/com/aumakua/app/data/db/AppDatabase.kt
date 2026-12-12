@@ -12,7 +12,7 @@ import androidx.room.RoomDatabase
         MonitoredPageEntity::class,
         ScheduleEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -22,6 +22,15 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun scheduleDao(): ScheduleDao
 
     companion object {
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE monitored_pages ADD COLUMN watchOptions TEXT NOT NULL DEFAULT 'posts,stories,highlights'")
+                db.execSQL("ALTER TABLE monitored_pages ADD COLUMN instagramId TEXT")
+                db.execSQL("ALTER TABLE monitored_pages ADD COLUMN profileSnapshot TEXT")
+                db.execSQL("ALTER TABLE monitored_pages ADD COLUMN highlightSnapshot TEXT")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -31,7 +40,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "aumakua.db",
-                ).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
             }
     }
 }

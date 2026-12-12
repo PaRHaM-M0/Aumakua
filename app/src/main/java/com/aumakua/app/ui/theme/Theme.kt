@@ -6,6 +6,13 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -13,6 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import com.aumakua.app.R
 import com.aumakua.app.core.SettingsRepository
+
+val LocalLiquidGlass = staticCompositionLocalOf { false }
 
 // Stable white and wine-red brand palette, independent of wallpaper colors.
 private val BrandPrimary = Color(0xFF990B22)
@@ -88,14 +97,25 @@ fun AumakuaTheme(
 ) {
     val systemDark = isSystemInDarkTheme()
     val dark = when (mode) {
-        SettingsRepository.ThemeMode.SYSTEM -> systemDark
+        SettingsRepository.ThemeMode.SYSTEM, SettingsRepository.ThemeMode.LIQUID_GLASS -> systemDark
         SettingsRepository.ThemeMode.LIGHT -> false
         SettingsRepository.ThemeMode.DARK -> true
     }
-    val colors = if (dark) DarkColors else LightColors
-    MaterialTheme(
-        colorScheme = colors,
-        typography = brandedTypography(),
-        content = content,
-    )
+    val glass = mode == SettingsRepository.ThemeMode.LIQUID_GLASS
+    val palette = if (dark) DarkColors else LightColors
+    val colors = if (glass) palette.copy(
+        background = Color.Transparent,
+        surface = palette.surface.copy(alpha = 0.82f),
+        surfaceVariant = palette.surfaceVariant.copy(alpha = 0.72f),
+    ) else palette
+    CompositionLocalProvider(LocalLiquidGlass provides glass) {
+        Box(Modifier.fillMaxSize().background(
+            Brush.linearGradient(if (glass) {
+                if (dark) listOf(Color(0xFF211A20), Color(0xFF452132), Color(0xFF16191F))
+                else listOf(Color(0xFFFFFDFC), Color(0xFFF9DFE5), Color(0xFFE9EFF8), Color.White)
+            } else listOf(palette.background, palette.background)),
+        )) {
+            MaterialTheme(colorScheme = colors, typography = brandedTypography(), content = content)
+        }
+    }
 }

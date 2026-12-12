@@ -28,6 +28,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +57,7 @@ import kotlinx.coroutines.flow.collectLatest
 fun HomeScreen(
     container: AppContainer,
     onPreview: (String) -> Unit,
+    onCollections: () -> Unit,
     onOpenMonitor: () -> Unit,
     onOpenArchive: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -117,13 +119,13 @@ fun HomeScreen(
 
         OutlinedTextField(
             value = link,
-            onValueChange = { link = it },
+            onValueChange = { link = LinkParser.extractUrl(it) ?: it },
             label = { Text(stringResource(R.string.home_link_hint)) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = {
-                val url = LinkParser.extractUrl(link)
+                val url = LinkParser.inputUrl(link)
                 if (url != null) onPreview(url)
             }),
             trailingIcon = {
@@ -152,14 +154,18 @@ fun HomeScreen(
             )
         }
 
+        OutlinedButton(onClick = onCollections, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.saved_collections))
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = {
-                    val url = LinkParser.extractUrl(link) ?: return@Button
+                    val url = LinkParser.inputUrl(link) ?: return@Button
                     onPreview(url)
                 },
                 modifier = Modifier.weight(1f),
-                enabled = LinkParser.extractUrl(link) != null,
+                enabled = LinkParser.inputUrl(link) != null,
             ) {
                 Icon(Icons.Default.Search, contentDescription = null)
                 Spacer(Modifier.width(8.dp))

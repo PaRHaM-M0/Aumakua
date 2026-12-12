@@ -253,4 +253,26 @@
 
     <!-- Share entry -->
     <string name="share_received">Link received from another app</string>
+    <string name="search">Search</string>
+    <string name="watch_start">Watch profile</string>
+    <string name="watch_avatar">Profile photo changes</string>
+    <string name="watch_bio">Bio changes</string>
+    <string name="watch_link">Profile links</string>
+    <string name="watch_username">Username changes</string>
+    <string name="watch_privacy">Public / private changes</string>
+    <string name="watch_stories">Stories</string>
+    <string name="watch_posts">Posts &amp; reels</string>
+    <string name="watch_highlights">Highlight changes</string>
+    <string name="watch_notes_explanation">Notes are shared with a restricted DM audience. Instagram exposes no verified profile Notes feed; this app does not pretend to monitor them.</string>
+    <string name="saved_collections">Saved collections</string>
+    <string name="browser_back">Back</string>
+    <string name="browser_retry">Retry</string>
+    <string name="browser_login">Sign in to Instagram</string>
+    <string name="browser_login_hint">Public posts are attempted without sign-in. Stories and saved collections need your Instagram session. Instagram may restrict other requests.</string>
+    <string name="browser_count">%1$d media posts</string>
+    <string name="browser_select_all">Select / deselect all</string>
+    <string name="browser_zip">Download ZIP</string>
+    <string name="browser_files">Separate files</string>
+    <string name="browser_empty">No accessible media in this section.</string>
+    <string name="glass_theme">Liquid Glass</string>
 </resources>

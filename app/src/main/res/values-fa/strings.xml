@@ -253,4 +253,26 @@
 
     <!-- Share entry -->
     <string name="share_received">لینک از برنامهٔ دیگری دریافت شد</string>
+    <string name="search">جستجو</string>
+    <string name="watch_start">تحت نظر گرفتن</string>
+    <string name="watch_avatar">تغییرات عکس پروفایل</string>
+    <string name="watch_bio">تغییرات بیو</string>
+    <string name="watch_link">تغییرات لینک پروفایل</string>
+    <string name="watch_username">تغییرات یوزرنیم</string>
+    <string name="watch_privacy">تغییر وضعیت عمومی / خصوصی</string>
+    <string name="watch_stories">استوری‌ها</string>
+    <string name="watch_posts">پست و ریل</string>
+    <string name="watch_highlights">تغییرات هایلایت</string>
+    <string name="watch_notes_explanation">نوت‌ها فقط برای مخاطبان مجاز دایرکت نمایش داده می‌شوند. مسیر تأییدشده‌ای برای دریافت نوت از پروفایل نداریم؛ برنامه ادعای پایش آن‌ها را نمی‌کند.</string>
+    <string name="saved_collections">کالکشن‌های ذخیره‌شده</string>
+    <string name="browser_back">بازگشت</string>
+    <string name="browser_retry">تلاش دوباره</string>
+    <string name="browser_login">ورود به اینستاگرام</string>
+    <string name="browser_login_hint">دریافت پست عمومی بدون ورود امتحان می‌شود. استوری و کالکشن ذخیره‌شده به ورود نیاز دارند. اینستاگرام ممکن است درخواست‌های دیگر را هم محدود کند.</string>
+    <string name="browser_count">%1$d پست</string>
+    <string name="browser_select_all">انتخاب / لغو انتخاب همه</string>
+    <string name="browser_zip">دانلود ZIP</string>
+    <string name="browser_files">فایل‌های جدا</string>
+    <string name="browser_empty">در این بخش محتوای قابل‌دسترسی پیدا نشد.</string>
+    <string name="glass_theme">لیکوئید گلس</string>
 </resources>

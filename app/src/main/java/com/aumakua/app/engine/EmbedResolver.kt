@@ -18,45 +18,44 @@ class EmbedResolver {
     data class EmbedResult(val post: PostInfo, val warnings: List<String> = emptyList())
 
     fun resolve(code: String, kind: LinkParser.Parsed.Post.Kind): EmbedResult {
-        val url = "https://www.instagram.com" + LinkParser.embedPath(code, kind)
-        val html = try {
-            Http.get(
-                url,
-                mapOf(
+        val permalink = LinkParser.permalink(code, kind)
+        var failure: AppError = AppError.Unknown("Instagram did not expose public media")
+        // Public post HTML and embed HTML are independent: neither requires a saved session.
+        for (url in listOf(permalink, "https://www.instagram.com" + LinkParser.embedPath(code, kind))) {
+            try {
+                val html = Http.get(url, mapOf(
                     "User-Agent" to Http.WEB_USER_AGENT,
-                    "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Accept" to "text/html,application/xhtml+xml",
                     "Accept-Language" to "en-US,en;q=0.9",
                     "X-IG-App-Id" to Http.WEB_APP_ID,
-                ),
-            ).use { resp ->
-                if (!resp.isSuccessful) throw AppError.fromHttp(resp.code, resp.body?.string())
-                resp.body?.string() ?: throw AppError.Unknown("empty embed body")
-            }
-        } catch (e: AppError) {
-            throw e
-        } catch (t: Throwable) {
-            throw AppError.fromThrowable(t)
+                )).use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) throw AppError.fromHttp(response.code, body)
+                    body
+                }
+                postFromHtml(html, code, kind)?.let { return EmbedResult(it) }
+                // Do not mistake the ordinary Login link on a public page for a login wall.
+                if (html.contains("content isn't available") || html.contains("Sorry, this page isn't available")) {
+                    failure = AppError.Deleted
+                }
+            } catch (e: AppError) { failure = e }
+            catch (e: Exception) { failure = AppError.fromThrowable(e) }
         }
+        throw failure
+    }
 
+    internal fun postFromHtml(html: String, code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo? {
         val permalink = LinkParser.permalink(code, kind)
-        val mediaNode = extractMediaNode(html)
-            ?: run {
-                // Last resort: og: meta tags give a single media at best.
-                ogFallback(html, permalink, code, kind)?.let { return EmbedResult(it) }
-                if (html.contains("Login") && html.contains("instagram")) {
-                    throw AppError.LoginRequired
-                }
-                if (html.contains("Sorry, this page isn't available") ||
-                    html.contains("content isn't available")
-                ) {
-                    throw AppError.Deleted
-                }
-                throw AppError.Unknown("no media in embed page")
-            }
-
-        val post = nodeToPost(mediaNode, permalink, code, kind)
-        if (post.items.isEmpty()) throw AppError.Unknown("no media items")
-        return EmbedResult(post)
+        val node = extractMediaNode(html)
+        if (node != null) {
+            val actualCode = node.optString("shortcode").ifBlank { node.optString("code") }
+            if (actualCode.isNotBlank() && actualCode != code) return null
+            val post = nodeToPost(node, permalink, code, kind)
+            if (post.items.isNotEmpty()) return post
+        }
+        // A video poster is not a downloadable reel. Never return it as the video.
+        if (kind == LinkParser.Parsed.Post.Kind.REEL && !html.contains("og:video")) return null
+        return ogFallback(html, permalink, code, kind)
     }
 
     // ------------------------------------------------------------------
@@ -64,6 +63,12 @@ class EmbedResolver {
     // ------------------------------------------------------------------
 
     private fun extractMediaNode(html: String): JSONObject? {
+        // Modern Relay/data-sjs payloads, including xig_polaris_media wrappers.
+        val scripts = Regex("""<script\b[^>]*type=["']application/json["'][^>]*>(.*?)</script>""",
+            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        for (match in scripts.findAll(html)) {
+            parseJsonOrNull(match.groupValues[1])?.let { findMediaNode(it)?.let { media -> return media } }
+        }
         // Strategy 1: window._sharedData = {...};
         val shared = extractAfter(html, "window._sharedData =") ?: extractAfter(html, "window._sharedData=")
         if (shared != null) {
@@ -198,7 +203,8 @@ class EmbedResolver {
                 if (node.has("shortcode_media")) {
                     findMediaNode(node.opt("shortcode_media"))?.let { return it }
                 }
-                val isMedia = (node.has("display_url") || node.has("video_url")) &&
+                val isMedia = (node.has("display_url") || node.has("video_url") || node.has("image_versions2") ||
+                    node.has("video_versions") || node.has("carousel_media")) &&
                     (node.has("id") || node.has("pk")) &&
                     (node.has("code") || node.has("shortcode") || node.has("shortcode_media") ||
                         node.has("caption") || node.has("edge_media_to_caption") ||

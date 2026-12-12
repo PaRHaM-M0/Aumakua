@@ -10,7 +10,7 @@ import java.util.Locale
  */
 class SettingsRepository(context: Context) {
 
-    enum class ThemeMode { SYSTEM, LIGHT, DARK }
+    enum class ThemeMode { SYSTEM, LIGHT, DARK, LIQUID_GLASS }
     enum class Language { SYSTEM, FA, EN }
     enum class CalendarType { JALALI, GREGORIAN }
     enum class Quality { HIGHEST, MAX_1080, MAX_720, MAX_480 }

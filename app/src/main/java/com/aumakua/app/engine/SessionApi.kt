@@ -21,6 +21,8 @@ class SessionApi(private val session: SessionStore) {
         val avatarUrl: String?,
         val isPrivate: Boolean,
         val mediaCount: Long?,
+        val biography: String = "",
+        val externalUrl: String = "",
     )
 
     private fun requireSession(): SessionStore.Session =
@@ -39,9 +41,12 @@ class SessionApi(private val session: SessionStore) {
         }
     }
 
-    private fun getJson(url: String, web: Boolean = true): JSONObject {
+    private fun getJson(url: String, web: Boolean = true, public: Boolean = false): JSONObject {
         val resp = try {
-            Http.get(url, authHeaders(web))
+            Http.get(url, if (public && !session.isLoggedIn()) mapOf(
+                "User-Agent" to Http.WEB_USER_AGENT, "X-IG-App-Id" to Http.WEB_APP_ID,
+                "Accept" to "application/json",
+            ) else authHeaders(web))
         } catch (e: AppError) {
             throw e
         } catch (t: Throwable) {
@@ -86,6 +91,8 @@ class SessionApi(private val session: SessionStore) {
             fullName = user.optString("full_name").takeIf { it.isNotBlank() },
             avatarUrl = user.optString("profile_pic_url").takeIf { it.isNotBlank() },
             isPrivate = user.optBoolean("is_private", false),
+            biography = user.optString("biography"),
+            externalUrl = user.optString("external_url"),
             mediaCount = if (user.has("media_count")) user.optLong("media_count") else null,
         )
     }
@@ -96,7 +103,8 @@ class SessionApi(private val session: SessionStore) {
 
     fun profileByUsername(username: String): Profile {
         val json = getJson(
-            "https://i.instagram.com/api/v1/users/web_profile_info/?username=$username",
+            "https://i.instagram.com/api/v1/users/web_profile_info/?username=${java.net.URLEncoder.encode(username, "UTF-8")}",
+            public = true,
         )
         val user = json.optJSONObject("data")?.optJSONObject("user")
             ?: json.optJSONObject("user")
@@ -108,6 +116,15 @@ class SessionApi(private val session: SessionStore) {
                 if (msg.isNotBlank()) throw AppError.Unknown(msg)
                 throw AppError.NotFound
             }
+        return parseProfile(user, username)
+    }
+
+    fun profileById(id: String): Profile {
+        val json = getJson("https://i.instagram.com/api/v1/users/$id/info/", web = false)
+        return parseProfile(json.optJSONObject("user") ?: throw AppError.NotFound, "")
+    }
+
+    private fun parseProfile(user: JSONObject, username: String): Profile {
         val id = user.optString("id").ifBlank { user.optString("pk") }
         return Profile(
             id = id,
@@ -117,6 +134,8 @@ class SessionApi(private val session: SessionStore) {
                 .takeIf { it.isNotBlank() }
                 ?: user.optString("profile_pic_url").takeIf { it.isNotBlank() },
             isPrivate = user.optBoolean("is_private", false),
+            biography = user.optString("biography"),
+            externalUrl = user.optString("external_url"),
             mediaCount = user.optJSONObject("edge_owner_to_timeline_media")
                 ?.optLong("count")
                 ?: if (user.has("media_count")) user.optLong("media_count") else null,
@@ -132,7 +151,8 @@ class SessionApi(private val session: SessionStore) {
             return mobileFeedPosts(profile.id, limit, username)
         }
         val json = getJson(
-            "https://i.instagram.com/api/v1/users/web_profile_info/?username=$username",
+            "https://i.instagram.com/api/v1/users/web_profile_info/?username=${java.net.URLEncoder.encode(username, "UTF-8")}",
+            public = true,
         )
         val user = json.optJSONObject("data")?.optJSONObject("user") ?: json.optJSONObject("user")
             ?: throw AppError.NotFound
@@ -175,7 +195,7 @@ class SessionApi(private val session: SessionStore) {
             val suffix = cursor?.let { "&max_id=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: ""
             val json = getJson(
                 "https://i.instagram.com/api/v1/feed/user/$userId/?count=${minOf(limit, 50)}$suffix",
-                web = false,
+                web = false, public = true,
             )
             val items = json.optJSONArray("items") ?: throw AppError.Unknown("Missing feed items")
             for (i in 0 until items.length()) {
@@ -371,5 +391,61 @@ class SessionApi(private val session: SessionStore) {
             items = listOf(item),
             thumbUrl = story.imageUrl,
         )
+    }
+
+    data class SavedCollection(val id: String, val name: String, val count: Int)
+
+    fun savedCollections(): List<SavedCollection> {
+        val result = mutableListOf(SavedCollection("all", "All saved", 0))
+        var cursor: String? = null
+        val seen = mutableSetOf<String>()
+        do {
+            val suffix = cursor?.let { "&max_id=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
+            val json = getJson("https://i.instagram.com/api/v1/collections/list/?collection_types=%5B%22ALL_MEDIA_AUTO_COLLECTION%22%2C%22MEDIA%22%5D&include_public_only=0&get_cover_media_lists=true$suffix", web = false)
+            val items = json.optJSONArray("items") ?: throw AppError.Unknown("Missing saved collections")
+            for (index in 0 until items.length()) {
+                val item = items.getJSONObject(index)
+                val id = item.optString("collection_id")
+                if (id.isNotBlank() && result.none { it.id == id }) result.add(SavedCollection(
+                    id, item.optString("collection_name"), item.optInt("collection_media_count")))
+            }
+            if (!json.optBoolean("more_available")) break
+            cursor = nextCursor(json, seen)
+        } while (true)
+        return result
+    }
+
+    fun collectionPosts(id: String): List<PostInfo> {
+        val result = mutableListOf<PostInfo>()
+        val seenMedia = mutableSetOf<String>()
+        val seenCursors = mutableSetOf<String>()
+        var cursor: String? = null
+        do {
+            val suffix = cursor?.let { "&max_id=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
+            val path = if (id == "all") "feed/saved/" else "feed/collection/${java.net.URLEncoder.encode(id, "UTF-8")}/"
+            val json = getJson("https://i.instagram.com/api/v1/$path?count=50$suffix", web = false)
+            val items = json.optJSONArray("items") ?: throw AppError.Unknown("Missing collection items")
+            for (index in 0 until items.length()) {
+                val wrapper = items.getJSONObject(index)
+                val node = wrapper.optJSONObject("media") ?: wrapper
+                val pk = node.optString("pk").ifBlank { node.optString("id") }
+                if (!seenMedia.add(pk)) continue
+                val code = node.optString("code").ifBlank {
+                    LinkParser.shortcodeFromMediaId(pk.substringBefore('_'))
+                }
+                result.add(EmbedResolver.nodeToPost(node, LinkParser.permalink(code, LinkParser.Parsed.Post.Kind.P),
+                    code, LinkParser.Parsed.Post.Kind.P))
+            }
+            if (!json.optBoolean("more_available")) break
+            cursor = nextCursor(json, seenCursors)
+        } while (true)
+        return result
+    }
+
+    private fun nextCursor(json: JSONObject, seen: MutableSet<String>): String {
+        val cursor = json.optString("next_max_id").takeIf { it.isNotBlank() && it != "null" }
+            ?: throw AppError.Unknown("Missing pagination cursor")
+        if (!seen.add(cursor)) throw AppError.Unknown("Repeated pagination cursor")
+        return cursor
     }
 }

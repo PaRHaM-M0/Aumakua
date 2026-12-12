@@ -108,6 +108,10 @@ interface DownloadDao {
 
 @Dao
 interface MonitorDao {
+    @Query("UPDATE monitored_pages SET instagramId = :instagramId, username = :username, displayName = :displayName, avatarUrl = :avatarUrl, profileUrl = 'https://www.instagram.com/' || :username || '/', profileSnapshot = :snapshot, highlightSnapshot = :highlights WHERE id = :id")
+    suspend fun updateProfileBaseline(id: Long, instagramId: String, username: String, displayName: String,
+        avatarUrl: String?, snapshot: String, highlights: String)
+
     @Insert
     suspend fun insert(page: MonitoredPageEntity): Long
 

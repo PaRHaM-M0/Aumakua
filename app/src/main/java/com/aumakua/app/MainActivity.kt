@@ -65,6 +65,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) {
+            intent.dataString?.let { LinkParser.extractUrl(it) }?.let { SharedLinkHolder.link.value = it }
+            return
+        }
         if (intent?.action == Intent.ACTION_SEND &&
             intent.type?.startsWith("text/") == true
         ) {

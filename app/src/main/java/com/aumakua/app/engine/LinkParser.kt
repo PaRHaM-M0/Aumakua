@@ -88,6 +88,12 @@ object LinkParser {
     fun looksLikeUsername(text: String): String? =
         USERNAME_BARE_REGEX.matchEntire(text.trim())?.groupValues?.get(1)
 
+    fun profileUsername(input: String): String? =
+        (parse(input) as? Parsed.Profile)?.username ?: looksLikeUsername(input)
+
+    fun inputUrl(input: String): String? = extractUrl(input)
+        ?: looksLikeUsername(input)?.let { "https://www.instagram.com/$it/" }
+
     /** Canonical permalink for a post code. */
     fun permalink(code: String, kind: Parsed.Post.Kind): String = when (kind) {
         Parsed.Post.Kind.P -> "https://www.instagram.com/p/$code/"
