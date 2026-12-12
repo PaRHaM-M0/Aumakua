@@ -49,6 +49,8 @@ object LinkParser {
     fun extractUrl(text: String): String? =
         URL_REGEX.find(text)?.value?.trim()?.trimEnd(',', '.', ';', ')')
             ?.substringBefore('?')?.substringBefore('#')?.trimEnd('/')
+            ?.replaceFirst(Regex("https?://(?:www\\.)?instagr\\.am/", RegexOption.IGNORE_CASE),
+                "https://www.instagram.com/")
 
     fun parse(input: String): Parsed {
         val url = extractUrl(input) ?: run {

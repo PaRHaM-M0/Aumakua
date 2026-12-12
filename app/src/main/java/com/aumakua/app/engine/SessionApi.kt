@@ -151,7 +151,7 @@ class SessionApi(private val session: SessionStore) {
     }
 
     /** Recent posts of a profile (up to [limit], newest first). */
-    fun recentPosts(username: String, limit: Int = 12): List<PostInfo> {
+    fun recentPosts(username: String, limit: Int = 50): List<PostInfo> {
         val profile = profileByUsername(username)
         if (profile.isPrivate) {
             // Private profiles: only content the signed-in account follows.
@@ -225,9 +225,7 @@ class SessionApi(private val session: SessionStore) {
                 if (out.size >= limit || (stopAt != null && (pk == stopAt || code == stopAt))) return out
             }
             if (!json.optBoolean("more_available")) break
-            cursor = json.optString("next_max_id").takeIf { it.isNotBlank() && it != "null" }
-                ?: throw AppError.Unknown("Missing feed pagination cursor")
-            if (!seenCursors.add(cursor)) throw AppError.Unknown("Repeated feed pagination cursor")
+            cursor = nextCursor(json, seenCursors)
         } while (true)
         return out
     }
@@ -453,12 +451,8 @@ class SessionApi(private val session: SessionStore) {
         return result
     }
 
-    private fun nextCursor(json: JSONObject, seen: MutableSet<String>): String {
-        val cursor = json.optString("next_max_id").ifBlank { json.optString("max_id") }.takeIf { it.isNotBlank() && it != "null" }
-            ?: throw AppError.Unknown("Missing pagination cursor")
-        if (!seen.add(cursor)) throw AppError.Unknown("Repeated pagination cursor")
-        return cursor
-    }
+    private fun nextCursor(json: JSONObject, seen: MutableSet<String>): String =
+        InstagramPagination.next(json, seen)
 
     /** Only notes visible in the signed-in account's Direct tray; never arbitrary public notes. */
     fun visibleNoteSnapshot(userId: String): String {

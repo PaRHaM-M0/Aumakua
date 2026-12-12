@@ -113,20 +113,28 @@ research/     pre-implementation research reports (sources & verdicts)
 .github/      CI + release workflows
 ```
 
+## Feedback update (unreleased)
+
+Profile browsing from Home, saved collections, selective identity-based monitoring, authorized
+Notes checks, unlimited-count paginated ZIPs with numbered captions, white/wine branding,
+Barlow Latin and selectable Liquid Glass are implemented on the working branch.
+See [implementation evidence and limits](research/feedback-implementation.md), including
+Trial reels, Instagram-controlled sharing, API risks and device test boundaries.
+
 ## Tests & honest reports
 
 - Unit tests: Jalali date-time (known Nowruz anchors + roundtrip 1990–2060),
   link parsing, quality selection, ZIP/manifest packagers, schedule planning,
   embed extraction fixtures, update version compare — run in CI on every push/PR.
 - CI artifact: `unit-test-report` (HTML) from each run.
-- No claim is made about automated on-device/emulator tests: none are run in
-  this environment; the reports say exactly that.
+- CI includes offline emulator rendering/startup and Room upgrade tests on API 29/33, with
+  screenshot/report artifacts. Check the run result; these tests do not authenticate with Instagram.
 
 ## Credits & licenses
 
 - App code: MIT (this repository).
 - Vazirmatn font: SIL Open Font License 1.1.
-- Roboto font: Apache License 2.0.
+- Barlow font and Aumakua Text bilingual derivative: SIL Open Font License 1.1.
 - OkHttp: Apache 2.0 · Coil: Apache 2.0 · Room/WorkManager/Compose: Android
   Software Development Kit License.
 
