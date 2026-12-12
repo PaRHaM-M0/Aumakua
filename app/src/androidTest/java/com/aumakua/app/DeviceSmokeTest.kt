@@ -73,6 +73,15 @@ class DeviceSmokeTest {
                 File(dir, "home-${Build.VERSION.SDK_INT}-$mode.jpg").outputStream().use {
                     assertTrue(thumbnail.compress(Bitmap.CompressFormat.JPEG, 60, it))
                 }
+                // Gradle uninstalls the target app at the end of connected tests, deleting
+                // its external files. Preserve only offline evidence in shell-owned storage.
+                val image = File(dir, "home-${Build.VERSION.SDK_INT}-$mode.jpg")
+                instrumentation.uiAutomation.executeShellCommand("mkdir -p /data/local/tmp/aumakua-smoke").use {
+                    android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+                }
+                instrumentation.uiAutomation.executeShellCommand("cp ${image.absolutePath} /data/local/tmp/aumakua-smoke/${image.name}").use {
+                    android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+                }
                 thumbnail.recycle()
                 screenshot.recycle()
             }

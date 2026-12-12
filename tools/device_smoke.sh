@@ -34,7 +34,7 @@ for offset in range(0, min(len(errors), 60), 10):
 PY
 fi
 # Must run before emulator-runner terminates the device; bounded even if ADB is gone.
-timeout 20s adb pull /sdcard/Android/data/com.aumakua.app/files/smoke device-smoke/ > device-smoke/pull.log 2>&1 || true
+timeout 20s adb pull /data/local/tmp/aumakua-smoke device-smoke/ > device-smoke/pull.log 2>&1 || true
 python3 - <<'PYPULL'
 from pathlib import Path
 text = Path('device-smoke/pull.log').read_text(errors='replace')[:2500]
