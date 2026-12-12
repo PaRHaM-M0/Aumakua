@@ -54,7 +54,7 @@ class DeviceSmokeTest {
                 if (mode == "LIGHT") assertTrue("Light title must be dark", titleInk.luminance() < 0.1f)
                 val home = compose.onNodeWithTag("tab-home").getUnclippedBoundsInRoot()
                 val downloads = compose.onNodeWithTag("tab-downloads").getUnclippedBoundsInRoot()
-                assertEquals(home.height.value, downloads.height.value, 0.1f)
+                assertEquals((home.bottom - home.top).value, (downloads.bottom - downloads.top).value, 0.1f)
                 assertEquals(home.top.value, downloads.top.value, 0.1f)
                 compose.onNodeWithTag("tab-downloads").performClick()
                 val after = compose.onNodeWithTag("tab-downloads").getUnclippedBoundsInRoot()
