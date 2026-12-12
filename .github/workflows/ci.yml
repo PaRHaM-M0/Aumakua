@@ -129,6 +129,12 @@ jobs:
       - name: Legacy appearance visual evidence
         if: always() && matrix.api == 33
         run: python3 tools/report_visual.py LIQUID_GLASS
+      - name: Settings visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py LIGHT settings
+      - name: Batch visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py LIGHT batch
       - name: Upload device test evidence
         if: always()
         uses: actions/upload-artifact@v4

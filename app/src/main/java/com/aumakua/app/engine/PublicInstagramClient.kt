@@ -125,7 +125,9 @@ class PublicInstagramClient(
         }
         return json("/graphql/query", friendly ?: "public-profile-graphql", values)
     }
-    private val profileCache = mutableMapOf<String, Pair<Long, SessionApi.Profile>>()
+    private val profileCache = object : LinkedHashMap<String, Pair<Long, SessionApi.Profile>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, SessionApi.Profile>>): Boolean = size > 32
+    }
 
     @Synchronized fun profileMetadata(username: String): SessionApi.Profile {
         require(LinkParser.looksLikeUsername(username) == username)
