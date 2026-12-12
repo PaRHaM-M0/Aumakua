@@ -20,10 +20,9 @@ updater.
   closest available variant and a `quality_fallback` notice. Photos are always
   fetched at the best available resolution.
 - **Output**: context-based — 1 item → single file, >1 item → ZIP with
-  `caption.txt`, `manifest.csv`, `manifest.json`; folder
+  numbered caption files, `manifest.csv`, `manifest.json`; folder
   `Download/Aumakua/Aumakua_<date>_<page>_<id>/` via Scoped Storage.
-- **ZIP cap**: archives are limited to 12 posts (confirmed default); larger
-  requests require confirmation and are split accordingly.
+- **ZIP batches**: profile and saved-collection feeds are paginated without an app-imposed post-count cap. Numbered media and caption files stay paired, including empty captions.
 - **Monitoring**: per page — new posts, active stories, highlights; behavior per
   page = notify-only or auto-download; baseline recorded on first add (no
   notification flood); check-now button; separate notification channels.
@@ -60,7 +59,7 @@ Requirements: JDK 17, Android SDK (compileSdk 35). Gradle wrapper is included.
 ```
 
 Versioning lives in a single place: `gradle.properties`
-(`VERSION_NAME=1.0.0`, `VERSION_CODE=1`).
+(`VERSION_NAME=1.1.0`, `VERSION_CODE=2`).
 
 ## Release (maintainers)
 
@@ -113,11 +112,11 @@ research/     pre-implementation research reports (sources & verdicts)
 .github/      CI + release workflows
 ```
 
-## Feedback update (unreleased)
+## Feedback update (v1.1.0)
 
 Profile browsing from Home, saved collections, selective identity-based monitoring, authorized
 Notes checks, unlimited-count paginated ZIPs with numbered captions, white/wine branding,
-Barlow Latin and selectable Liquid Glass are implemented on the working branch.
+Barlow Latin and selectable Liquid Glass are included in v1.1.0.
 See [implementation evidence and limits](research/feedback-implementation.md), including
 Trial reels, Instagram-controlled sharing, API risks and device test boundaries.
 

@@ -4,7 +4,7 @@ All notable changes to Aumakua are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · versions follow
 `gradle.properties`.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-11
 
 ### Added
 - Home profile/media browser and authenticated saved collections with paginated ZIP/separate download.
