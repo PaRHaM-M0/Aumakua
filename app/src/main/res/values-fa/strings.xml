@@ -312,4 +312,5 @@
     <string name="legal_notices">مجوزها و کد منبع</string>
     <string name="preview_caption_toggle">کپشن</string>
     <string name="external_diagnostic_code">کد تشخیص: %1$s</string>
+    <string name="external_invalid_link">این لینکِ پست یا ویدیو پشتیبانی نمی‌شود، یا تغییرمسیر آن به صفحهٔ محتوای قابل‌شناسایی نرسید.</string>
 </resources>

@@ -312,4 +312,5 @@
     <string name="legal_notices">Licenses and source</string>
     <string name="preview_caption_toggle">Caption</string>
     <string name="external_diagnostic_code">Diagnostic code: %1$s</string>
+    <string name="external_invalid_link">This is not a supported post or video link, or its redirect did not lead to a supported content page.</string>
 </resources>
