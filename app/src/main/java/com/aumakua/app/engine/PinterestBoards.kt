@@ -94,7 +94,13 @@ object PinterestBoards {
             val source = "https://www.pinterest.com/pin/$id/"
             val matching = PinterestPublic.imageKey(PinterestPublic.cover(pin))?.let { available[it]?.pollFirst() }
             val media = matching?.map { item -> item.copy(id = id + item.id.removePrefix(item.id.substringBefore(':'))) }
-                ?: PinterestPublic.parseFeedMedia(pin, id) ?: resolve(source)
+                ?: PinterestPublic.parseFeedMedia(pin, id) ?: try { resolve(source) }
+                catch (e: AppError) {
+                    if (e is AppError.RateLimited) throw e
+                    val fields = listOf("images", "videos", "story_pin_data", "embed", "is_video").filter { pin.has(it) }.joinToString(",")
+                    val pages = pin.optJSONObject("story_pin_data")?.optJSONArray("pages")?.length() ?: -1
+                    throw AppError.ExternalAccessBlocked("pinterest-board-item-unavailable:fields=$fields:pages=$pages")
+                }
             if (media.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-widget-media-unavailable")
             media.map { it.copy(sourceUrl = source) }
         }

@@ -348,4 +348,5 @@
     <string name="storage_records">Records and settings</string>
     <string name="storage_explanation">Archive stores metadata and output links, not a second media copy. The engine is installed once. Completed staging is removed; paused downloads are kept for resume. Failed transfer files expire after 24 hours. Cleaning preserves your downloads, login and paused tasks.</string>
     <string name="storage_clean">Clean cache and failed transfer files</string>
+    <string name="pinterest_board_not_complete">The board was found, but Pinterest did not supply all its media. An incomplete ZIP has not been saved.</string>
 </resources>

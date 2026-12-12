@@ -141,8 +141,9 @@ object ExternalEngine {
                         val pins = PinterestPublic.widgetPins(resolved.url, boardId)
                         if (pins.size.toLong() < expected) throw AppError.ExternalAccessBlocked("pinterest-board-incomplete:expected=$expected:widget=${pins.size}")
                         PinterestBoards.recoverWidget(pins, feed) { pin ->
-                            PinterestPublic.imageMetadata(pin)
-                                ?: nativeMetadata(context, ServiceLinks.Link(ServiceLinks.Service.PINTEREST, pin))
+                            val image = try { PinterestPublic.imageMetadata(pin) }
+                                catch (_: AppError.NotFound) { null }
+                            image ?: nativeMetadata(context, ServiceLinks.Link(ServiceLinks.Service.PINTEREST, pin))
                         }
                     })
                 try { PinterestPublic.imageMetadata(normalized)?.let { return@withContext it } }

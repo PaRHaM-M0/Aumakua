@@ -4,6 +4,12 @@ All notable changes to Aumakua are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · versions follow
 `gradle.properties`.
 
+## [1.2.0-beta.5] - 2026-12-11
+
+- Distinguish a found-but-incomplete Pinterest board from a missing board; preserve strict
+  completeness and try the independent video extractor after a pin image endpoint returns 404.
+- Grant notification permission in the standalone API33 download-card UI test before launch.
+
 ## [1.2.0-beta.4] - 2026-12-11
 
 - Prevent duplicate anonymous CSRF cookies and keep server-provided tokens ahead of HTML fallbacks.

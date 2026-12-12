@@ -94,6 +94,8 @@ class DeviceSmokeTest {
     @Test fun completedDownloadShowsCompactPersistedMetrics() = kotlinx.coroutines.runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
+        if (Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(
+            context.packageName, Manifest.permission.POST_NOTIFICATIONS)
         val container = (context.applicationContext as AumakuaApp).container
         val dao = container.db.downloadDao()
         val id = dao.insert(com.aumakua.app.data.db.DownloadTaskEntity(title = "Offline statistics fixture", source = "offline",
