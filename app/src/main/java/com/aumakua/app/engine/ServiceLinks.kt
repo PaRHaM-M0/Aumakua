@@ -1,0 +1,38 @@
+package com.aumakua.app.engine
+
+import java.net.URI
+
+/** Only explicit supported content pages enter the external extractor; no arbitrary URLs. */
+object ServiceLinks {
+    enum class Service { YOUTUBE, X, PINTEREST, TIKTOK, THREADS }
+    data class Link(val service: Service, val url: String)
+    private val pattern = Regex("https?://[^\\s<>\"']+", RegexOption.IGNORE_CASE)
+    val hosts = mapOf(
+        Service.YOUTUBE to setOf("youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"),
+        Service.X to setOf("x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"),
+        Service.PINTEREST to setOf("pinterest.com", "www.pinterest.com", "pin.it"),
+        Service.TIKTOK to setOf("tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"),
+        Service.THREADS to setOf("threads.net", "www.threads.net", "threads.com", "www.threads.com"),
+    )
+    fun parse(text: String): Link? {
+        val raw = pattern.find(text)?.value?.trimEnd(',', '.', ';', ')', '،') ?: return null
+        val uri = runCatching { URI(raw) }.getOrNull() ?: return null
+        if (uri.userInfo != null || uri.port != -1) return null
+        val host = uri.host?.lowercase() ?: return null
+        val service = hosts.entries.firstOrNull { host in it.value }?.key ?: return null
+        val path = uri.path.orEmpty()
+        val content = when (service) {
+            Service.YOUTUBE -> if (host == "youtu.be") path.matches(Regex("/[A-Za-z0-9_-]{11}/?"))
+                else path.matches(Regex("/(shorts|live)/[A-Za-z0-9_-]{11}/?")) ||
+                    (path == "/watch" && uri.rawQuery.orEmpty().split('&').any { it.matches(Regex("v=[A-Za-z0-9_-]{11}")) })
+            Service.X -> path.matches(Regex("/(?:[^/]+/status|i/web/status|statuses)/[0-9]+(?:/(?:video|photo)/[0-9]+)?/?"))
+            Service.PINTEREST -> host == "pin.it" && path.length > 1 || path.matches(Regex("/pin/[^/]+/?"))
+            Service.TIKTOK -> host in setOf("vm.tiktok.com", "vt.tiktok.com") && path.length > 1 ||
+                path.matches(Regex("/(?:@[^/]+/(?:video|photo)/[0-9]+|t/[^/]+)/?"))
+            Service.THREADS -> path.matches(Regex("/(?:@[^/]+/post|t)/[A-Za-z0-9_-]+/?"))
+        }
+        if (!content) return null
+        return Link(service, URI("https", null, host, -1, uri.path, null, null).toASCIIString() +
+            (uri.rawQuery?.let { "?$it" } ?: ""))
+    }
+}

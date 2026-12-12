@@ -55,7 +55,15 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             val json = com.aumakua.app.engine.DownloadPayloads.read(
                 File(applicationContext.filesDir, "download_payloads"), postsJson)
             val value = org.json.JSONTokener(json).nextValue()
-            if (value is org.json.JSONObject && value.has("batch_url")) {
+            if (value is org.json.JSONObject && value.has("external_url")) {
+                ExternalTransfer.run(this@DownloadWorker, container, taskId, value, ::currentAttempt)
+                return Result.success()
+            } else if (value is org.json.JSONObject && value.has("batch_url") &&
+                com.aumakua.app.engine.ServiceLinks.parse(value.getString("batch_url")) != null) {
+                ExternalTransfer.run(this@DownloadWorker, container, taskId,
+                    org.json.JSONObject().put("external_url", value.getString("batch_url")), ::currentAttempt)
+                return Result.success()
+            } else if (value is org.json.JSONObject && value.has("batch_url")) {
                 if (settings.publicRetryAfterAt > System.currentTimeMillis()) {
                     dao.updateProgress(taskId, "QUEUED", 0, 0)
                     return Result.retry()

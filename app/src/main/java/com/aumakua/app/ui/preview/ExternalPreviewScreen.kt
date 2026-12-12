@@ -1,0 +1,110 @@
+package com.aumakua.app.ui.preview
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.aumakua.app.R
+import com.aumakua.app.core.AppError
+import com.aumakua.app.di.AppContainer
+import com.aumakua.app.engine.*
+import com.aumakua.app.ui.components.errorMessage
+import com.aumakua.app.ui.theme.GlassPage
+import com.aumakua.app.work.DownloadLauncher
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+/** Choices come only from this extraction, with per-item semantic resolutions and no 8K cap. */
+@Composable
+fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Unit, onDownloads: () -> Unit) {
+    val link = remember(url) { ServiceLinks.parse(url) }
+    var media by remember(url) { mutableStateOf(emptyList<ExternalMedia>()) }
+    var selected by remember(url) { mutableStateOf(emptySet<String>()) }
+    var choices by remember(url) { mutableStateOf(emptyMap<String, Int>()) }
+    var busy by remember(url) { mutableStateOf(true) }
+    var error by remember(url) { mutableStateOf<AppError?>(null) }
+    var retry by remember(url) { mutableIntStateOf(0) }
+    var zip by remember(url) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(url, retry) {
+        busy = true; error = null
+        try {
+            media = ExternalEngine.metadata(container.appContext, link ?: throw AppError.InvalidLink(url))
+            selected = emptySet(); choices = emptyMap()
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = AppError.fromThrowable(e) }
+        finally { busy = false }
+    }
+    GlassPage(link?.service?.name ?: stringResource(R.string.preview_title), onBack) { padding ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            error?.let { e -> item {
+                Text(if (e is AppError.PublicAccessBlocked) stringResource(R.string.external_access_error) else errorMessage(e),
+                    color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { retry++ }, enabled = !busy) { Text(stringResource(R.string.browser_retry)) }
+            } }
+            if (media.isNotEmpty()) item {
+                Row {
+                    TextButton(onClick = { selected = media.map { it.id }.toSet() }) { Text(stringResource(R.string.select_all)) }
+                    TextButton(onClick = { selected = emptySet() }, enabled = selected.isNotEmpty()) { Text(stringResource(R.string.clear_selection)) }
+                }
+                Text(stringResource(R.string.external_quality_note), style = MaterialTheme.typography.bodySmall)
+            }
+            items(media, key = { it.id }) { item ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row {
+                            Checkbox(item.id in selected, { checked -> selected = if (checked) selected + item.id else selected - item.id })
+                            Text(item.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        }
+                        item.thumbnail?.let { AsyncImage(it, null, Modifier.fillMaxWidth().height(180.dp)) }
+                        if (item.isVideo) {
+                            var expanded by remember(item.id) { mutableStateOf(false) }
+                            val minimum = if (link?.service == ServiceLinks.Service.YOUTUBE) 360 else 1
+                            Box {
+                                OutlinedButton(onClick = { expanded = true }, enabled = !busy) {
+                                    Text(choices[item.id]?.takeIf { it > 0 }?.let { "$it p" } ?: stringResource(R.string.quality_highest))
+                                }
+                                DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.quality_highest)) },
+                                        onClick = { choices = choices + (item.id to 0); expanded = false })
+                                    item.resolutions(minimum).forEach { edge ->
+                                        val variants = item.formats.filter { it.edge == edge }
+                                        val dimensions = variants.map { "${it.width}×${it.height}" }.distinct().joinToString(" / ")
+                                        DropdownMenuItem(text = { Text("$edge p · $dimensions") }, onClick = {
+                                            choices = choices + (item.id to edge); expanded = false
+                                        })
+                                    }
+                                }
+                            }
+                            Text(stringResource(if (item.hasAudio) R.string.external_audio_combined else R.string.external_source_audio),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            if (media.isNotEmpty()) item {
+                Row {
+                    Checkbox(zip, { zip = it }, enabled = !busy)
+                    Text(stringResource(R.string.preview_mode_zip), Modifier.padding(top = 12.dp))
+                }
+                Button(enabled = !busy && error == null, modifier = Modifier.fillMaxWidth(), onClick = {
+                    busy = true; error = null
+                    scope.launch {
+                        try {
+                            DownloadLauncher.launchExternal(container, url, media.first().title, selected, choices, zip)
+                            onDownloads()
+                        } catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { error = AppError.fromThrowable(e) }
+                        finally { busy = false }
+                    }
+                }) { Text(stringResource(if (selected.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected)) }
+            }
+        }
+    }
+}

@@ -305,4 +305,8 @@
     <string name="home_no_stories">No active stories returned.</string>
     <string name="home_search_people">Search Instagram accounts</string>
     <string name="home_no_people">No matching accounts returned.</string>
+    <string name="external_access_error">The service did not provide usable media formats. It may require sign-in, restrict this connection, or have changed its response. No download is claimed.</string>
+    <string name="external_quality_note">Only returned qualities are listed, with no artificial upper limit. Separate audio/video are merged without re-encoding; the output may be MP4, MKV or WebM.</string>
+    <string name="external_audio_combined">Output includes source audio; separate tracks are combined automatically.</string>
+    <string name="external_source_audio">Source audio is unconfirmed or absent; no audio is invented.</string>
 </resources>

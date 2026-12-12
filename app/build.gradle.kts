@@ -104,7 +104,9 @@ android {
         compose = true
         buildConfig = true
     }
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/mediaEngine/assets"))
     packaging {
+        jniLibs.useLegacyPackaging = true
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -139,6 +141,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coil.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 
     testImplementation(libs.junit)
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
@@ -149,3 +153,13 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+// Downloaded executables are never fetched or updated by the installed app.
+val requireMediaEngine by tasks.registering {
+    doLast {
+        check(layout.buildDirectory.file("generated/mediaEngine/assets/media-engine/yt-dlp.zip").get().asFile.exists()) {
+            "Run python3 tools/prepare_media_engine.py before Gradle (hash-locked media engine)."
+        }
+    }
+}
+tasks.named("preBuild").configure { dependsOn(requireMediaEngine) }

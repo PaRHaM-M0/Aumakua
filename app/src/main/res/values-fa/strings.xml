@@ -305,4 +305,8 @@
     <string name="home_no_stories">استوری فعالی برگردانده نشد.</string>
     <string name="home_search_people">جست‌وجوی حساب‌های اینستاگرام</string>
     <string name="home_no_people">حساب مطابقی برگردانده نشد.</string>
+    <string name="external_access_error">سرویس فرمت قابل استفاده برنگرداند؛ ممکن است به ورود نیاز داشته باشد، اتصال را محدود کرده باشد یا پاسخ آن تغییر کرده باشد. دانلودی انجام‌شده اعلام نمی‌شود.</string>
+    <string name="external_quality_note">فقط کیفیت‌های موجود نمایش داده می‌شوند، بدون سقف مصنوعی. صدا و تصویر جدا بدون بازکدگذاری ترکیب می‌شوند؛ خروجی ممکن است MP4، MKV یا WebM باشد.</string>
+    <string name="external_audio_combined">خروجی شامل صدای منبع است؛ ترک‌های جدا خودکار ترکیب می‌شوند.</string>
+    <string name="external_source_audio">وجود صدای منبع تأیید نشده یا صدا موجود نیست؛ صدای ساختگی اضافه نمی‌شود.</string>
 </resources>

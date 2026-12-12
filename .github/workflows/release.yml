@@ -41,6 +41,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Prepare hash-locked media engine
+        run: python3 tools/prepare_media_engine.py
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 

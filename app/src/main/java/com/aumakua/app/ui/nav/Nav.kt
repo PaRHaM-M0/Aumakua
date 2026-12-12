@@ -176,7 +176,10 @@ fun AumakuaAppUi(
                 arguments = listOf(navArgument("url") { type = NavType.StringType }),
             ) { entry ->
                 val raw = URLDecoder.decode(entry.arguments?.getString("url") ?: "", "UTF-8")
-                PreviewScreen(
+                if (com.aumakua.app.engine.ServiceLinks.parse(raw) != null) {
+                    com.aumakua.app.ui.preview.ExternalPreviewScreen(container, raw,
+                        onBack = { navController.popBackStack() }, onDownloads = { selectRoot(Routes.DOWNLOADS) })
+                } else PreviewScreen(
                     container = container,
                     url = raw,
                     onOpenLogin = { navController.navigate(Routes.LOGIN) },

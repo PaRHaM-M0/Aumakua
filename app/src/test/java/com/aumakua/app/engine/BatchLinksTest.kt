@@ -24,4 +24,18 @@ class BatchLinksTest {
         for (value in listOf("..", "../private", "a/b", "", "https://example.com"))
             assertEquals("Download/Aumakua/_unknown_owner/", StoragePaths.relative(value))
     }
+    @Test fun `adjacent links mixed case schemes and CRLF never merge posts`() {
+        val text = "https://www.instagram.com/p/ONE/Http://www.instagram.com/p/TWO/\r\nhttps://www.instagram.com/p/THREE/"
+        val parsed = BatchLinks.parse(text)
+        assertEquals(3, parsed.urls.size)
+        assertTrue(parsed.invalid.isEmpty())
+        val normalized = BatchLinks.separateLinks(text)
+        assertEquals(normalized, BatchLinks.separateLinks(normalized))
+        assertTrue(normalized.contains("\nHttp://"))
+    }
+    @Test fun `foreign authority credentials malformed prefixes and incomplete schemes remain errors`() {
+        for (text in listOf("https://evil.example/instagram.com/p/ABC/", "https://user@instagram.com/p/ABC/", "https://")) {
+            assertEquals(listOf(text), BatchLinks.parse(text).invalid)
+        }
+    }
 }

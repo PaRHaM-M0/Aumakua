@@ -40,3 +40,11 @@ Multi-service runtime and mux integration require a licensing decision: existing
 Run 48987218440 on 90cf531 compiled app/tests, but failed MusicPaletteTest line 18: the initially chosen dark red did not have 4.5:1 contrast against dark surfaces. No device jobs ran. Kept the contrast assertion; adjusted the dark appearance's *foreground accent* to a more readable lit cherry red and dark on-primary ink, with deeper cherry containers/logo and charcoal background. Visual appearance is still subject to device review, not declared approved.
 
 Follow-up adds bounded authenticated profile caching, selection-contract unit fixtures, deferred initial text selection, a new cherry A/fin adaptive logo, and `GlassPage` for profile/collections and batch. These top controls sample only scrollable content behind them, with circular back control and a separate title capsule; no self-sampling feedback loop. Other upper app bars are not yet converted.
+
+### Verified CI snapshot
+
+- Commit cb94dec5320953d08f622fdd5e0345005b049163, run https://github.com/PaRHaM-M0/Aumakua/actions/runs/48987484252 **SUCCESS**: unit/debug job 150674204112; API29 job150674667028; API33 job150674667044.
+- Device annotation: 6 tests, 0 failures, 0 errors, 1 live test skipped. These existing device tests do not exercise logged-in autocomplete/tray, actual avatar resolution, new logo appearance in launcher, or new-service extraction/muxing.
+- Debug artifact: https://github.com/PaRHaM-M0/Aumakua/actions/runs/48987484252/artifacts/16621713640 . Not a release.
+- Reconstructed and actually viewed Home light/dark and Batch light screenshots from check-run annotations. Charcoal background and sampled back/title controls render. Light bottom navigation still looks too gray/beveled and the settings utility's edge is not visually satisfactory; do not call the requested Apple-like refinement finished. Root cause candidate: shadow visible through translucent glass; needs isolated rendering tests and another visual pass, not just a green build.
+- No merge/release. Multi-service engine/license decision, authenticated live access tests and remaining visual acceptance are still open.

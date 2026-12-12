@@ -38,7 +38,7 @@ internal fun MusicNavigation(tabs: List<Tab>, current: String?, backdrop: Graphi
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.widthIn(max = 420.dp).weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).shadow(3.dp, RoundedCornerShape(40.dp))) {
+            Box(Modifier.weight(1f)) {
                 GlassBackdrop(backdrop, origin, Modifier.matchParentSize()) {}
                 Row(Modifier.fillMaxWidth().selectableGroup().padding(4.dp)) {
                     tabs.filter { it.route != "settings" }.forEach { tab ->
@@ -60,7 +60,7 @@ internal fun MusicNavigation(tabs: List<Tab>, current: String?, backdrop: Graphi
                 }
             }
             val settings = tabs.first { it.route == "settings" }
-            Box(Modifier.size(60.dp).shadow(3.dp, CircleShape).clip(CircleShape)) {
+            Box(Modifier.size(60.dp).clip(CircleShape)) {
                 GlassBackdrop(backdrop, origin, Modifier.matchParentSize()) {}
                 Column(Modifier.fillMaxSize().clip(CircleShape)
                     .selectable(current == settings.route, role = Role.Tab, onClick = { onSelect(settings) })

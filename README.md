@@ -131,11 +131,10 @@ Trial reels, Instagram-controlled sharing, API risks and device test boundaries.
 
 ## Credits & licenses
 
-- App code: MIT (this repository).
+- Current combined app: GPL-3.0-only; see LICENSE and THIRD_PARTY_NOTICES.md. Prior MIT-licensed revisions retain their original grant.
 - Vazirmatn font: SIL Open Font License 1.1.
 - Barlow font and Aumakua Text bilingual derivative: SIL Open Font License 1.1.
-- OkHttp: Apache 2.0 · Coil: Apache 2.0 · Room/WorkManager/Compose: Android
-  Software Development Kit License.
+- OkHttp: Apache 2.0 · Coil: Apache 2.0 · Room/WorkManager/Compose: Apache 2.0.
 
 Instagram is a trademark of Meta Platforms, Inc. This app is not affiliated
 with, endorsed by, or connected to Meta.
@@ -145,3 +144,7 @@ with, endorsed by, or connected to Meta.
 Maintainer: **PaRHaM-M0**. Development assistance: **Arena.ai Agent Mode**.
 Aumakua is the application name, not a separate developer. Historic automation
 used an incorrect author address; `.mailmap` documents the corrected attribution.
+
+## Media engine build preparation
+
+Run `python3 tools/prepare_media_engine.py` before Gradle. This bundles hash-locked yt-dlp/EJS packages; the installed app does not download executable updates. See THIRD_PARTY_NOTICES.md for native-source release gates and research/multiservice/README.fa.md for live-validation limits.

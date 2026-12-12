@@ -2,11 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Legacy write permission is not used: downloads go through MediaStore. -->
 
     <application
+        android:extractNativeLibs="true"
         android:name=".AumakuaApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -35,6 +38,11 @@
                 <data android:host="www.instagram.com" />
                 <data android:host="instagram.com" />
                 <data android:host="instagr.am" />
+                <data android:host="youtube.com" /><data android:host="www.youtube.com" /><data android:host="youtu.be" />
+                <data android:host="x.com" /><data android:host="twitter.com" />
+                <data android:host="www.pinterest.com" /><data android:host="pin.it" />
+                <data android:host="www.tiktok.com" /><data android:host="vm.tiktok.com" /><data android:host="vt.tiktok.com" />
+                <data android:host="www.threads.com" /><data android:host="www.threads.net" />
             </intent-filter>
             <!-- Receive Instagram links shared from other apps (share sheet). -->
             <intent-filter>
@@ -43,6 +51,9 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync" android:exported="false" />
 
         <!-- APK installer needs to resolve install requests from the updater. -->
         <provider

@@ -47,12 +47,13 @@ object LinkParser {
 
     /** Extracts the first Instagram URL from arbitrary pasted text. */
     fun extractUrl(text: String): String? =
-        URL_REGEX.find(text)?.value?.trim()?.trimEnd(',', '.', ';', ')')
+        ServiceLinks.parse(text)?.url ?: URL_REGEX.find(text)?.value?.trim()?.trimEnd(',', '.', ';', ')')
             ?.substringBefore('?')?.substringBefore('#')?.trimEnd('/')
             ?.replaceFirst(Regex("https?://(?:www\\.)?instagr\\.am/", RegexOption.IGNORE_CASE),
                 "https://www.instagram.com/")
 
     fun parse(input: String): Parsed {
+        if (ServiceLinks.parse(input) != null) return Parsed.Invalid // separate provider dispatch
         val url = extractUrl(input) ?: run {
             // Bare username is handled by the caller (username browse flow).
             return Parsed.Invalid

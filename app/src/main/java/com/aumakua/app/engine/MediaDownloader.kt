@@ -150,6 +150,8 @@ class MediaDownloader(private val context: Context) {
         name.endsWith(".png", true) -> "image/png"
         name.endsWith(".webp", true) -> "image/webp"
         name.endsWith(".mp4", true) -> "video/mp4"
+        name.endsWith(".mkv", true) -> "video/x-matroska"
+        name.endsWith(".webm", true) -> "video/webm"
         name.endsWith(".zip", true) -> "application/zip"
         name.endsWith(".csv", true) -> "text/csv"
         name.endsWith(".txt", true) -> "text/plain"
