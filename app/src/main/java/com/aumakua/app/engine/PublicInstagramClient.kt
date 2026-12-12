@@ -60,7 +60,7 @@ class PublicInstagramClient(
         put("Accept", "*/*")
         put("Accept-Language", "en-US,en;q=0.9")
         put("Referer", referer)
-        put("X-IG-App-ID", Http.WEB_APP_ID)
+        put("X-IG-App-ID", if (mobileRequest) Http.MOBILE_APP_ID else Http.WEB_APP_ID)
         put("X-ASBD-ID", "129477")
         put("X-Requested-With", "XMLHttpRequest")
         put("Sec-Fetch-Site", "same-origin")

@@ -9,7 +9,7 @@ class NativeProgressTest {
         assertEquals(512L, progress.bytes)
         assertEquals(256L, progress.speed)
         assertEquals(2L, progress.eta)
-        assertEquals(0.5f, progress.fraction)
+        assertEquals(0.5f, progress.fraction, 0.0001f)
     }
     @Test fun `unknown and invalid native fields are not fabricated`() {
         assertEquals(-1L, NativeProgress.parse("AUMAKUA|512|NA|NA|NA")!!.eta)

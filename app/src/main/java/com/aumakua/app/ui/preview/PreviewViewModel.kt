@@ -45,6 +45,18 @@ class PreviewViewModel(
         }
     }
 
+    fun loadPrivate(username: String) {
+        val parsed = LinkParser.parse(url) as? LinkParser.Parsed.Post ?: return
+        _state.value = State.Loading
+        viewModelScope.launch {
+            _state.value = withContext(Dispatchers.IO) {
+                try { State.Loaded(container.sessionApi.privatePostByCode(username, parsed.code, parsed.kind)) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { State.Failed(AppError.fromThrowable(e)) }
+            }
+        }
+    }
+
     private fun resolve(): State {
         return try {
             when (val parsed = LinkParser.parse(url)) {

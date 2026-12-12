@@ -109,14 +109,7 @@ class DownloadsRepository(private val db: AppDatabase) {
     fun observe(state: String) = db.downloadDao().observe(state)
     suspend fun get(id: Long) = db.downloadDao().getById(id)
     suspend fun clearFinished() = db.downloadDao().clearFinished()
-    suspend fun cancel(id: Long) = db.downloadDao().updateFinished(
-        id = id,
-        state = "CANCELED",
-        now = System.currentTimeMillis(),
-        errorKey = null,
-        errorDetail = null,
-        outputPath = null,
-    )
+    suspend fun cancel(id: Long) = db.downloadDao().cancelActive(id, System.currentTimeMillis())
 }
 
 class MonitorRepository(private val db: AppDatabase) {

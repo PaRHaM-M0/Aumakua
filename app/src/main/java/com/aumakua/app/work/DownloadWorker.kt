@@ -101,6 +101,12 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         const val KEY_NOTIFY = "notify"
         const val MODE_FILES = "FILES"
         const val MODE_ZIP = "ZIP"
+        suspend fun cleanCanceled(container: com.aumakua.app.di.AppContainer, taskId: Long) {
+            locks.getOrPut(taskId) { Mutex() }.withLock {
+                if (container.db.downloadDao().getById(taskId)?.state == "CANCELED")
+                    File(container.appContext.filesDir, "transfer_staging/$taskId").deleteRecursively()
+            }
+        }
         fun uniqueName(taskId: Long) = "download_$taskId"
     }
 }

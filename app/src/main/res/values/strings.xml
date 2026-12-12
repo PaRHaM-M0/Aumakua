@@ -330,4 +330,7 @@
     <string name="profile_guest_route">Public content · guest connection</string>
     <string name="profile_private_route">Private account · media requires verified following</string>
     <string name="profile_avatar_preview">Profile picture · highest returned rendition</string>
+    <string name="private_owner_hint">If this is a private post and its owner is hidden, enter the account username. Account access is used only after private status and following are verified. Public accounts stay on the guest connection.</string>
+    <string name="private_owner_label">Private account username</string>
+    <string name="private_owner_verify">Verify access and find post</string>
 </resources>

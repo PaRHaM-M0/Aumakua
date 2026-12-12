@@ -105,6 +105,7 @@ fun PreviewScreen(
     var showDetails by remember { mutableStateOf(true) }
     var qualityOpen by remember(url) { mutableStateOf(false) }
     var qualityChoices by remember(url) { mutableStateOf(emptyMap<String, Int>()) }
+    var privateOwner by remember(url) { mutableStateOf("") }
     var showQualityNote by remember { mutableStateOf(false) }
 
     LaunchedEffect(url) { vm.load() }
@@ -164,7 +165,8 @@ fun PreviewScreen(
                     contentAlignment = Alignment.Center,
                 ) { CircularProgressIndicator() }
 
-                is PreviewViewModel.State.Failed -> EmptyState(
+                is PreviewViewModel.State.Failed -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    EmptyState(
                     icon = Icons.Default.Refresh,
                     title = stringResource(
                         when (s.error.messageKey) {
@@ -173,6 +175,7 @@ fun PreviewScreen(
                             "err_deleted" -> R.string.err_deleted
                             "err_not_found" -> R.string.err_not_found
                             "err_login_required" -> R.string.err_login_required
+                            "err_public_access_blocked" -> R.string.err_public_access_blocked
                             "err_rate_limited" -> R.string.err_rate_limited
                             "err_expired_story" -> R.string.err_expired_story
                             "login_challenge" -> R.string.login_challenge
@@ -183,6 +186,17 @@ fun PreviewScreen(
                     subtitle = s.error.detail,
                     modifier = Modifier.padding(top = 48.dp),
                 )
+
+                    if (container.session.isLoggedIn() && com.aumakua.app.engine.LinkParser.parse(url) is com.aumakua.app.engine.LinkParser.Parsed.Post) {
+                        Text(stringResource(R.string.private_owner_hint), style = MaterialTheme.typography.bodySmall)
+                        androidx.compose.material3.OutlinedTextField(privateOwner, { privateOwner = it },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text(stringResource(R.string.private_owner_label)) })
+                        OutlinedButton(onClick = { vm.loadPrivate(privateOwner) }, enabled = privateOwner.isNotBlank()) {
+                            Text(stringResource(R.string.private_owner_verify))
+                        }
+                    }
+                }
 
                 is PreviewViewModel.State.ProfileRedirect -> EmptyState(
                     icon = Icons.Default.VideoLibrary,
@@ -544,7 +558,7 @@ internal fun DetailsContent(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 post.hashtags.forEach { tag ->
-                    FilterChip(selected = false, onClick = {}, label = { Text(tag) })
+                    FilterChip(selected = false, onClick = {}, label = { Text(tag, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 }
             }
         }

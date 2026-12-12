@@ -238,10 +238,16 @@ object ExternalEngine {
                     )))
                 val source = File(directory, "fixture.json").apply { writeText(fixture.toString()) }
                 val output = File(directory, "pipeline.mkv")
+                val progressCount = java.util.concurrent.atomic.AtomicInteger()
                 execute(YoutubeDLRequest(emptyList()).addOption("--ignore-config").addOption("--no-plugin-dirs")
+                    .addOption("--progress").addOption("--newline").addOption("--force-overwrites")
+                    .addOption("--progress-template", NativeProgress.TEMPLATE)
                     .addOption("--load-info-json", source.absolutePath).addOption("--enable-file-urls")
                     .addOption("--format", "bv+ba").addOption("--merge-output-format", "mkv")
-                    .addOption("--output", output.absolutePath))
+                    .addOption("--output", output.absolutePath), transfer = true, stats = {
+                        if (it.bytes > 0) progressCount.incrementAndGet()
+                    })
+                check(progressCount.get() > 0) { "Packaged downloader did not emit measurable progress" }
                 check(output.isFile && output.length() > 0)
                 output
             }

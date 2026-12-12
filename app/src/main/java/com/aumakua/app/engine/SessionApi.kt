@@ -12,7 +12,8 @@ import java.io.IOException
  * they are unofficial and may change — every failure is mapped to a typed
  * [AppError] so the UI can explain it honestly.
  */
-class SessionApi(private val session: SessionStore, private val publicClient: PublicInstagramClient = PublicInstagramClient()) {
+class SessionApi(private val session: SessionStore, private val publicClient: PublicInstagramClient = PublicInstagramClient(),
+    private val accountGet: (String, Map<String, String>) -> okhttp3.Response = { url, headers -> Http.get(url, headers) }) {
 
     data class Profile(
         val id: String,
@@ -47,7 +48,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     private fun getJson(url: String, web: Boolean = true, public: Boolean = false): JSONObject {
         val resp = try {
-            Http.get(url, if (public) mapOf(
+            accountGet(url, if (public) mapOf(
                 "User-Agent" to Http.WEB_USER_AGENT, "X-IG-App-Id" to Http.WEB_APP_ID,
                 "Accept" to "application/json",
             ) else authHeaders(web))
@@ -254,15 +255,24 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         ).let { p -> if (p.ownerUsername.isBlank()) p.copy(ownerUsername = ownerUsername) else p }
     }
 
+    /** When a private permalink hides its owner from guests, ask for the username.
+     * Resolve inside that verified private user's feed, never send an arbitrary global
+     * media ID with account cookies based only on an untrusted username hint. */
+    fun privatePostByCode(username: String, code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo {
+        val profile = profileByUsername(username)
+        if (!privateAccess(profile)) return publicClient.post(code, kind)
+        val posts = mobileFeedPosts(profile.id, Int.MAX_VALUE, profile.username, stopAt = code, authenticated = true)
+        val post = posts.firstOrNull { it.shortcode == code } ?: throw AppError.NotFound
+        if (post.ownerUsername.isNotBlank() && !post.ownerUsername.equals(profile.username, true))
+            throw AppError.PublicAccessBlocked("private-feed-owner-mismatch")
+        return remember(post.copy(ownerUsername = profile.username, permalink = LinkParser.permalink(code, kind)))
+    }
+
     /** Resolves a post by code using the authenticated path (private posts). */
     fun postByCode(code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo {
         val mediaId = LinkParser.mediaIdFromShortcode(code)
         val owner = mediaOwners[code] ?: publicClient.postOwnerHint(code)
-        if (owner != null) {
-            // No cookie is sent until public metadata confirms a private profile and
-            // the relationship endpoint confirms the signed-in user follows it.
-            if (privateAccess(profileByUsername(owner))) mediaOwners[mediaId] = owner
-        }
+        if (owner != null) return privatePostByCode(owner, code, kind)
         val post = mediaInfo(mediaId)
         if (owner != null && !post.ownerUsername.equals(owner, true)) throw AppError.PublicAccessBlocked("media-owner-mismatch")
         return remember(post).copy(permalink = LinkParser.permalink(code, kind))

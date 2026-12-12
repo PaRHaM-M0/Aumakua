@@ -330,4 +330,7 @@
     <string name="profile_guest_route">محتوای عمومی · اتصال مهمان</string>
     <string name="profile_private_route">حساب خصوصی · دریافت محتوا پس از تأیید فالو</string>
     <string name="profile_avatar_preview">عکس پروفایل · بالاترین نسخهٔ دریافت‌شده</string>
+    <string name="private_owner_hint">اگر پست خصوصی است و نام صاحب آن پنهان است، نام کاربری پیج را وارد کنید. فقط پس از تأیید خصوصی‌بودن و فالو، از حساب استفاده می‌شود. پیج عمومی همچنان با اتصال مهمان بررسی می‌شود.</string>
+    <string name="private_owner_label">نام کاربری پیج خصوصی</string>
+    <string name="private_owner_verify">تأیید دسترسی و پیداکردن پست</string>
 </resources>

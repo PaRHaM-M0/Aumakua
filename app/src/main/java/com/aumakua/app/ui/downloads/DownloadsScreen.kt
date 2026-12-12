@@ -88,10 +88,11 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun cancel(task: DownloadTaskEntity) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             container.downloadsRepo.cancel(task.id)
             WorkManager.getInstance(container.appContext)
                 .cancelUniqueWork(com.aumakua.app.work.DownloadWorker.uniqueName(task.id))
+            com.aumakua.app.work.DownloadWorker.cleanCanceled(container, task.id)
         }
     }
 
