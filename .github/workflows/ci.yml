@@ -189,8 +189,10 @@ jobs:
           python3 tools/public_endpoint_probe.py | tee endpoint-schema.log
           python3 - <<'PYDIAG'
           from pathlib import Path
-          for line in Path('endpoint-schema.log').read_text().splitlines():
-              print('::notice title=Public endpoint schema::' + line.replace('%', '%25').replace('\r', '%0D'))
+          text = Path('endpoint-schema.log').read_text()
+          for i, start in enumerate(range(0, len(text), 3200)):
+              chunk = text[start:start + 3200].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print(f'::notice title=Public endpoint schema {i}::' + chunk)
           PYDIAG
       - uses: actions/upload-artifact@v4
         with:
