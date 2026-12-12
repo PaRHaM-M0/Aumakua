@@ -74,9 +74,8 @@ object ExternalEngine {
                 }
                 val next = it.header("Location")?.let { location -> it.request.url.resolve(location)?.toString() }
                     ?: throw AppError.InvalidLink(url)
-                val parsed = ServiceLinks.parse(next) ?: throw AppError.InvalidLink(next)
-                if (parsed.service != link.service) throw AppError.InvalidLink(next)
-                url = parsed.url
+                url = ServiceLinks.redirectUrl(link.service, next)
+                    ?: throw AppError.ExternalAccessBlocked("short-link-redirect-unrecognized")
             }
         }
         throw AppError.InvalidLink(link.url)

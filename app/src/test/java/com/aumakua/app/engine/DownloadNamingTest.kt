@@ -15,6 +15,14 @@ class DownloadNamingTest {
         assertEquals(ServiceLinks.Service.PINTEREST, ServiceLinks.parse("https://pin.it/3ri58b3kj")?.service)
         assertEquals("youtube-shorts", DownloadNames.externalKind(ServiceLinks.parse("https://youtube.com/shorts/8vpN5ILAK0Q")!!))
     }
+    @Test fun `Pinterest shortener intermediate is redirect only and cannot escape provider`() {
+        val route = "https://www.pinterest.com/url_shortener/3ri58b3kj/redirect/"
+        assertNull(ServiceLinks.parse(route))
+        assertEquals(route, ServiceLinks.redirectUrl(ServiceLinks.Service.PINTEREST, route))
+        assertNull(ServiceLinks.redirectUrl(ServiceLinks.Service.PINTEREST, "https://attacker.test/url_shortener/abc/redirect/"))
+        assertNull(ServiceLinks.redirectUrl(ServiceLinks.Service.PINTEREST, "https://pinterest.com/accounts/login/"))
+        assertNull(ServiceLinks.redirectUrl(ServiceLinks.Service.YOUTUBE, route))
+    }
     @Test fun `download names encode kind owner UTC download time ID and ordered slide`() {
         assertEquals("owner_reel_19700101T000000Z_ABC_02.mp4", DownloadNames.media("reel", "owner", "ABC", 0, 2, "mp4"))
         assertEquals("owner_highlight_19700101T000000Z_123.zip", DownloadNames.root("highlight", "owner", "123", 0) + ".zip")

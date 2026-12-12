@@ -42,6 +42,17 @@ object ServiceLinks {
         return Link(service, URI("https", null, host, -1, uri.path, null, null).toASCIIString() +
             (uri.rawQuery?.let { "?$it" } ?: ""))
     }
+    /** Pinterest short links may traverse a same-provider shortener before the pin page.
+     * This route is allowed ONLY during bounded redirect resolution, not as user content. */
+    fun redirectUrl(service: Service, target: String): String? {
+        parse(target)?.takeIf { it.service == service }?.let { return it.url }
+        if (service != Service.PINTEREST) return null
+        val uri = runCatching { URI(target) }.getOrNull() ?: return null
+        if (uri.scheme != "https" || uri.userInfo != null || uri.port != -1 || !isPinterest(uri.host.orEmpty().lowercase())) return null
+        if (!uri.path.orEmpty().matches(Regex("/url_shortener/[A-Za-z0-9_-]+/(?:redirect/?)?"))) return null
+        return target
+    }
+
     /** Remove share/tracking parameters, keeping the exact video ID. Never dereference arbitrary URLs. */
     fun extractionUrl(link: Link): String {
         if (link.service != Service.YOUTUBE) return link.url
