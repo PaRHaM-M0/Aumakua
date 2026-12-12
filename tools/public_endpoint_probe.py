@@ -107,5 +107,34 @@ def pinterest():
         pass
 
 
+def rss():
+    import html
+    import xml.etree.ElementTree as ET
+    for slug in ('cool-crafts', 'cute-actresses', 'my-type'):
+        url = f'https://www.pinterest.com/Parhamofficial/{slug}.rss'
+        request = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'})
+        try:
+            with urllib.request.urlopen(request, timeout=25) as response:
+                raw = response.read(4 * 1024 * 1024 + 1)
+            if len(raw) > 4 * 1024 * 1024 or b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
+                raise ValueError('unsafe XML')
+            root = ET.fromstring(raw)
+            items = root.findall('./channel/item')
+            photos = 0
+            for item in items:
+                text = item.findtext('description', '')
+                for _ in range(3):
+                    text = html.unescape(text)
+                if re.search(r'https://i\.pinimg\.com/[^\s<>"\']+', text):
+                    photos += 1
+            print(json.dumps({'probe': 'rss-' + slug, 'http': 200, 'items': len(items), 'photos': photos, 'without_photo': len(items) - photos, 'bytes': len(raw)}))
+        except urllib.error.HTTPError as error:
+            print(json.dumps({'probe': 'rss-' + slug, 'http': error.code}))
+            if error.code == 429:
+                break
+        except (ValueError, OSError, ET.ParseError):
+            print(json.dumps({'probe': 'rss-' + slug, 'result': 'parse-or-transport-error'}))
+
+
 if __name__ == '__main__':
-    pinterest()
+    rss()
