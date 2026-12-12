@@ -35,7 +35,8 @@ object PinterestBoards {
             for (i in 0 until pins.length()) {
                 currentCoroutineContext().ensureActive()
                 val pin = pins.optJSONObject(i) ?: throw AppError.ExternalAccessBlocked("pinterest-board-invalid-entry")
-                if (pin.has("type") && pin.optString("type") != "pin") continue
+                // BoardFeed also contains layout/recommendation placeholders without a pin type.
+                if (pin.optString("type") != "pin") continue
                 val pinId = pin.optString("id")
                 if (!pinId.matches(Regex("[0-9]+"))) throw AppError.ExternalAccessBlocked("pinterest-board-pin-id")
                 if (!seenPins.add(pinId)) continue

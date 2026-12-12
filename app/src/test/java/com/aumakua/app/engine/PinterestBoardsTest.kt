@@ -26,7 +26,7 @@ class PinterestBoardsTest {
             else {
                 val page = calls++
                 if (page == 1) assertEquals("next", options.getJSONArray("bookmarks").getString(0))
-                val pins = if (page == 0) (1..200).map(::pin) else listOf(pin(201).put("videos", JSONObject()))
+                val pins = if (page == 0) listOf(JSONObject().put("grid_item", "placeholder")) + (1..200).map(::pin) else listOf(pin(201).put("videos", JSONObject()))
                 JSONObject().put("data", JSONArray(pins)).put("bookmark", if (page == 0) "next" else "-end-")
             }
         }, { url -> listOf(ExternalMedia("201", "video", "creator", null, listOf(ExternalFormat("mp4", 1280, 720, 30, "h264", "aac")), true)) })
