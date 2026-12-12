@@ -30,9 +30,12 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
 
     private suspend fun executeDownload(): Result {
         val taskId = inputData.getLong(KEY_TASK_ID, -1L)
+        fun currentAttempt(): Boolean = applicationContext.getSharedPreferences("download_attempts", Context.MODE_PRIVATE)
+            .getString(taskId.toString(), null)?.let { it == id.toString() } ?: true
+        if (!currentAttempt()) return Result.success()
         val postsJson = inputData.getString(KEY_POSTS)
             ?: container.db.downloadDao().getById(taskId)?.payload
-            ?: return Result.failure()
+            ?: return Result.success()
         val mode = inputData.getString(KEY_MODE) ?: MODE_FILES
         val qualityName = inputData.getString(KEY_QUALITY)
             ?: SettingsRepository.Quality.HIGHEST.name
@@ -64,6 +67,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
+            if (!currentAttempt()) return Result.success()
             if (e is AppError.RateLimited) settings.publicRetryAfterAt = System.currentTimeMillis() + 60_000L
             fail(dao, taskId, task.title, AppError.fromThrowable(e), shouldNotify, localeCtx)
             // A failed batch item does not fail the WorkManager chain.
@@ -73,7 +77,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             fail(dao, taskId, task.title, AppError.NotFound, shouldNotify, localeCtx)
             return Result.success()
         }
-        if (isStopped || dao.getById(taskId)?.state == "CANCELED") return Result.success()
+        if (isStopped || !currentAttempt() || dao.getById(taskId)?.state == "CANCELED") return Result.success()
 
         dao.updateProgress(taskId, "RUNNING", 0, 0)
         if (shouldNotify) {
@@ -97,7 +101,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             val overall = (overallFraction * 100).toInt().coerceIn(0, 100)
             val now = System.currentTimeMillis()
             if (now - lastUpdate > 400 || overall == 100) {
-                if (kotlinx.coroutines.runBlocking { dao.getById(taskId)?.state == "CANCELED" })
+                if (!currentAttempt() || kotlinx.coroutines.runBlocking { dao.getById(taskId)?.state == "CANCELED" })
                     throw CancellationException("canceled by user")
                 lastUpdate = now
                 runCatching {
@@ -246,6 +250,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
             }
             return Result.success()
         } catch (c: CancellationException) {
+            if (!currentAttempt()) return Result.success()
             dao.updateFinished(
                 id = taskId,
                 state = "CANCELED",

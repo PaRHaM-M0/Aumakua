@@ -87,7 +87,7 @@ object DownloadLauncher {
                         outputPath = null, createdAt = System.currentTimeMillis(), finishedAt = null,
                         payload = payload, mode = DownloadWorker.MODE_FILES))
                     ids.add(id)
-                    jobs.add(request(id, DownloadWorker.MODE_FILES, container.settings.defaultQuality, false))
+                    jobs.add(request(container.appContext, id, DownloadWorker.MODE_FILES, container.settings.defaultQuality, false))
                 }
                 // Shared chain also bounds repeated batch submissions. Workers record a per-link
                 // failure and return success, so an inaccessible URL cannot cancel remaining links.
@@ -102,13 +102,18 @@ object DownloadLauncher {
             }
         }
 
-    private fun request(taskId: Long, mode: String, quality: SettingsRepository.Quality, notify: Boolean) =
+    private fun request(context: Context, taskId: Long, mode: String, quality: SettingsRepository.Quality, notify: Boolean) =
         OneTimeWorkRequestBuilder<DownloadWorker>()
             .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
             .setInputData(Data.Builder().putLong(DownloadWorker.KEY_TASK_ID, taskId)
                 .putString(DownloadWorker.KEY_MODE, mode).putString(DownloadWorker.KEY_QUALITY, quality.name)
                 .putBoolean(DownloadWorker.KEY_NOTIFY, notify).build())
-            .addTag(DownloadWorker.uniqueName(taskId)).build()
+            .addTag(DownloadWorker.uniqueName(taskId)).build().also {
+                // A canceled queued batch node may still wake later. Only the newest retry
+                // is allowed to own the task; an old node must not redownload it.
+                check(context.getSharedPreferences("download_attempts", Context.MODE_PRIVATE)
+                    .edit().putString(taskId.toString(), it.id.toString()).commit())
+            }
 
     fun enqueue(
         context: Context,
@@ -117,7 +122,7 @@ object DownloadLauncher {
         quality: SettingsRepository.Quality,
         notify: Boolean,
     ) {
-        val req = request(taskId, mode, quality, notify)
+        val req = request(context, taskId, mode, quality, notify)
         WorkManager.getInstance(context)
             .enqueueUniqueWork(
                 DownloadWorker.uniqueName(taskId),
