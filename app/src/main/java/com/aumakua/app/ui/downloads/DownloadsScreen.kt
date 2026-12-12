@@ -301,7 +301,7 @@ private fun TaskCard(
                 Text(if (task.bytesPerSecond > 0) stringResource(R.string.downloads_speed,
                     android.text.format.Formatter.formatShortFileSize(LocalContext.current, task.bytesPerSecond))
                     else stringResource(R.string.downloads_processing), style = MaterialTheme.typography.bodySmall)
-                if (task.etaSeconds >= 0) Text(stringResource(R.string.downloads_eta,
+                if (task.etaSeconds >= 0) Text(stringResource(if (task.kind == "EXTERNAL") R.string.downloads_eta_stage else R.string.downloads_eta,
                     android.text.format.DateUtils.formatElapsedTime(task.etaSeconds)), style = MaterialTheme.typography.bodySmall)
                 else Text(stringResource(R.string.downloads_estimating), style = MaterialTheme.typography.labelSmall)
             }

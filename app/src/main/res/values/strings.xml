@@ -333,4 +333,5 @@
     <string name="private_owner_hint">If this is a private post and its owner is hidden, enter the account username. Account access is used only after private status and following are verified. Public accounts stay on the guest connection.</string>
     <string name="private_owner_label">Private account username</string>
     <string name="private_owner_verify">Verify access and find post</string>
+    <string name="downloads_eta_stage">Estimated remaining in current transfer stage: %1$s</string>
 </resources>

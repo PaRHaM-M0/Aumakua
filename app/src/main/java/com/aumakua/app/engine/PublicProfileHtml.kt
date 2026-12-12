@@ -119,8 +119,9 @@ object PublicProfileHtml {
         val avatar = ProfileParser.avatarUrl(JSONObject().put("hd_profile_pic_versions", versions))
         return JSONObject(identity.toString()).apply {
             if (avatar != null) put("profile_pic_url_hd", avatar)
-            remove("hd_profile_pic_versions")
-            remove("hd_profile_pic_url_info")
+            // Preserve dimensions through the subsequent ProfileParser pass. Reducing a
+            // dimensioned candidate to a bare _hd URL would incorrectly rank it as 320px.
+            put("hd_profile_pic_versions", versions)
         }
     }
     private fun meta(html: String, key: String): String? {

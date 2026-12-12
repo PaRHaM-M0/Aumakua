@@ -73,4 +73,11 @@ class PublicProfileHtmlTest {
         assertEquals("https://cdn.example/a.jpg", profile.avatarUrl)
         assertFalse(profile.isPrivate)
     }
+
+    @Test fun `avatar candidate dimensions survive HTML merge and final profile parse`() {
+        val html = """<script>{"xig_user_by_username":{"pk":"123","id":"opaque","username":"sample","is_private":false,
+            "profile_pic_url":"https://cdn.example/s640x640/a.jpg","hd_profile_pic_versions":[
+            {"url":"https://cdn.example/original.jpg?signature=unchanged","width":1080,"height":1080}]}}</script>"""
+        assertEquals("https://cdn.example/original.jpg?signature=unchanged", PublicProfileHtml.parse(html, "sample")!!.avatarUrl)
+    }
 }
