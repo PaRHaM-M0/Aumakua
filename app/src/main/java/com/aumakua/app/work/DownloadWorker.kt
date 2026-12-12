@@ -314,6 +314,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
                     title,
                     localeCtx.getString(
                         when (error.messageKey) {
+                            "err_external_access_blocked" -> R.string.external_access_error
                             "err_private" -> R.string.err_private
                             "err_deleted" -> R.string.err_deleted
                             "err_not_found" -> R.string.err_not_found

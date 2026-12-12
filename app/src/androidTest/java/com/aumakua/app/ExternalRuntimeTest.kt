@@ -18,9 +18,21 @@ class ExternalRuntimeTest {
         assertEquals("2026.12.06", ExternalEngine.runtimeVersion(context))
         val directory = File(context.cacheDir, "offline-native-smoke")
         try {
-            val merged = ExternalEngine.nativeSmoke(context, directory)
+            val merged = ExternalEngine.offlinePipelineSmoke(context, directory)
             assertTrue(merged.length() > 0)
             ExternalTransfer.validateTracks(merged, requireAudio = true)
+            val extractor = android.media.MediaExtractor()
+            try {
+                extractor.setDataSource(merged.absolutePath)
+                val firstTimes = mutableListOf<Long>()
+                for (i in 0 until extractor.trackCount) {
+                    extractor.selectTrack(i)
+                    firstTimes.add(extractor.sampleTime)
+                    extractor.unselectTrack(i)
+                    extractor.seekTo(0, android.media.MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                }
+                assertTrue("Generated tracks must start in sync", firstTimes.maxOrNull()!! - firstTimes.minOrNull()!! < 100_000)
+            } finally { extractor.release() }
         } finally { directory.deleteRecursively() }
     }
 }

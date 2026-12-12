@@ -106,7 +106,10 @@ fun BrowserScreen(
         scope.launch {
             try {
                 DownloadLauncher.launch(container, DownloadLauncher.Request(
-                    posts = media,
+                    posts = withContext(Dispatchers.IO) {
+                        media.map { post -> if (post.mediaId?.startsWith("avatar:") == true && profile != null)
+                            container.sessionApi.avatarMedia(profile!!) else post }
+                    },
                     title = collectionName.ifBlank { username ?: "Saved" },
                     source = username?.let { "https://www.instagram.com/$it/" } ?: "https://www.instagram.com/",
                     kind = if (zip) "ZIP" else "GROUP",

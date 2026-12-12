@@ -43,7 +43,7 @@ object ThreadsPublic {
             val start = text.indexOf('{')
             if (start >= 0) runCatching { JSONTokener(text.substring(start)).nextValue() }.getOrNull()?.let { visit(it) }
         }
-        val node = post ?: throw AppError.PublicAccessBlocked("threads-post-json-unavailable")
+        val node = post ?: throw AppError.ExternalAccessBlocked("threads-post-json-unavailable")
         val owner = node.optJSONObject("user")!!.optString("username")
         val title = node.optJSONObject("caption")?.optString("text").orEmpty()
         val children = node.optJSONArray("carousel_media")?.let { array ->
@@ -60,7 +60,7 @@ object ThreadsPublic {
                 .filter { servedUrl(it.optString("url")) != null }
                 .maxByOrNull { it.optLong("width").coerceIn(0, 100_000) * it.optLong("height").coerceIn(0, 100_000) }
                 ?.optString("url") }
-            if (videos.isEmpty() && image == null) throw AppError.PublicAccessBlocked("threads-media-unavailable")
+            if (videos.isEmpty() && image == null) throw AppError.ExternalAccessBlocked("threads-media-unavailable")
             ExternalMedia(child.optString("pk").ifBlank { "$code:$index" }, title.ifBlank { code }, owner, image,
                 videos.mapIndexed { i, v -> ExternalFormat("$i", v.width, v.height, 0, "progressive", "unknown") },
                 hasAudio = false, isVideo = videos.isNotEmpty(), directUrl = image, directVariants = videos)
@@ -68,15 +68,29 @@ object ThreadsPublic {
     }
     fun resolve(url: String): List<ExternalMedia> {
         val code = URI(url).path.trimEnd('/').substringAfterLast('/')
-        val request = Request.Builder().url(url).header("User-Agent", Http.WEB_USER_AGENT)
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-            .header("Sec-Fetch-Mode", "navigate").build()
-        return client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
-            val body = response.body ?: throw AppError.Network
-            val bytes = body.byteStream().readBytesLimited(8 * 1024 * 1024)
-            parse(bytes.toString(Charsets.UTF_8), code)
+        var current = url
+        repeat(6) {
+            val request = Request.Builder().url(current).header("User-Agent", Http.WEB_USER_AGENT)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Sec-Fetch-Mode", "navigate").build()
+            client.newCall(request).execute().use { response ->
+                if (response.code in 300..399) {
+                    val target = response.header("Location")?.let { response.request.url.resolve(it)?.toString() }
+                        ?: throw AppError.ExternalAccessBlocked("threads-redirect")
+                    val next = ServiceLinks.parse(target)
+                    if (next?.service != ServiceLinks.Service.THREADS ||
+                        URI(next.url).path.trimEnd('/').substringAfterLast('/') != code)
+                        throw AppError.ExternalAccessBlocked("threads-redirect-or-login")
+                    current = next.url
+                } else {
+                    if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
+                    val body = response.body ?: throw AppError.Network
+                    val bytes = body.byteStream().readBytesLimited(8 * 1024 * 1024)
+                    return parse(bytes.toString(Charsets.UTF_8), code)
+                }
+            }
         }
+        throw AppError.ExternalAccessBlocked("threads-redirect-limit")
     }
     private fun java.io.InputStream.readBytesLimited(max: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream()
@@ -84,7 +98,7 @@ object ThreadsPublic {
         while (true) {
             val count = read(buffer)
             if (count < 0) break
-            if (out.size() + count > max) throw AppError.PublicAccessBlocked("threads-page-too-large")
+            if (out.size() + count > max) throw AppError.ExternalAccessBlocked("threads-page-too-large")
             out.write(buffer, 0, count)
         }
         return out.toByteArray()
@@ -93,7 +107,7 @@ object ThreadsPublic {
         val variants = item.directVariants.filter { edge == null || minOf(it.width, it.height) == edge }
         val url = if (item.isVideo) variants.maxByOrNull { it.width.toLong() * it.height }?.url
             else item.directUrl
-        if (url == null || servedUrl(url) == null) throw AppError.PublicAccessBlocked("threads-quality-unavailable")
+        if (url == null || servedUrl(url) == null) throw AppError.ExternalAccessBlocked("threads-quality-unavailable")
         val file = File(directory, if (item.isVideo) "media.mp4" else "media.jpg")
         val job = currentCoroutineContext()
         client.newCall(Request.Builder().url(url).header("User-Agent", Http.WEB_USER_AGENT)

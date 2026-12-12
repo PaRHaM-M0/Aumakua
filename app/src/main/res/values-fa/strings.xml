@@ -309,4 +309,5 @@
     <string name="external_quality_note">فقط کیفیت‌های موجود نمایش داده می‌شوند، بدون سقف مصنوعی. صدا و تصویر جدا بدون بازکدگذاری ترکیب می‌شوند؛ خروجی ممکن است MP4، MKV یا WebM باشد.</string>
     <string name="external_audio_combined">خروجی شامل صدای منبع است؛ ترک‌های جدا خودکار ترکیب می‌شوند.</string>
     <string name="external_source_audio">وجود صدای منبع تأیید نشده یا صدا موجود نیست؛ صدای ساختگی اضافه نمی‌شود.</string>
+    <string name="legal_notices">مجوزها و کد منبع</string>
 </resources>

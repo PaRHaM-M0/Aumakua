@@ -288,6 +288,7 @@ private fun TaskCard(
                 val key = task.errorKey ?: "error_generic"
                 val msgRes = when (key) {
                     "quality_fallback" -> R.string.quality_fallback
+                    "err_external_access_blocked" -> R.string.external_access_error
                     "err_private" -> R.string.err_private
                     "err_deleted" -> R.string.err_deleted
                     "err_not_found" -> R.string.err_not_found

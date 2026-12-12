@@ -26,7 +26,8 @@ object PublicProfileHtml {
         fun count(field: String, edge: String): Long? =
             (node?.opt(field) ?: node?.optJSONObject(edge)?.opt("count"))?.toString()?.toLongOrNull()?.takeIf { it >= 0 }
         return SessionApi.Profile(
-            id = node?.optString("id")?.takeUnless { it == "null" }.orEmpty(), username = username,
+            id = node?.optString("id")?.takeUnless { it == "null" }.orEmpty()
+                .ifBlank { node?.optString("pk").orEmpty() }.takeIf { it.isNotBlank() && it.all(Char::isDigit) }.orEmpty(), username = username,
             fullName = node?.optString("full_name")?.takeIf { it.isNotBlank() }, avatarUrl = avatar,
             isPrivate = true, privacyKnown = false,
             mediaCount = count("media_count", "edge_owner_to_timeline_media"),

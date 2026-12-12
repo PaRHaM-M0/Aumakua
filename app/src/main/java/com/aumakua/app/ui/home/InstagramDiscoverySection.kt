@@ -62,9 +62,11 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         searchError = null
         searchBusy = false
         if (query.trim().length < 2) return@LaunchedEffect
+        searchBusy = true
         delay(500)
         if (System.currentTimeMillis() < blockedUntil) {
             searchError = AppError.RateLimited
+            searchBusy = false
             return@LaunchedEffect
         }
         searchBusy = true

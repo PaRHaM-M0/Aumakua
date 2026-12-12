@@ -50,6 +50,8 @@ class PublicInstagramClient(
             return null
         }
     }
+    private var blockedUntil = 0L
+    private var blockIsRateLimit = false
     private var context = ""
     private var referer = "$web/"
 
@@ -71,6 +73,10 @@ class PublicInstagramClient(
         csrf?.takeIf { it.isNotBlank() }?.let { put("X-CSRFToken", it) }
     }
     private fun request(path: String, stage: String, values: Map<String, String>? = null, isMobile: Boolean = false): String {
+        if (System.currentTimeMillis() < blockedUntil) {
+            if (blockIsRateLimit) throw AppError.RateLimited
+            throw AppError.PublicAccessBlocked("guest-local-cooldown")
+        }
         val url = (if (isMobile) mobile else web) + path
         val request = Request.Builder().url(url)
         headers(isMobile).forEach { (key, value) -> request.header(key, value) }
@@ -82,9 +88,17 @@ class PublicInstagramClient(
         }
         if (values != null) request.header("Origin", web).post(FormBody.Builder().apply { values.forEach { (key, value) -> add(key, value) } }.build())
         return client.newCall(request.build()).execute().use { response ->
-            if (response.code == 429) throw AppError.RateLimited
-            if (response.code == 401 || response.code == 403 || response.request.url.encodedPath.startsWith("/accounts/login"))
+            if (response.code == 429) {
+                blockIsRateLimit = true
+                blockedUntil = System.currentTimeMillis() + (response.header("Retry-After")?.toLongOrNull()
+                    ?.coerceIn(60, 3600) ?: 60) * 1000
+                throw AppError.RateLimited
+            }
+            if (response.code == 401 || response.code == 403 || response.request.url.encodedPath.startsWith("/accounts/login")) {
+                blockIsRateLimit = false
+                blockedUntil = System.currentTimeMillis() + 60_000
                 throw AppError.PublicAccessBlocked(stage)
+            }
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw AppError.fromHttp(response.code, body)
             body
@@ -110,7 +124,11 @@ class PublicInstagramClient(
     private fun json(path: String, stage: String, values: Map<String, String>? = null, isMobile: Boolean = false): JSONObject {
         val body = request(path, stage, values, isMobile).removePrefix("for (;;);")
         val root = runCatching { JSONObject(body) }.getOrElse { throw AppError.PublicAccessBlocked(stage) }
-        if (root.optString("status") == "fail" || root.has("errors")) throw AppError.PublicAccessBlocked(stage)
+        if (root.optString("status") == "fail" || root.has("errors")) {
+            blockIsRateLimit = false
+            blockedUntil = System.currentTimeMillis() + 60_000
+            throw AppError.PublicAccessBlocked(stage)
+        }
         return root
     }
     private fun graph(id: String, friendly: String?, variables: JSONObject): JSONObject {
@@ -206,5 +224,10 @@ class PublicInstagramClient(
         }).put("more_available", info.optBoolean("has_next_page"))
             .put("next_max_id", info.optString("end_cursor"))
     }
+    @Synchronized fun avatarInfo(id: String): JSONObject {
+        require(id.isNotBlank() && id.all(Char::isDigit))
+        return json("/api/v1/users/$id/info/", "public-avatar-info", isMobile = true)
+    }
+
     @Synchronized fun publicJson(path: String): JSONObject = json(path, "public-profile-media")
 }

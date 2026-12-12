@@ -44,7 +44,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             error?.let { e -> item {
-                Text(if (e is AppError.PublicAccessBlocked) stringResource(R.string.external_access_error) else errorMessage(e),
+                Text(if (e is AppError.ExternalAccessBlocked) stringResource(R.string.external_access_error) else errorMessage(e),
                     color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { retry++ }, enabled = !busy) { Text(stringResource(R.string.browser_retry)) }
             } }

@@ -49,7 +49,7 @@ object ExternalEngine {
             catch (_: YoutubeDL.CanceledException) { throw CancellationException("Media transfer canceled") }
             catch (_: com.yausername.youtubedl_android.YoutubeDLException) {
                 // Upstream errors can contain signed URLs, tokens and request details. Do not persist them.
-                throw AppError.PublicAccessBlocked("external-extractor-or-access")
+                throw AppError.ExternalAccessBlocked("external-extractor-or-access")
             }
         }
         try { work.await() }
@@ -88,10 +88,11 @@ object ExternalEngine {
             init(context)
             val normalized = normalize(link)
             val text = execute(request(normalized).addOption("--dump-single-json").addOption("--skip-download"))
-            ExternalMetadata.parse(JSONObject(text)).also { items ->
+            val root = runCatching { JSONObject(text) }.getOrElse { throw AppError.ExternalAccessBlocked("invalid-extractor-json") }
+            ExternalMetadata.parse(root).also { items ->
                 if (items.isEmpty()) throw AppError.NotFound
                 if (link.service == ServiceLinks.Service.YOUTUBE && items.any { !it.hasAudio })
-                    throw AppError.PublicAccessBlocked("no-audio-format-returned")
+                    throw AppError.ExternalAccessBlocked("no-audio-format-returned")
             }
         }
     }
@@ -117,7 +118,7 @@ object ExternalEngine {
             execute(req, progress)
             val files = directory.listFiles().orEmpty().filter { it.isFile && it.name.startsWith("media.") &&
                 it.extension in setOf("mp4", "mkv", "webm", "mov", "jpg", "jpeg", "png", "webp", "gif") }
-            if (files.size != 1 || files.single().length() == 0L) throw AppError.PublicAccessBlocked("incomplete-media-output")
+            if (files.size != 1 || files.single().length() == 0L) throw AppError.ExternalAccessBlocked("incomplete-media-output")
             files.single()
         }
     }
@@ -158,6 +159,34 @@ object ExternalEngine {
             run("libffmpeg.so", listOf("-hide_banner", "-loglevel", "error", "-i", video.absolutePath, "-i", audio.absolutePath,
                 "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-y", merged.absolutePath))
             merged
+        }
+    }
+
+    /** Exercise yt-dlp's own downloader + FFmpeg merger with generated, app-private files.
+     * file:// is enabled ONLY for this fixed offline test, never in production requests. */
+    suspend fun offlinePipelineSmoke(context: Context, directory: File): File {
+        nativeSmoke(context, directory)
+        return mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val video = File(directory, "video.mp4")
+                val audio = File(directory, "audio.m4a")
+                val fixture = JSONObject().put("id", "offline").put("title", "offline")
+                    .put("extractor", "offline-fixture").put("extractor_key", "Generic")
+                    .put("formats", org.json.JSONArray(listOf(
+                        JSONObject().put("format_id", "video").put("url", video.toURI().toASCIIString())
+                            .put("ext", "mp4").put("width", 32).put("height", 32).put("vcodec", "mpeg4").put("acodec", "none"),
+                        JSONObject().put("format_id", "audio").put("url", audio.toURI().toASCIIString())
+                            .put("ext", "m4a").put("vcodec", "none").put("acodec", "aac")
+                    )))
+                val source = File(directory, "fixture.json").apply { writeText(fixture.toString()) }
+                val output = File(directory, "pipeline.mkv")
+                execute(YoutubeDLRequest(emptyList()).addOption("--ignore-config").addOption("--no-plugin-dirs")
+                    .addOption("--load-info-json", source.absolutePath).addOption("--enable-file-urls")
+                    .addOption("--format", "bv+ba").addOption("--merge-output-format", "mkv")
+                    .addOption("--output", output.absolutePath))
+                check(output.isFile && output.length() > 0)
+                output
+            }
         }
     }
 

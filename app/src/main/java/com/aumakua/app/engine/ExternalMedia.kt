@@ -19,11 +19,11 @@ object ExternalMetadata {
     fun parse(root: JSONObject): List<ExternalMedia> {
         root.optJSONArray("entries")?.let { entries ->
             return (0 until entries.length()).flatMap { i ->
-                entries.optJSONObject(i)?.let { parse(it) } ?: throw AppError.PublicAccessBlocked("missing-media-entry")
+                entries.optJSONObject(i)?.let { parse(it) } ?: throw AppError.ExternalAccessBlocked("missing-media-entry")
             }
         }
         if (root.optBoolean("is_live") || root.optBoolean("has_drm"))
-            throw AppError.PublicAccessBlocked("live-or-protected-media")
+            throw AppError.ExternalAccessBlocked("live-or-protected-media")
         val formats = root.optJSONArray("formats")
         val all = if (formats != null) (0 until formats.length()).mapNotNull { formats.optJSONObject(it) }
             else listOf(root)
@@ -33,7 +33,7 @@ object ExternalMetadata {
             it.optDouble("fps", 0.0).toInt(), it.optString("vcodec"), it.optString("acodec")) }
         val id = root.optString("id").takeIf { it.isNotBlank() && it != "null" } ?: throw AppError.NotFound
         val image = root.optString("ext").lowercase() in setOf("jpg", "jpeg", "png", "webp", "gif") && parsed.isEmpty()
-        if (parsed.isEmpty() && !image) throw AppError.PublicAccessBlocked("missing-video-formats")
+        if (parsed.isEmpty() && !image) throw AppError.ExternalAccessBlocked("missing-video-formats")
         return listOf(ExternalMedia(id, root.optString("title").ifBlank { id },
             root.optString("uploader_id").ifBlank { root.optString("channel_id") },
             root.optString("thumbnail").takeIf { it.startsWith("https://") }, parsed,

@@ -49,7 +49,7 @@ object LinkParser {
     fun extractUrl(text: String): String? =
         ServiceLinks.parse(text)?.url ?: URL_REGEX.find(text)?.value?.trim()?.trimEnd(',', '.', ';', ')')
             ?.substringBefore('?')?.substringBefore('#')?.trimEnd('/')
-            ?.replaceFirst(Regex("https?://(?:www\\.)?instagr\\.am/", RegexOption.IGNORE_CASE),
+            ?.replaceFirst(Regex("https?://(?:www\\.)?(?:instagram\\.com|instagr\\.am)/", RegexOption.IGNORE_CASE),
                 "https://www.instagram.com/")
 
     fun parse(input: String): Parsed {
@@ -67,7 +67,7 @@ object LinkParser {
         }
         POST_REGEX.find(url)?.let { m ->
             val code = m.groupValues[1]
-            val kind = when (m.groupValues[0].substringAfter("instagram.com/").substringBefore('/')) {
+            val kind = when (m.groupValues[0].substringAfter("instagram.com/").substringBefore('/').lowercase()) {
                 "reel", "reels" -> Parsed.Post.Kind.REEL
                 "tv" -> Parsed.Post.Kind.TV
                 else -> Parsed.Post.Kind.P

@@ -11,7 +11,7 @@ object BatchResolver {
                 if (container.session.isLoggedIn() && e !is AppError.RateLimited)
                     container.sessionApi.postByCode(parsed.code, parsed.kind) else throw e
             })
-        is LinkParser.Parsed.Profile -> listOf(ProfileMedia.avatar(container.sessionApi.profileByUsername(parsed.username)))
+        is LinkParser.Parsed.Profile -> listOf(container.sessionApi.avatarMedia(container.sessionApi.profileByUsername(parsed.username)))
         is LinkParser.Parsed.Highlight -> container.sessionApi.highlightMedia(parsed.highlightId).ifEmpty { throw AppError.NotFound }
         is LinkParser.Parsed.Story -> {
             val media = container.sessionApi.activeStories(parsed.username)

@@ -569,7 +569,7 @@ fun SettingsScreen(
             // ---------- About ----------
             SectionCard(stringResource(R.string.settings_about)) {
                 Text(
-                    "Aumakua · com.aumakua.app",
+                    "Aumakua · com.aumakua.app · GPL-3.0-only",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
@@ -581,6 +581,7 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                com.aumakua.app.ui.components.LegalNotices()
             }
 
             Spacer(Modifier.height(32.dp))

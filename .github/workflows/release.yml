@@ -75,6 +75,9 @@ jobs:
         shell: bash
         run: ./gradlew assembleRelease --stacktrace 2>&1 | tee gradle-release.log
 
+      - name: Enforce native 16KB alignment release gate
+        run: python3 tools/audit_native.py app/build/outputs/apk/release/app-release.apk --require16k
+
       - name: Verify APK signature matches pinned signer
         shell: bash
         run: |

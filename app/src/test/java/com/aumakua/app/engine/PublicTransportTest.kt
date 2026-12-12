@@ -55,4 +55,16 @@ class PublicTransportTest {
             } catch (_: AppError.RateLimited) { assertEquals(1, server.requestCount) }
         }
     }
+    @Test fun `denied guest connection is not hammered by repeated profile retries`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(403)); server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
+            repeat(3) {
+                try { client.profileMetadata("sample"); fail("Expected access denial") }
+                catch (_: AppError.PublicAccessBlocked) { }
+            }
+            assertEquals(1, server.requestCount)
+        }
+    }
 }

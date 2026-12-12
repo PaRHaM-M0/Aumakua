@@ -46,9 +46,9 @@ object ExternalTransfer {
             val all = ExternalEngine.metadata(context, link)
             val media = if (selected.isEmpty()) all else all.filter { it.id in selected }
             if (media.isEmpty() || selected.isNotEmpty() && media.map { it.id }.toSet() != selected)
-                throw AppError.PublicAccessBlocked("selected-media-changed")
+                throw AppError.ExternalAccessBlocked("selected-media-changed")
             if (media.any { it.isVideo && choice(it)?.let { edge -> edge !in it.resolutions(1) } == true })
-                throw AppError.PublicAccessBlocked("selected-quality-no-longer-available")
+                throw AppError.ExternalAccessBlocked("selected-quality-no-longer-available")
             dao.updateTotal(taskId, media.size)
             val files = mutableListOf<File>()
             for ((index, item) in media.withIndex()) {
@@ -118,7 +118,7 @@ object ExternalTransfer {
             extractor.setDataSource(file.absolutePath)
             val types = (0 until extractor.trackCount).map { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty() }
             if (types.none { it.startsWith("video/") } || requireAudio && types.none { it.startsWith("audio/") })
-                throw AppError.PublicAccessBlocked("output-missing-video-or-audio")
+                throw AppError.ExternalAccessBlocked("output-missing-video-or-audio")
         } finally { extractor.release() }
     }
 }

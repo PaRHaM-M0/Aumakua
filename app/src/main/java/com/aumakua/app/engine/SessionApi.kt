@@ -136,6 +136,23 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         } catch (_: AppError) { profile }
     }
 
+    /** Explicit avatar-download enrichment, including guests. Optional HD refusal does not
+     * rewrite a signed URL or manufacture a larger image. Access/private gates stay unchanged. */
+    fun avatarMedia(profile: Profile): PostInfo {
+        val enriched = if (profile.id.isBlank() || !profile.id.all(Char::isDigit)) profile else try {
+            val root = if (session.isLoggedIn()) getJson("https://i.instagram.com/api/v1/users/${profile.id}/info/", web = false)
+                else publicClient.avatarInfo(profile.id)
+            val user = root.optJSONObject("user") ?: throw AppError.NotFound
+            val id = user.optString("pk").ifBlank { user.optString("id") }
+            if (id != profile.id) throw AppError.PublicAccessBlocked("avatar-identity-mismatch")
+            val candidates = JSONObject(user.toString())
+            if (candidates.optString("profile_pic_url").isBlank()) candidates.put("profile_pic_url", profile.avatarUrl)
+            val url = ProfileParser.avatarUrl(candidates) ?: profile.avatarUrl
+            profile.copy(avatarUrl = url)
+        } catch (_: AppError) { profile }
+        return ProfileMedia.avatar(enriched)
+    }
+
     fun profileById(id: String): Profile {
         val json = getJson("https://i.instagram.com/api/v1/users/$id/info/", web = false)
         return parseProfile(json.optJSONObject("user") ?: throw AppError.NotFound, "")

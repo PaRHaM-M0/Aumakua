@@ -39,6 +39,10 @@ def build():
             archive.writestr(info, data)
     digest = hashlib.sha256(target.read_bytes()).hexdigest()
     (DEST / 'sha256').write_text(digest + '\n')
+    notices = DEST.parent / 'licenses'
+    notices.mkdir(exist_ok=True)
+    for source in [ROOT / 'LICENSE', ROOT / 'THIRD_PARTY_NOTICES.md', *(ROOT / 'licenses').glob('*.txt')]:
+        (notices / source.name).write_bytes(source.read_bytes())
     print(f'Prepared pinned media engine: {digest}')
 
 

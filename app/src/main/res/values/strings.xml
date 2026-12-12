@@ -309,4 +309,5 @@
     <string name="external_quality_note">Only returned qualities are listed, with no artificial upper limit. Separate audio/video are merged without re-encoding; the output may be MP4, MKV or WebM.</string>
     <string name="external_audio_combined">Output includes source audio; separate tracks are combined automatically.</string>
     <string name="external_source_audio">Source audio is unconfirmed or absent; no audio is invented.</string>
+    <string name="legal_notices">Licenses and source</string>
 </resources>

@@ -70,6 +70,10 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
 
     val loggedInUsername = MutableStateFlow(container.session.username())
 
+    private suspend fun saveSession(value: SessionStore.Session) = withContext(Dispatchers.IO) {
+        container.session.save(value)
+    }
+
     /** Called by the WebView when instagram.com cookies appear. */
     fun onCookiesDetected() {
         if (_state.value is State.Verifying || _state.value is State.Success) return
@@ -90,7 +94,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
                     return@launch
                 }
                 val saved = container.session.get()
-                container.session.save(
+                saveSession(
                     SessionStore.Session(
                         username = saved?.username ?: "",
                         userId = saved?.userId ?: "",
@@ -98,7 +102,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
                     ),
                 )
                 val profile = withContext(Dispatchers.IO) { container.sessionApi.validate() }
-                container.session.save(
+                saveSession(
                     SessionStore.Session(
                         username = profile.username,
                         userId = profile.id,
