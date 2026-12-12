@@ -31,12 +31,12 @@ val LocalLiquidGlass = staticCompositionLocalOf { false }
 
 /** Neutral Music-like semantic colors. Every Material slot used by controls is explicit. */
 internal fun musicColors(dark: Boolean) = if (dark) darkColorScheme(
-    primary = Color(0xFFCE123B), onPrimary = Color.White,
-    primaryContainer = Color(0xFF392027), onPrimaryContainer = Color(0xFFFFB4C3),
+    primary = Color(0xFFF53850), onPrimary = Color(0xFF171719),
+    primaryContainer = Color(0xFF530E25), onPrimaryContainer = Color(0xFFFFB4C3),
     secondary = Color(0xFFABABAF), onSecondary = Color.Black,
     secondaryContainer = Color(0xFF353537), onSecondaryContainer = Color(0xFFF5F5F7),
-    tertiary = Color(0xFFCE123B), onTertiary = Color.White,
-    tertiaryContainer = Color(0xFF392027), onTertiaryContainer = Color.White,
+    tertiary = Color(0xFFF53850), onTertiary = Color(0xFF171719),
+    tertiaryContainer = Color(0xFF530E25), onTertiaryContainer = Color.White,
     background = Color(0xFF161719), onBackground = Color(0xFFF5F5F7),
     surface = Color(0xFF1C1C1E), onSurface = Color(0xFFF5F5F7),
     surfaceVariant = Color(0xFF2C2C2E), onSurfaceVariant = Color(0xFFB2B2B8),

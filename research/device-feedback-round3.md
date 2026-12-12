@@ -34,3 +34,9 @@ Multi-service runtime and mux integration require a licensing decision: existing
 
 - https://developer.apple.com/design/human-interface-guidelines/materials — Liquid Glass belongs to floating control/navigation layers; regular vs clear variants; legibility and restrained application matter. Refraction/optical edges are distinct from simply lowering opacity.
 - https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass — system materials adapt to content and accessibility. Native Apple rendering is not available on Android; the Android shader is a custom approximation, not the same compositor.
+
+### First CI result and follow-up
+
+Run 48987218440 on 90cf531 compiled app/tests, but failed MusicPaletteTest line 18: the initially chosen dark red did not have 4.5:1 contrast against dark surfaces. No device jobs ran. Kept the contrast assertion; adjusted the dark appearance's *foreground accent* to a more readable lit cherry red and dark on-primary ink, with deeper cherry containers/logo and charcoal background. Visual appearance is still subject to device review, not declared approved.
+
+Follow-up adds bounded authenticated profile caching, selection-contract unit fixtures, deferred initial text selection, a new cherry A/fin adaptive logo, and `GlassPage` for profile/collections and batch. These top controls sample only scrollable content behind them, with circular back control and a separate title capsule; no self-sampling feedback loop. Other upper app bars are not yet converted.

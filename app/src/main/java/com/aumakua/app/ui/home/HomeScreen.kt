@@ -90,8 +90,8 @@ fun HomeScreen(
 
     fun refreshClipboard() {
         val text = readClipboard()
-        clipboardHint = text != null && link.isBlank()
-        if (text != null && link.isBlank()) {
+        clipboardHint = text != null && linkValue.text.isBlank()
+        if (text != null && linkValue.text.isBlank()) {
             replaceLink(LinkParser.extractUrl(text) ?: "")
         }
     }
@@ -106,6 +106,13 @@ fun HomeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(Unit) { refreshClipboard() }
+    LaunchedEffect(linkFocused) {
+        if (linkFocused) {
+            // Apply after the pointer's initial cursor placement, only on a new focus.
+            androidx.compose.runtime.withFrameNanos { }
+            linkValue = linkValue.copy(selection = androidx.compose.ui.text.TextRange(0, linkValue.text.length))
+        }
+    }
 
     Column(
         modifier = Modifier

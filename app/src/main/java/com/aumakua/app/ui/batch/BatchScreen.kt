@@ -26,9 +26,8 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
     var error by remember { mutableStateOf<AppError?>(null) }
     val parsed = remember(text) { BatchLinks.parse(text) }
     val scope = rememberCoroutineScope()
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.batch_title)) },
-        navigationIcon = { TextButton(onClick = onBack, modifier = Modifier.testTag("batch-back")) { Text(stringResource(R.string.back)) } }) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
+    com.aumakua.app.ui.theme.GlassPage(stringResource(R.string.batch_title), onBack, "batch-back") { padding ->
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(R.string.batch_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(value = text, onValueChange = { if (!busy) text = it },

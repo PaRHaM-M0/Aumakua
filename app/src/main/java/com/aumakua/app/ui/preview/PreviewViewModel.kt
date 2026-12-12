@@ -139,9 +139,7 @@ class PreviewViewModel(
      * @param zip true = one ZIP with manifests, false = separate files.
      */
     fun download(post: PostInfo, selectedIndexes: Set<Int>, zip: Boolean) {
-        val items = post.items
-            .filter { selectedIndexes.isEmpty() || it.index in selectedIndexes }
-            .mapIndexed { i, item -> item.copy(index = i + 1) }
+        val items = com.aumakua.app.engine.MediaSelection.items(post.items, selectedIndexes)
         if (items.isEmpty()) return
         val trimmed = post.copy(items = items, receivedAt = System.currentTimeMillis())
         viewModelScope.launch {

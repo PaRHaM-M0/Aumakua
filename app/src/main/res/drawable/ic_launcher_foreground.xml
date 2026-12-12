@@ -2,9 +2,11 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Edge-to-edge white comes from the adaptive background, not a nested tile. -->
-    <path android:fillColor="@android:color/transparent"
-        android:strokeColor="#990B22" android:strokeWidth="8"
-        android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M54,31 L54,60 M44,48 L54,59 L64,48 M44,65 L54,78 L64,65" />
+    <!-- A single sculpted A/fin silhouette, centered inside the adaptive safe zone.
+         No nested tile or baked-in launcher mask. The cherry field is the background. -->
+    <path android:fillColor="#FFF8F5" android:fillType="evenOdd"
+        android:pathData="M51,29 C52.3,26.3 55.7,26.3 57,29 L78,74 C79.2,76.5 77.4,79 74.8,79 L69,79 C67.5,79 66.5,78.2 65.9,76.8 L61.7,67 L46.3,67 L42.1,76.8 C41.5,78.2 40.5,79 39,79 L33.2,79 C30.6,79 28.8,76.5 30,74 Z M54,43 L47.9,58 L60.1,58 Z" />
+    <!-- The lower crossbar subtly sweeps like a wave, instead of the old double arrow. -->
+    <path android:fillColor="#DCA5B1"
+        android:pathData="M43,67 C49,62 58,61 65,64 L68,71 C60,67 51,67 40,74 Z" />
 </vector>

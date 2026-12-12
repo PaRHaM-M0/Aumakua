@@ -106,14 +106,21 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     // Profile / posts
     // ------------------------------------------------------------------
 
-    fun profileByUsername(username: String): Profile {
+    private val profileCache = object : LinkedHashMap<String, Pair<Long, Profile>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, Profile>>): Boolean = size > 32
+    }
+
+    @Synchronized fun profileByUsername(username: String): Profile {
         val clean = LinkParser.profileUsername(username)?.lowercase() ?: throw AppError.InvalidLink(username)
         if (!session.isLoggedIn()) return publicClient.profileMetadata(clean)
+        val key = "${session.userId()}:$clean"
+        val now = System.currentTimeMillis()
+        profileCache[key]?.takeIf { now - it.first < 120_000 }?.let { return it.second }
         // A signed-in user must not be blocked by an anonymous bootstrap/429 first.
         val json = getJson("https://www.instagram.com/api/v1/users/web_profile_info/?username=$clean")
         val profile = ProfileParser.parse(json.optJSONObject("data")?.optJSONObject("user")
             ?: json.optJSONObject("user") ?: throw AppError.NotFound, clean)
-        return enrichAvatar(profile)
+        return enrichAvatar(profile).also { profileCache[key] = now to it }
     }
 
     /** Ask for returned HD versions by ID, but never discard usable metadata on failure.

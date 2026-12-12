@@ -120,12 +120,10 @@ fun BrowserScreen(
     }
 
     LaunchedEffect(username, loggedIn) { fetch(if (username == null) "collections" else "profile") }
-    Scaffold(topBar = {
-        TopAppBar(title = { Text(username?.let { "@$it" } ?: stringResource(R.string.saved_collections)) },
-            navigationIcon = { TextButton(onClick = onBack) { Text(stringResource(R.string.browser_back)) } })
-    }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    com.aumakua.app.ui.theme.GlassPage(
+        title = username?.let { "@$it" } ?: stringResource(R.string.saved_collections), onBack = onBack,
+    ) { padding ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             profile?.let { p -> item {
                 Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
