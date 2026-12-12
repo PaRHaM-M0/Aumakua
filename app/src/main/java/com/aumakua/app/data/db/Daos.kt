@@ -81,7 +81,8 @@ interface DownloadDao {
     suspend fun update(task: DownloadTaskEntity)
 
     @Query(
-        "UPDATE download_tasks SET state = :state, progress = :progress, doneItems = :doneItems " +
+        "UPDATE download_tasks SET state = :state, progress = CASE WHEN :state = 'RUNNING' THEN MAX(progress, :progress) ELSE :progress END, " +
+            "doneItems = CASE WHEN :state = 'RUNNING' THEN MAX(doneItems, :doneItems) ELSE :doneItems END " +
             "WHERE id = :id AND state NOT IN ('PAUSED','CANCELED')",
     )
     suspend fun updateProgress(id: Long, state: String, progress: Int, doneItems: Int)

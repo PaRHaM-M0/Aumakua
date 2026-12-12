@@ -38,7 +38,20 @@ object PinterestBoards {
                 // BoardFeed also contains layout/recommendation placeholders without a pin type.
                 if (pin.optString("type") != "pin") continue
                 val pinId = pin.optString("id")
-                if (!pinId.matches(Regex("[0-9]+"))) throw AppError.ExternalAccessBlocked("pinterest-board-pin-id")
+                if (!pinId.matches(Regex("[0-9]+"))) {
+                    // Schema only: never log full responses, destination URLs or tokens.
+                    val shape = when {
+                        !pin.has("id") -> "missing"
+                        pin.isNull("id") -> "null"
+                        pinId.isBlank() -> "blank"
+                        pin.opt("id") is JSONObject -> "object"
+                        pinId.matches(Regex("[0-9_-]+")) -> "numeric-separated"
+                        else -> "opaque"
+                    }
+                    val fields = listOf("pin_id", "entity_id", "url", "pin_url", "link", "images", "videos", "node", "pin", "is_unavailable", "is_ad")
+                        .filter { pin.has(it) }.joinToString(",")
+                    throw AppError.ExternalAccessBlocked("pinterest-board-pin-id:$shape:length=${pinId.length}:fields=$fields")
+                }
                 if (!seenPins.add(pinId)) continue
                 added++
                 val source = "https://www.pinterest.com/pin/$pinId/"

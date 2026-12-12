@@ -42,12 +42,18 @@ object ExternalEngine {
         .addOption("--retries", 2).addOption("--fragment-retries", 2)
         .addOption("--use-extractors", "youtube.*,twitter.*,pinterest.*,tiktok.*")
 
-    private suspend fun execute(request: YoutubeDLRequest, progress: (Float) -> Unit = {}, transfer: Boolean = false, stats: (NativeProgress) -> Unit = {}): String = coroutineScope {
+    private suspend fun execute(request: YoutubeDLRequest, progress: (Float) -> Unit = {}, transfer: Boolean = false, stats: (NativeProgress) -> Unit = {}, activity: () -> Long = { 0L }): String = coroutineScope {
         val id = UUID.randomUUID().toString() // internal only; never a URL, username or shell fragment
         val lastActivity = java.util.concurrent.atomic.AtomicLong(android.os.SystemClock.elapsedRealtime())
         val watchdog = if (transfer) launch {
+            var lastDiskActivity = activity()
             while (isActive) {
                 delay(1000)
+                val diskActivity = activity()
+                if (diskActivity != lastDiskActivity) {
+                    lastDiskActivity = diskActivity
+                    lastActivity.set(android.os.SystemClock.elapsedRealtime())
+                }
                 if (android.os.SystemClock.elapsedRealtime() - lastActivity.get() > 180_000) {
                     withContext(Dispatchers.IO) { YoutubeDL.destroyProcessById(id) }
                     throw AppError.ExternalAccessBlocked("transfer-stalled")
@@ -173,7 +179,9 @@ object ExternalEngine {
                 req.addOption("--format", ExternalMetadata.selector(edge, item.hasAudio))
                     .addOption("--merge-output-format", "mkv")
             }
-            execute(req, progress, transfer = true, stats = stats)
+            execute(req, progress, transfer = true, stats = stats, activity = {
+                directory.listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() + it.lastModified() }
+            })
             val files = directory.listFiles().orEmpty().filter { it.isFile && it.name.startsWith("media.") &&
                 it.extension in setOf("mp4", "mkv", "webm", "mov", "jpg", "jpeg", "png", "webp", "gif") }
             if (files.size != 1 || files.single().length() == 0L) throw AppError.ExternalAccessBlocked("incomplete-media-output")
