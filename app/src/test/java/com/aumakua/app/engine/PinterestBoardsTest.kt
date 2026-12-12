@@ -12,6 +12,19 @@ class PinterestBoardsTest {
     private fun pin(id: Int) = JSONObject().put("type", "pin").put("id", "$id").put("images",
         JSONObject().put("orig", JSONObject().put("url", "https://i.pinimg.com/originals/$id.jpg").put("width", 1500).put("height", 1000)))
 
+    @Test fun `story video on page itself is preserved without requiring blocks`() {
+        val pin = JSONObject("""{"id":"1","story_pin_data":{"pages":[{"video":{"video_list":{"V_720P":{"url":"https://v.pinimg.com/videos/a.mp4","width":720,"height":1280}}}}]}}""")
+        val media = PinterestPublic.parseFeedMedia(pin, "1")!!.single()
+        assertTrue(media.isVideo)
+        assertEquals("https://v.pinimg.com/videos/a.mp4", media.directVariants.single().url)
+    }
+    @Test fun `resource errors are typed before data parsing`() {
+        for (code in listOf(404, 429)) {
+            val root = JSONObject().put("resource_response", JSONObject().put("error", JSONObject().put("http_status", code)))
+            try { PinterestPublic.parseResourceEnvelope(root); fail() }
+            catch (e: AppError) { assertEquals(if (code == 404) AppError.NotFound else AppError.RateLimited, e) }
+        }
+    }
     @Test fun `widget null placeholders must not classify ordinary image as unavailable story`() {
         val ordinary = pin(1).put("is_video", false)
             .put("story_pin_data", JSONObject().put("id", JSONObject.NULL))

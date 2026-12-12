@@ -137,6 +137,15 @@ class PublicInstagramClient(
     private fun json(path: String, stage: String, values: Map<String, String>? = null, isMobile: Boolean = false): JSONObject {
         val body = request(path, stage, values, isMobile).removePrefix("for (;;);")
         val root = runCatching { JSONObject(body) }.getOrElse { throw AppError.PublicAccessBlocked(stage) }
+        val errors = root.optJSONArray("errors")
+        if (errors != null && (0 until errors.length()).any { i ->
+            val error = errors.optJSONObject(i)
+            error?.optInt("code") == 1675004 || error?.optJSONObject("extensions")?.optInt("code") == 1675004
+        }) {
+            blockIsRateLimit = true
+            blockedUntil = System.currentTimeMillis() + 60_000
+            throw AppError.RateLimited
+        }
         if (root.optString("status") == "fail" || root.has("errors")) {
             blockIsRateLimit = false
             blockedUntil = System.currentTimeMillis() + 60_000
@@ -293,7 +302,17 @@ class PublicInstagramClient(
                 mediaCount = count ?: result.mediaCount)
         }
         // A richer web response may exist even though the initial HTML was sufficient for identity.
-        try { merge(profile(profile.username, bootstrap = false)) }
+        try {
+            val variables = JSONObject().put("id", profile.id).put("render_surface", "PROFILE")
+                .put("__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider", true)
+                .put("__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider", false)
+                .put("__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider", false)
+                .put("__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider", false)
+                .put("enable_integrity_filters", true)
+            val root = graph("27937681195819736", "PolarisProfilePageContentQuery", variables, webApi = true)
+            merge(root.optJSONObject("data")?.optJSONObject("user")
+                ?: throw AppError.PublicAccessBlocked("profile-graph-user-missing"))
+        }
         catch (e: AppError) { if (e is AppError.RateLimited || e is AppError.PublicAccessBlocked &&
             e.stage == "profile-enrichment-identity") throw e else refusal = e }
         if (!hasLargeAvatar) {
@@ -307,37 +326,35 @@ class PublicInstagramClient(
     }
 
     @Synchronized fun highlightTray(id: String): JSONObject {
-        require(id.isNotBlank() && id.all(Char::isDigit))
-        val variables = JSONObject().put("user_id", id).put("include_chaining", false)
-            .put("include_reel", false).put("include_suggested_users", false)
-            .put("include_logged_out_extras", false).put("include_highlight_reels", true)
-        val encoded = java.net.URLEncoder.encode(variables.toString(), "UTF-8")
-        val root = json("/graphql/query/?query_hash=7c16654f22c819fb63d1183034a5162f&variables=$encoded", "public-highlight-tray")
-        val user = root.optJSONObject("data")?.optJSONObject("user")
-            ?: throw AppError.PublicAccessBlocked("public-highlight-owner")
-        val returnedId = ProfileParser.identity(user)
-        if (returnedId.isNotBlank() && returnedId != id)
-            throw AppError.PublicAccessBlocked("public-highlight-owner-mismatch")
-        val edges = user.optJSONObject("edge_highlight_reels")?.optJSONArray("edges")
-            ?: throw AppError.PublicAccessBlocked("public-highlight-edges")
+        require(id.matches(Regex("[0-9]+")))
         val tray = JSONArray()
-        for (i in 0 until edges.length()) tray.put(edges.getJSONObject(i).getJSONObject("node"))
+        val seen = mutableSetOf<String>()
+        val cursors = mutableSetOf<String>()
+        var cursor: String? = null
+        do {
+            val variables = JSONObject().put("user_id", id).put("first", 100)
+                .put("after", cursor ?: JSONObject.NULL).put("before", JSONObject.NULL).put("last", JSONObject.NULL)
+            val root = graph("38168009559465141", "ProfileStoryHighlightsTrayContentQuery_connection", variables, webApi = true)
+            val page = InstagramWebMedia.highlights(root, id)
+            var added = 0
+            for (node in page.nodes) if (seen.add(node.getString("id"))) { tray.put(node); added++ }
+            cursor = page.next
+            if (cursor != null && (!cursors.add(cursor) || added == 0))
+                throw AppError.PublicAccessBlocked("highlight-pagination-stalled")
+        } while (cursor != null)
         return JSONObject().put("tray", tray)
     }
 
-    @Synchronized fun storyReels(id: String): JSONObject {
-        val root = graph("29184890191114309", "PolarisStoriesV3ReelPageStandaloneQuery",
-            JSONObject().put("reel_ids_arr", JSONArray(listOf(id)))
+    @Synchronized fun reelMedia(id: String): JSONObject? {
+        require(id.matches(Regex("(?:highlight:)?[0-9]+")))
+        val root = graph("29341065465524437", "PolarisStoriesV3ReelPageStandaloneQuery",
+            JSONObject().put("media_id", JSONObject.NULL).put("reel_ids_arr", JSONArray(listOf(id)))
                 .put("__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider", true), webApi = true)
-        val reels = root.optJSONObject("data")?.optJSONObject("xdt_api__v1__feed__reels_media")
-            ?.optJSONArray("reels_media") ?: throw AppError.PublicAccessBlocked("public-story-reels-payload")
-        if (reels.length() == 0) return JSONObject().put("reel", JSONObject.NULL)
-        val reel = (0 until reels.length()).mapNotNull { reels.optJSONObject(it) }
-            .firstOrNull { it.optString("id") == id || it.optJSONObject("user")?.let(ProfileParser::identity) == id }
-            ?: throw AppError.PublicAccessBlocked("public-story-owner-mismatch")
-        if (reel.optJSONArray("items") == null) throw AppError.PublicAccessBlocked("public-story-items")
-        return JSONObject().put("reel", reel)
+        return InstagramWebMedia.reel(root, id)
     }
+
+    @Synchronized fun storyReels(id: String): JSONObject =
+        JSONObject().put("reel", reelMedia(id) ?: JSONObject.NULL)
 
     @Synchronized fun avatarInfo(id: String): JSONObject {
         require(id.isNotBlank() && id.all(Char::isDigit))

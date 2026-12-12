@@ -98,3 +98,15 @@ Pinterest فقط metadata واقعاً تهی story را از story دارای �
 ### شاهد زندهٔ بتا۸ و اصلاح محدود بتا۹
 
 بتا۸ build/unit موفق؛ تست offline API29 PR موفق. در اجرای زندهٔ API29، برد همچنان با `storyKeys=id:video=false:embedType=null` شکست خورد؛ این schema نشان‌دهندهٔ بلوک metadata فاقد pages است، اما مقدار دقیق id از این log معلوم نیست. تست‌های Instagram پیش از اندازه‌گیری عکس با RateLimited شکست خوردند؛ YouTube نیز verification خواست. در بتا۹ فقط placeholderهای صریح JSON null/رشتهٔ null/خالی در story.id و embed.src خنثی می‌شوند؛ story دارای مقدار واقعی و is_video همچنان مانع ذخیرهٔ thumbnail به‌جای رسانه‌اند. برای تفاوت org.json روی Android و JVM تست روی خود دستگاه نیز اضافه شد. این اصلاح تا اجرای مجدد، رفع برد محسوب نمی‌شود.
+
+## نتیجهٔ نهایی بتا۹ — بدون ادعای رفع کامل
+
+- commit برنامه: `be1d930910f45b135eb5d9c26b36d5d5ca0505d4`؛ نسخه۱.۲.۰-beta.9، code11.
+- PR run49032835129: build/unit و تست دستگاه آفلاین API29 وAPI33 همگی موفق.
+- explicit run49032829852 (live_external=true،live_public=false): build/unit موفق، هر دو دستگاه به علت شکست زندهٔ بردPinterest و YouTube verification ناموفق.
+- برد روی هر دو API همچنان `pinterest-board-item-unavailable:fields=images,story_pin_data,embed,is_video:pages=-1:storyKeys=id:video=false:embedType=null` داد. پس خنثی‌سازی placeholder null به‌تنهایی مشکل واقعی برد را حل نکرد؛ احتمال metadata واقعاً populated/نبود رسانه باقی است، مقدار دقیق id ثبت نشده و نباید حدس زد.
+- تست‌های جدید Android JSON-null در اجرای آفلاین موفق‌اند؛ این صرفاً regression parser است، نه اثبات دانلود برد.
+- اثبات عکس۱۰۰۰/استوری/هایلایت زنده وجود ندارد: probeهای بتا۸ HTTP429 پیش از اندازه‌گیری گرفتند؛ برای پرهیز از تکرار بی‌حاصل در بتا۹ live_public خاموش بود. تحت نظر نیز تأیید زنده ندارد.
+- artifact ARM64: https://github.com/PaRHaM-M0/Aumakua/actions/runs/49032829852/artifacts/16640769377 (ZIP۷۶۳۵۷۳۹۴ بایت).
+- screenshot مدیر دانلود API33 از اجرای موفق آفلاین بتا۸ بازسازی و واقعاً دیده شد: دادهٔ fixture، مدت۰۰:۱۲ و میانگین۱.۷MB/s؛ نه مدرک دانلود واقعی یا سرعت شبکه.
+- هیچ merge یا release انجام نشد. لینک APK آزمایشی با محدودیت‌های فوق به کاربر داده شد؛ این نسخه رفع کامل درخواست نیست.

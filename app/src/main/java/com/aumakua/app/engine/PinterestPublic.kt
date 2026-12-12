@@ -19,23 +19,21 @@ object PinterestPublic {
     fun imageMetadata(url: String): List<ExternalMedia>? {
         val id = java.net.URI(url).path.substringAfter("/pin/").substringBefore('/').substringAfterLast("--")
         if (!id.matches(Regex("[0-9]+"))) throw AppError.InvalidLink("pinterest-pin-id")
-        val options = JSONObject().put("id", id).put("field_set_key", "unauth_react_main_pin")
-        val endpoint = "https://www.pinterest.com/resource/PinResource/get/".toHttpUrl().newBuilder()
-            .addQueryParameter("data", JSONObject().put("options", options).toString()).build()
-        val request = Request.Builder().url(endpoint).header("User-Agent", Http.WEB_USER_AGENT)
-            .header("Referer", "https://www.pinterest.com/pin/$id/")
-            .header("X-Pinterest-PWS-Handler", "www/[username].js").build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
-            val body = response.body ?: throw AppError.Network
-            val text = body.byteStream().use { it.readBytesBounded(4 * 1024 * 1024) }.toString(Charsets.UTF_8)
-            return parseImages(JSONObject(text).getJSONObject("resource_response").getJSONObject("data"), id)
-        }
+        val data = try {
+            resource("Pin", JSONObject().put("id", id).put("field_set_key", "unauth_react_main_pin"))
+        } catch (_: AppError.NotFound) {
+            resource("Pin", JSONObject().put("id", id).put("field_set_key", "detailed"))
+        }.optJSONObject("data") ?: throw AppError.ExternalAccessBlocked("pinterest-pin-data-missing")
+        return parseFeedMedia(data, id)
     }
 
     internal fun resource(name: String, options: JSONObject): JSONObject {
-        require(name in setOf("Board", "BoardFeed"))
-        val source = options.optString("board_url").takeIf { it.matches(Regex("/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/")) }
+        require(name in setOf("Board", "BoardFeed", "Pin"))
+        val source = if (name == "Pin") {
+            val id = options.getString("id")
+            require(id.matches(Regex("[0-9]+")))
+            "/pin/$id/"
+        } else options.optString("board_url").takeIf { it.matches(Regex("/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/")) }
             ?: if (name == "Board") "/${options.getString("username")}/${options.getString("slug")}/" else "/"
         val endpoint = "https://www.pinterest.com/resource/${name}Resource/get/".toHttpUrl().newBuilder()
             .addQueryParameter("source_url", source)
@@ -43,7 +41,7 @@ object PinterestPublic {
         val request = Request.Builder().url(endpoint).header("User-Agent", Http.WEB_USER_AGENT)
             .header("Referer", "https://www.pinterest.com$source")
             .header("X-Requested-With", "XMLHttpRequest").header("X-Pinterest-AppState", "active")
-            .header("X-Pinterest-PWS-Handler", "www/[username]/[slug].js").build()
+            .header("X-Pinterest-PWS-Handler", if (name == "Pin") "www/pin/[id].js" else "www/[username]/[slug].js").build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
             val body = response.body ?: throw AppError.Network
@@ -86,6 +84,13 @@ object PinterestPublic {
     internal fun parseResourceEnvelope(envelope: JSONObject): JSONObject {
         val response = envelope.optJSONObject("resource_response")
             ?: throw AppError.ExternalAccessBlocked("pinterest-resource-missing")
+        response.optJSONObject("error")?.let { error ->
+            when (error.optInt("http_status")) {
+                404 -> throw AppError.NotFound
+                429 -> throw AppError.RateLimited
+                else -> throw AppError.ExternalAccessBlocked("pinterest-resource-denied")
+            }
+        }
         if (response.optString("status") in setOf("failure", "error"))
             throw AppError.ExternalAccessBlocked("pinterest-resource-denied")
         // Pinterest uses both legacy singular bookmark and arrays in the full envelope.
@@ -136,8 +141,8 @@ object PinterestPublic {
         if (story != null && story.length() > 0) {
             val result = mutableListOf<ExternalMedia>()
             for (page in 0 until story.length()) {
-                val blocks = story.optJSONObject(page)?.optJSONArray("blocks")
-                    ?: throw AppError.ExternalAccessBlocked("pinterest-story-blocks-missing")
+                val node = story.optJSONObject(page) ?: throw AppError.ExternalAccessBlocked("pinterest-story-page-missing")
+                val blocks = node.optJSONArray("blocks") ?: org.json.JSONArray().put(node)
                 for (block in 0 until blocks.length()) {
                     val node = blocks.optJSONObject(block) ?: continue
                     val video = node.optJSONObject("video")

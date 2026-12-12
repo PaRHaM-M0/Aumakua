@@ -408,7 +408,10 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     fun highlightMedia(highlightId: String): List<PostInfo> {
         val path = "/api/v1/feed/reels_media/?reel_ids=highlight:$highlightId"
         val authenticated = highlightOwners[highlightId]?.let { privateAccess(profileByUsername(it)) } ?: false
-        val json = if (!authenticated) publicClient.publicJson(path) else getJson("https://i.instagram.com$path", web = false)
+        if (!highlightId.matches(Regex("[0-9]+"))) throw AppError.InvalidLink("highlight-id")
+        val json = if (!authenticated) JSONObject().put("reels", JSONObject().put("highlight:$highlightId",
+            publicClient.reelMedia("highlight:$highlightId") ?: throw AppError.NotFound))
+            else getJson("https://i.instagram.com$path", web = false)
         val reel = json.optJSONObject("reels")?.optJSONObject("highlight:$highlightId")
             ?: json.optJSONArray("reels_media")?.let { array ->
                 (0 until array.length()).mapNotNull { array.optJSONObject(it) }

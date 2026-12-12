@@ -1,3 +1,10 @@
+## 1.2.0-beta.10 (12) — 2026-12-11
+- Replace legacy guest highlight listing and highlight-item requests with current web GraphQL contracts, complete cursor pagination and strict reel/owner matching.
+- Update story reel query; recognize HTTP200 GraphQL rate limit code 1675004 and stop subsequent attempts.
+- Use current profile GraphQL enrichment for served avatar/count candidates; no account-cookie fallback or CDN URL rewriting.
+- Support Pinterest story videos directly on pages as well as in blocks; preserve the existing single-pin route and add a detailed resource fallback only after 404.
+- Independent credential-free diagnostics confirm nonempty story references without media pages and a genuine 403 on detail access; no complete-board success claimed.
+
 ## 1.2.0-beta.9 (11) — 2026-12-11
 - Treat Pinterest widget story-id/embed-src JSON null placeholders as empty metadata, not real story/video content.
 - Keep populated story/embed and is_video guards; add JVM and Android regressions for platform JSON-null differences.

@@ -30,7 +30,7 @@ object PinterestBoards {
         while (true) {
             currentCoroutineContext().ensureActive()
             val options = JSONObject().put("board_id", id).put("board_url", "/${parts[0]}/${parts[1]}/")
-                .put("page_size", 250).put("filter_section_pins", false).put("prepend", false)
+                .put("page_size", 250).put("field_set_key", "react_grid_pin").put("filter_section_pins", false).put("prepend", false)
             cursor?.let { options.put("bookmarks", JSONArray(listOf(it))) }
             val page = resource("BoardFeed", options)
             pages++

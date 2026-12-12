@@ -59,12 +59,12 @@ class PublicTransportTest {
             assertNull(request.getHeader("Authorization"))
             assertFalse(request.getHeader("Cookie").orEmpty().contains("sessionid="))
             val body = request.body.readUtf8()
-            assertTrue(body.contains("29184890191114309"))
+            assertTrue(body.contains("29341065465524437"))
         }
     }
     @Test fun `highlight GraphQL edges normalize to tray and preserve real empty result`() {
         MockWebServer().use { server ->
-            server.enqueue(MockResponse().setBody("""{"data":{"user":{"id":"123","edge_highlight_reels":{"edges":[{"node":{"id":"42","title":"Travel"}}]}}}}"""))
+            server.enqueue(MockResponse().setBody("""{"data":{"highlights":{"edges":[{"node":{"id":"42","title":"Travel","user":{"pk":"123"}}}],"page_info":{"has_next_page":false}}}}"""))
             server.start()
             val base = server.url("/").toString().trimEnd('/')
             val result = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base).highlightTray("123")
