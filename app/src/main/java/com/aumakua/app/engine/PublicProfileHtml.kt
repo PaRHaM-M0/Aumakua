@@ -34,6 +34,14 @@ object PublicProfileHtml {
             biography = node?.optString("biography").orEmpty(),
             followerCount = count("follower_count", "edge_followed_by"), followingCount = count("following_count", "edge_follow"))
     }
+    /** The page's Relay ID is distinct from pk and is required ONLY for guest pagination. */
+    internal fun pageFeed(html: String, username: String): Pair<String, JSONObject>? {
+        val user = findUser(html, username) ?: return null
+        val timeline = user.optJSONObject("polaris_ordered_timeline_connection") ?: return null
+        val relayId = user.optString("__aumakua_page_id")
+        return relayId.takeIf { it.isNotBlank() }?.let { it to timeline }
+    }
+
     private fun findUser(html: String, username: String): JSONObject? {
         if (html.length > 20 * 1024 * 1024) return null
         val named = mutableListOf<JSONObject>()
@@ -71,10 +79,12 @@ object PublicProfileHtml {
         val matches = if (matchingRelay.isNotEmpty()) matchingRelay else named
         val accountId = matches.asSequence().map(ProfileParser::identity).firstOrNull { it.isNotBlank() }
         // Never merge different account IDs, even if a quoted/stale node has the same username.
-        val partials = relay.filter { !it.has("username") && accountId != null && ProfileParser.identity(it) == accountId }
+        val pageIds = matchingRelay.map { it.optString("id") }.filter { it.isNotBlank() && it != "null" }.toSet()
+        val partials = relay.filter { record -> !record.has("username") && accountId != null &&
+            (ProfileParser.identity(record) == accountId || !record.has("pk") && record.optString("id") in pageIds) }
         val records = (matches + partials).filter { record ->
             val id = ProfileParser.identity(record)
-            id.isBlank() || id == accountId
+            id.isBlank() || id == accountId || !record.has("pk") && record.optString("id") in pageIds
         }
         val identity = JSONObject()
         for (record in records) {
@@ -85,6 +95,9 @@ object PublicProfileHtml {
             }
         }
         if (records.isEmpty()) return null
+        val pageId = records.asSequence().map { it.optString("id") }.firstOrNull { it.isNotBlank() && it != "null" && it != accountId }
+            ?: records.asSequence().map { it.optString("id") }.firstOrNull { it.isNotBlank() && it != "null" }
+        if (pageId != null) identity.put("__aumakua_page_id", pageId)
         if (accountId != null) identity.put("id", accountId).put("pk", accountId)
         if (records.any { it.opt("is_private") == true }) identity.put("is_private", true)
         val versions = org.json.JSONArray()

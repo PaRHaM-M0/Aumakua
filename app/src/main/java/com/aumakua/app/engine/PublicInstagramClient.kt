@@ -141,7 +141,7 @@ class PublicInstagramClient(
         }
         return root
     }
-    private fun graph(id: String, friendly: String?, variables: JSONObject): JSONObject {
+    private fun graph(id: String, friendly: String?, variables: JSONObject, webApi: Boolean = false): JSONObject {
         val values = mutableMapOf("doc_id" to id, "variables" to variables.toString(),
             "fb_api_caller_class" to "RelayModern",
             "server_timestamps" to "true", "__a" to "1", "__user" to "0", "av" to "0")
@@ -151,7 +151,11 @@ class PublicInstagramClient(
             for (key in listOf("__spin_r", "__spin_b", "__spin_t")) if (site.has(key)) values[key] = site.optString(key)
             if (site.has("hsi")) values["__hsi"] = site.optString("hsi")
         }
-        return json("/graphql/query", friendly ?: "public-profile-graphql", values)
+        return json(if (webApi) "/api/graphql" else "/graphql/query", friendly ?: "public-profile-graphql", values)
+    }
+    private data class PageFeed(val relayId: String, val timeline: JSONObject, val username: String)
+    private val pageFeeds = object : LinkedHashMap<String, PageFeed>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PageFeed>): Boolean = size > 32
     }
     private val profileCache = object : LinkedHashMap<String, Pair<Long, SessionApi.Profile>>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, SessionApi.Profile>>): Boolean = size > 32
@@ -165,6 +169,9 @@ class PublicInstagramClient(
             if (e is AppError.RateLimited) throw e else ""
         }
         val served = PublicProfileHtml.parse(html, username)
+        if (served != null && served.id.isNotBlank() && served.privacyKnown && !served.isPrivate) {
+            PublicProfileHtml.pageFeed(html, username)?.let { (relayId, timeline) -> pageFeeds[served.id] = PageFeed(relayId, timeline, username) }
+        }
         // A complete public HTML payload avoids a second, more restricted API request.
         if (served != null && served.privacyKnown) {
             profileCache[username] = now to served
@@ -218,15 +225,37 @@ class PublicInstagramClient(
         throw AppError.PublicAccessBlocked("public-media-strategies")
     }
     @Synchronized fun feed(userId: String, cursor: String?): JSONObject {
+        val page = pageFeeds[userId]
+        if (page != null) {
+            val timeline = if (cursor == null) page.timeline else {
+                val variables = JSONObject().put("id", page.relayId).put("after", cursor)
+                    .put("before", JSONObject.NULL).put("first", 12).put("last", JSONObject.NULL)
+                    .put("__relay_internal__pv__PolarisSEOIsCrawlerrelayprovider", false)
+                referer = "$web/${page.username}/"
+                val root = graph("28904005159232689", "PolarisLoggedOutDesktopWWWProfilePostsTabContentQuery_connection", variables, webApi = true)
+                root.optJSONObject("data")?.optJSONObject("node")?.optJSONObject("polaris_ordered_timeline_connection")
+                    ?: throw AppError.PublicAccessBlocked("public-page-feed-payload")
+            }
+            return normalizeTimeline(timeline, summaries = true)
+        }
+        // Legacy payloads still occur; this is a bounded fallback, never authenticated.
         val vars = JSONObject().put("id", userId).put("first", 50).put("after", cursor ?: JSONObject.NULL)
         val query = java.net.URLEncoder.encode(vars.toString(), "UTF-8")
         val root = json("/graphql/query/?query_hash=e7e2f4da4b02303f74f0841279e52d76&variables=$query", "public-feed")
         val timeline = findObject(root, { it.has("edges") && it.has("page_info") })
             ?: throw AppError.PublicAccessBlocked("public-feed-payload")
-        val edges = timeline.getJSONArray("edges")
-        val info = timeline.getJSONObject("page_info")
+        return normalizeTimeline(timeline, summaries = false)
+    }
+
+    private fun normalizeTimeline(timeline: JSONObject, summaries: Boolean): JSONObject {
+        val edges = timeline.optJSONArray("edges") ?: throw AppError.PublicAccessBlocked("public-feed-edges")
+        val info = timeline.optJSONObject("page_info") ?: throw AppError.PublicAccessBlocked("public-feed-page-info")
         return JSONObject().put("items", JSONArray().apply {
-            for (i in 0 until edges.length()) put(edges.getJSONObject(i).getJSONObject("node"))
+            for (i in 0 until edges.length()) {
+                val node = edges.optJSONObject(i)?.optJSONObject("node")
+                    ?: throw AppError.PublicAccessBlocked("public-feed-node")
+                put(JSONObject(node.toString()).apply { if (summaries) put("__aumakua_summary", true) })
+            }
         }).put("more_available", info.optBoolean("has_next_page"))
             .put("next_max_id", info.optString("end_cursor"))
     }

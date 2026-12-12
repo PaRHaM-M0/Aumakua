@@ -79,4 +79,32 @@ class PublicTransportTest {
             assertEquals(2, server.requestCount)
         }
     }
+
+    @Test fun `guest feed uses embedded first page and Relay page id for next cursor`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""<script type="application/json">{"xig_user_by_username":{
+                "pk":"123","id":"opaque-page-id","username":"sample","is_private":false,
+                "profile_pic_url":"https://cdn.example/a.jpg","polaris_ordered_timeline_connection":{
+                "edges":[{"node":{"code":"ABC","id":"42"}}],"page_info":{"has_next_page":true,"end_cursor":"next"}}}}</script>"""))
+            server.enqueue(MockResponse().setBody("""{"data":{"node":{"polaris_ordered_timeline_connection":{
+                "edges":[],"page_info":{"has_next_page":false}}}}}"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
+            val profile = client.profileMetadata("sample")
+            assertEquals("123", profile.id)
+            val first = client.feed("123", null)
+            assertTrue(first.getJSONArray("items").getJSONObject(0).getBoolean("__aumakua_summary"))
+            assertEquals(1, server.requestCount)
+            assertFalse(client.feed("123", "next").getBoolean("more_available"))
+            server.takeRequest()
+            val request = server.takeRequest()
+            assertEquals("/api/graphql", request.path)
+            assertEquals("POST", request.method)
+            val body = request.body.readUtf8()
+            assertTrue(body.contains("28904005159232689"))
+            assertTrue(java.net.URLDecoder.decode(body, "UTF-8").contains("opaque-page-id"))
+            assertNull(request.getHeader("Cookie"))
+        }
+    }
 }

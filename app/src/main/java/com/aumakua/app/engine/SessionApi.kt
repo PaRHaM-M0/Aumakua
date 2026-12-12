@@ -206,16 +206,16 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             for (i in 0 until items.length()) {
                 val node = items.getJSONObject(i)
                 val pk = node.optString("pk").ifBlank { node.optString("id") }
-                if (!seenMedia.add(pk)) continue
                 val code = node.optString("code").ifBlank {
                     runCatching { LinkParser.shortcodeFromMediaId(pk.substringBefore('_')) }.getOrDefault("")
                 }
-                out.add(remember(EmbedResolver.nodeToPost(
-                    n = node,
-                    permalink = LinkParser.permalink(code, LinkParser.Parsed.Post.Kind.P),
-                    code = code,
-                    kind = LinkParser.Parsed.Post.Kind.P,
-                )))
+                if (!seenMedia.add(pk.ifBlank { code })) continue
+                val post = if (node.optBoolean("__aumakua_summary")) {
+                    if (code.isBlank()) throw AppError.PublicAccessBlocked("public-summary-code")
+                    publicClient.post(code, LinkParser.Parsed.Post.Kind.P)
+                } else EmbedResolver.nodeToPost(node, LinkParser.permalink(code, LinkParser.Parsed.Post.Kind.P),
+                    code, LinkParser.Parsed.Post.Kind.P)
+                out.add(remember(post))
                 if (out.size >= limit || (stopAt != null && (pk.substringBefore('_') == stopAt.substringBefore('_') || code == stopAt))) return out
             }
             if (!json.optBoolean("more_available")) break
@@ -274,7 +274,6 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val owner = mediaOwners[code] ?: publicClient.postOwnerHint(code)
         if (owner != null) return privatePostByCode(owner, code, kind)
         val post = mediaInfo(mediaId)
-        if (owner != null && !post.ownerUsername.equals(owner, true)) throw AppError.PublicAccessBlocked("media-owner-mismatch")
         return remember(post).copy(permalink = LinkParser.permalink(code, kind))
     }
 
@@ -478,7 +477,6 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
                 val wrapper = items.getJSONObject(index)
                 val node = wrapper.optJSONObject("media") ?: wrapper
                 val pk = node.optString("pk").ifBlank { node.optString("id") }
-                if (!seenMedia.add(pk)) continue
                 val code = node.optString("code").ifBlank {
                     LinkParser.shortcodeFromMediaId(pk.substringBefore('_'))
                 }
