@@ -31,6 +31,21 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import com.aumakua.app.ui.theme.GlassBackdrop
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -100,55 +115,33 @@ fun AumakuaAppUi(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-
-    Scaffold(
-        bottomBar = {
-            if (tabs.any { it.route == currentRoute }) {
-                NavigationBar(
-                    modifier = Modifier.navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .shadow(12.dp, RoundedCornerShape(40.dp))
-                        .clip(RoundedCornerShape(40.dp))
-                        .background(Brush.linearGradient(listOf(
-                            MaterialTheme.colorScheme.surface.copy(alpha = if (LocalLiquidGlass.current) 0.78f else 1f),
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (LocalLiquidGlass.current) 0.52f else 1f),
-                        )))
-                        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.9f),
-                            Color.White.copy(alpha = 0.12f))), RoundedCornerShape(40.dp)),
-                    containerColor = Color.Transparent,
-                    tonalElevation = 0.dp,
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                ) {
-                    tabs.forEach { tab ->
-                        val selected = currentRoute == tab.route
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = stringResource(tab.labelRes),
-                                )
-                            },
-                            label = { Text(stringResource(tab.labelRes)) },
-                        )
-                    }
+    LaunchedEffect(navController) {
+        com.aumakua.app.SharedLinkHolder.link.collect { url ->
+            if (url != null) {
+                com.aumakua.app.SharedLinkHolder.link.value = null
+                val profile = com.aumakua.app.engine.LinkParser.profileUsername(url)
+                navController.navigate(if (profile != null) "profile/$profile" else Routes.preview(url)) {
+                    launchSingleTop = true
                 }
             }
-        },
-    ) { padding ->
+        }
+    }
+
+    val backdrop = rememberGraphicsLayer()
+    var sourceOrigin by remember { mutableStateOf(Offset.Zero) }
+    val glass = LocalLiquidGlass.current
+    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         NavHost(
             navController = navController,
             startDestination = startRoute,
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.fillMaxSize()
+                .onGloballyPositioned { sourceOrigin = it.positionInRoot() }
+                .drawWithContent {
+                    if (glass) {
+                        backdrop.record { this@drawWithContent.drawContent() }
+                        drawLayer(backdrop)
+                    } else drawContent()
+                },
         ) {
             composable(Routes.HOME) {
                 HomeScreen(
@@ -243,6 +236,49 @@ fun AumakuaAppUi(
                 )
             }
         }
+            if (tabs.any { it.route == currentRoute }) {
+                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .shadow(12.dp, RoundedCornerShape(40.dp))) {
+                if (glass) GlassBackdrop(backdrop, sourceOrigin, Modifier.matchParentSize()) {}
+                NavigationBar(
+                    modifier = Modifier.clip(RoundedCornerShape(40.dp))
+                        .background(Brush.linearGradient(listOf(
+                            MaterialTheme.colorScheme.surface.copy(alpha = if (glass) 0.24f else 1f),
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (glass) 0.10f else 1f),
+                        )))
+                        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.9f),
+                            Color.White.copy(alpha = 0.12f))), RoundedCornerShape(40.dp)),
+                    containerColor = Color.Transparent,
+                    tonalElevation = 0.dp,
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = currentRoute == tab.route
+                        NavigationBarItem(
+                            selected = selected,
+                            alwaysShowLabel = false,
+                            onClick = {
+                                navController.navigate(tab.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = {
+                                Icon(
+                                    if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                    contentDescription = stringResource(tab.labelRes),
+                                )
+                            },
+                            label = { Text(stringResource(tab.labelRes)) },
+                        )
+                    }
+                }
+                }
+            }
     }
 }
 

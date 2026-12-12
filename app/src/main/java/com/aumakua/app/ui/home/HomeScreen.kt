@@ -84,16 +84,6 @@ fun HomeScreen(
         }
     }
 
-    // Consume a link shared from another app.
-    LaunchedEffect(Unit) {
-        SharedLinkHolder.link.collectLatest { shared ->
-            if (shared != null) {
-                link = shared
-                SharedLinkHolder.link.value = null
-            }
-        }
-    }
-
     // Refresh clipboard suggestion when the screen resumes.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -109,18 +99,24 @@ fun HomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = 24.dp, vertical = 28.dp)
+            .padding(bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
             stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
         )
+        Text(stringResource(R.string.home_hero), style = MaterialTheme.typography.displaySmall)
+        Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         OutlinedTextField(
             value = link,
             onValueChange = { link = LinkParser.extractUrl(it) ?: it },
             label = { Text(stringResource(R.string.home_link_hint)) },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),

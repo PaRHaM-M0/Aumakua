@@ -276,4 +276,6 @@
     <string name="browser_empty">در این بخش محتوای قابل‌دسترسی پیدا نشد.</string>
     <string name="glass_theme">لیکوئید گلس</string>
     <string name="watch_notes">نوت جدید (قابل‌مشاهده برای حساب شما)</string>
+<string name="home_hero">دیدنی‌ها را نگه دار.</string>
+<string name="home_subtitle">پست، استوری و کالکشن را مرور کن؛ مدیا را همراه با کپشن ذخیره کن.</string>
 </resources>

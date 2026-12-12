@@ -42,6 +42,15 @@ private val LightColors = lightColorScheme(
     surface = Color(0xFFFFFFFF),
     onBackground = Color(0xFF251B1D),
     onSurface = Color(0xFF251B1D),
+    surfaceVariant = Color(0xFFF4ECEE),
+    onSurfaceVariant = Color(0xFF705D62),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFFFFCFC),
+    surfaceContainer = Color(0xFFF8F3F3),
+    surfaceContainerHigh = Color(0xFFF4EEEE),
+    surfaceContainerHighest = Color(0xFFEFE7E8),
+    outline = Color(0xFF9B858B),
+    outlineVariant = Color(0xFFE4DADC),
 )
 
 private val DarkColors = darkColorScheme(
@@ -51,6 +60,17 @@ private val DarkColors = darkColorScheme(
     onPrimaryContainer = Color(0xFFFFE9EC),
     secondary = Color(0xFFE6BDC4),
     tertiary = Color(0xFFFFB3BF),
+    background = Color(0xFF171315),
+    surface = Color(0xFF211A1D),
+    surfaceVariant = Color(0xFF3C2E33),
+    onSurface = Color(0xFFF8EDEF),
+    onBackground = Color(0xFFF8EDEF),
+    onSurfaceVariant = Color(0xFFDCC5CB),
+    surfaceContainerLowest = Color(0xFF120F11),
+    surfaceContainerLow = Color(0xFF211A1D),
+    surfaceContainer = Color(0xFF291F23),
+    surfaceContainerHigh = Color(0xFF33262B),
+    surfaceContainerHighest = Color(0xFF3C2E33),
 )
 
 /** Barlow for Latin, with bundled Vazirmatn glyph fallback for Persian. */
@@ -104,6 +124,10 @@ fun AumakuaTheme(
         background = Color.Transparent,
         surface = palette.surface.copy(alpha = 0.82f),
         surfaceVariant = palette.surfaceVariant.copy(alpha = 0.72f),
+        surfaceContainerLow = palette.surface.copy(alpha = 0.62f),
+        surfaceContainer = palette.surface.copy(alpha = 0.66f),
+        surfaceContainerHigh = palette.surface.copy(alpha = 0.70f),
+        surfaceContainerHighest = palette.surface.copy(alpha = 0.74f),
     ) else palette
     CompositionLocalProvider(LocalLiquidGlass provides glass) {
         Box(Modifier.fillMaxSize().background(

@@ -276,4 +276,6 @@
     <string name="browser_empty">No accessible media in this section.</string>
     <string name="glass_theme">Liquid Glass</string>
     <string name="watch_notes">New Notes (visible to your account)</string>
+<string name="home_hero">Keep what inspires you.</string>
+<string name="home_subtitle">Preview posts, stories and collections. Save the media, keep the context.</string>
 </resources>
