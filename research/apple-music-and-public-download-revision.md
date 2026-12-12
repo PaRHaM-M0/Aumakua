@@ -45,3 +45,15 @@ Privacy requirement from feedback: a private profile only exposes its publicly r
 ## Validation plan
 
 Regression tests must cover dark text contrast and non-purple navigation tokens, consistent tab geometry, profile privacy gating, counts/HD-avatar parsing, guest bootstrap cookies/tokens, modern GraphQL envelopes and sanitized error categories. Emulator startup is NOT a live Instagram success test. Add an opt-in live CI probe and preserve its genuine outcome separately. No signed release while this revision is incomplete.
+
+## Implemented revision and measured outcomes (2026-12-11)
+
+- Neutral light/dark Material color roles with explicit readable content colors; glass is shared control material, not a separate wine/purple palette. Four equal, permanently labeled tab targets plus a separate settings control. Home now uses neutral grouped rows.
+- Independent guest-cookie jar, HTML bootstrap tokens, browser navigation headers, www web-profile endpoint, independent metadata rendering before feed, profile-search fallback, post HTML/embed/mobile/Relay strategies. This is an independent implementation; no cobalt implementation was copied.
+- Public metadata parsing now retains follower/following counts, treats missing counts as unavailable, requires explicit privacy, and selects the largest measured avatar returned. Private browser profiles do not dispatch feed/story/highlight loads and offer available avatar download only.
+- Fixture/transport tests check guest CSRF/cookies, explicit denial/rate limits, privacy/count/avatar parsing and palette contrast. Device tests exercise actual title color, fixed tab alignment and navigation; these are offline checks.
+- **Actual live probe FAILED** in workflow 48964406167 on commit 822ef71, API 29 and 33: Instagram returned HTTP 429 during the initial anonymous `GET /instagram/` bootstrap. No successful live profile, feed or post request was established. Retries stop on rate limiting; no rate-limit workaround or public proxy was added. This implementation is NOT a verified complete resolution of the device-reported downloader failures.
+- PR workflow 48965489915 on d54582a passed unit tests/debug APK and offline device tests API 29/33. The live probe is explicitly skipped there, not counted as a live success.
+- Separate offline dispatch 48964975570 failed API 29 while fetching test dependencies from Maven Central (HTTP 429), while its API 33 passed. The earlier API 33 manifest-task failure was not sufficient evidence of an app manifest bug; expanded diagnostics identify dependency-resolution failures at that task.
+- Screenshot retrieval now preserves files before Gradle uninstalls the target APK. Annotation chunks must be below GitHub's message truncation limit; visual review must use fully reconstructed files, not truncated JPEGs.
+- Release remains paused. Browser/TLS/IP-dependent public access and public stories/highlights remain unverified. A reliable server-assisted path would require an explicitly selected/deployed service and its authorization policy; no such external dependency is silently assumed.
