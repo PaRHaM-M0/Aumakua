@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import coil.compose.AsyncImage
 import com.aumakua.app.R
 import com.aumakua.app.core.AppError
@@ -31,6 +32,8 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
     var retry by remember(url) { mutableIntStateOf(0) }
     var zip by remember(url) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // One post's carousel shares one caption; do not repeat it for every attachment.
+    val sharedCaption = media.mapNotNull { it.caption?.takeIf(String::isNotBlank) }.distinct().singleOrNull()
     LaunchedEffect(url, retry) {
         busy = true; error = null
         try {
@@ -55,14 +58,22 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                 }
                 Text(stringResource(R.string.external_quality_note), style = MaterialTheme.typography.bodySmall)
             }
+            if (sharedCaption != null) item {
+                var captionOpen by remember(url, sharedCaption) { mutableStateOf(true) }
+                TextButton(onClick = { captionOpen = !captionOpen }) {
+                    Text(stringResource(R.string.preview_caption_toggle) + if (captionOpen) " ▲" else " ▼")
+                }
+                if (captionOpen) Text(sharedCaption, style = MaterialTheme.typography.bodyMedium)
+            }
             items(media, key = { it.id }) { item ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row {
                             Checkbox(item.id in selected, { checked -> selected = if (checked) selected + item.id else selected - item.id })
-                            Text(item.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Text(item.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                        item.caption?.let { caption ->
+                        item.caption?.takeIf { sharedCaption == null }?.let { caption ->
                             var captionOpen by remember(item.id, media.size) { mutableStateOf(media.size == 1) }
                             TextButton(onClick = { captionOpen = !captionOpen }) {
                                 Text(stringResource(R.string.preview_caption_toggle) + if (captionOpen) " ▲" else " ▼")

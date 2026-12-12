@@ -19,7 +19,7 @@ object PinterestPublic {
     fun imageMetadata(url: String): List<ExternalMedia>? {
         val id = java.net.URI(url).path.substringAfter("/pin/").substringBefore('/').substringAfterLast("--")
         if (!id.matches(Regex("[0-9]+"))) throw AppError.InvalidLink("pinterest-pin-id")
-        val options = JSONObject().put("id", id).put("field_set_key", "detailed")
+        val options = JSONObject().put("id", id).put("field_set_key", "unauth_react_main_pin")
         val endpoint = "https://www.pinterest.com/resource/PinResource/get/".toHttpUrl().newBuilder()
             .addQueryParameter("data", JSONObject().put("options", options).toString()).build()
         val request = Request.Builder().url(endpoint).header("User-Agent", Http.WEB_USER_AGENT)
@@ -40,7 +40,7 @@ object PinterestPublic {
         val images = data.optJSONObject("images") ?: throw AppError.NotFound
         val candidates = images.keys().asSequence().mapNotNull { key -> images.optJSONObject(key) }
             .filter { validImage(it.optString("url")) }
-        val image = candidates.maxByOrNull { it.optLong("width") * it.optLong("height") } ?: throw AppError.NotFound
+        val image = candidates.maxByOrNull { it.optLong("width").coerceIn(0, 100_000) * it.optLong("height").coerceIn(0, 100_000) } ?: throw AppError.NotFound
         return listOf(ExternalMedia(id = id, title = data.optString("title").ifBlank { "Pinterest $id" },
             owner = data.optJSONObject("closeup_attribution")?.optString("username").orEmpty(),
             thumbnail = image.getString("url"), formats = emptyList(), hasAudio = false, isVideo = false,
