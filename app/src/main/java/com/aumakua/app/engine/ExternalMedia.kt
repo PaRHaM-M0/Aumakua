@@ -37,7 +37,8 @@ object ExternalMetadata {
         val image = root.optString("ext").lowercase() in setOf("jpg", "jpeg", "png", "webp", "gif") && parsed.isEmpty()
         if (parsed.isEmpty() && !image) throw AppError.ExternalAccessBlocked("missing-video-formats")
         return listOf(ExternalMedia(id, root.optString("title").ifBlank { id },
-            root.optString("uploader_id").ifBlank { root.optString("channel_id") },
+            listOf("uploader_id", "channel", "uploader").map { root.optString(it).trim().removePrefix("@") }
+                .firstOrNull { it.isNotBlank() && it != "null" && it != id && !it.all(Char::isDigit) }.orEmpty(),
             root.optString("thumbnail").takeIf { it.startsWith("https://") }, parsed,
             all.any { it.optString("acodec").let { codec -> codec.isNotBlank() && codec != "none" && codec != "null" } },
             isVideo = !image, directUrl = if (image) root.optString("url") else null,

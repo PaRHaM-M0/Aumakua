@@ -21,9 +21,10 @@ object DownloadPayloads {
         } finally { temp.delete() }
         return PREFIX + name
     }
+    fun referenceName(value: String?): String? = value?.takeIf { it.startsWith(PREFIX) }
+        ?.removePrefix(PREFIX)?.takeIf { Regex("[0-9a-f-]{36}\\.json").matches(it) }
     fun delete(directory: File, value: String?) {
-        val name = value?.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX) ?: return
-        if (Regex("[0-9a-f-]{36}\\.json").matches(name)) File(directory, name).delete()
+        referenceName(value)?.let { File(directory, it).delete() }
     }
     fun read(directory: File, value: String): String {
         if (!value.startsWith(PREFIX)) return value

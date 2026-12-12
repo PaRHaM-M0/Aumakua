@@ -23,7 +23,7 @@ class ExternalFeedbackTest {
     }
     @Test fun `readable names retain Unicode and real container and exclude path controls`() {
         val name = DownloadNames.media("youtube", "owner عنوان / :?", "abc123", 0, 1, "mkv")
-        assertTrue(name.contains("عنوان")); assertTrue(name.contains("owner")); assertTrue(name.endsWith("_01.mkv"))
+        assertTrue(name.contains("عنوان")); assertTrue(name.contains("owner")); assertTrue(name.endsWith("abc123.mkv"))
         assertFalse(name.contains('/')); assertFalse(name.contains(':')); assertFalse(name.contains('?'))
     }
     @Test fun `diagnostic classification does not return upstream URL or token`() {

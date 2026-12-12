@@ -334,4 +334,18 @@
     <string name="private_owner_label">Private account username</string>
     <string name="private_owner_verify">Verify access and find post</string>
     <string name="downloads_eta_stage">Estimated remaining in current transfer stage: %1$s</string>
+    <string name="downloads_stat_speed">Speed</string>
+    <string name="downloads_stat_eta">Remaining</string>
+    <string name="downloads_stat_stage_eta">Stage remaining</string>
+    <string name="downloads_stat_duration">Active time</string>
+    <string name="downloads_stat_average">Average speed</string>
+    <string name="downloads_rate_value">%1$s/s</string>
+    <string name="browser_load_more">Load more posts</string>
+    <string name="storage_title">App storage</string>
+    <string name="storage_runtime">Download engine</string>
+    <string name="storage_transfers">Unfinished transfers</string>
+    <string name="storage_cache">Temporary cache</string>
+    <string name="storage_records">Records and settings</string>
+    <string name="storage_explanation">Archive stores metadata and output links, not a second media copy. The engine is installed once. Completed staging is removed; paused downloads are kept for resume. Failed transfer files expire after 24 hours. Cleaning preserves your downloads, login and paused tasks.</string>
+    <string name="storage_clean">Clean cache and failed transfer files</string>
 </resources>

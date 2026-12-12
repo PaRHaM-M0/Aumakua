@@ -36,10 +36,18 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val quality = runCatching { SettingsRepository.Quality.valueOf(inputData.getString(KEY_QUALITY).orEmpty()) }
             .getOrDefault(SettingsRepository.Quality.HIGHEST)
         val mode = inputData.getString(KEY_MODE) ?: task.mode
+        val attemptStarted = android.os.SystemClock.elapsedRealtime()
+        val activeCheckpoint = java.util.concurrent.atomic.AtomicLong(attemptStarted)
+        suspend fun recordActiveTime() {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val previous = activeCheckpoint.getAndUpdate { maxOf(it, now) }
+            if (now > previous) dao.addActiveTime(taskId, now - previous)
+        }
         val parent = currentCoroutineContext().job
         val monitor = launch {
             while (isActive) {
                 delay(300)
+                if (android.os.SystemClock.elapsedRealtime() - activeCheckpoint.get() >= 3000) recordActiveTime()
                 if (!currentAttempt() || dao.getById(taskId)?.state in setOf("PAUSED", "CANCELED"))
                     parent.cancel(CancellationException("Paused, canceled or superseded"))
             }
@@ -83,9 +91,12 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         } finally {
             monitor.cancel()
             withContext(NonCancellable) {
+                recordActiveTime()
                 if (currentAttempt()) {
                     dao.telemetry(taskId, 0, -1, 0, -1)
-                    if (dao.getById(taskId)?.state == "CANCELED")
+                    if (dao.getById(taskId)?.state == "DONE")
+                        DownloadPayloads.delete(File(applicationContext.filesDir, "download_payloads"), task.payload)
+                    if (dao.getById(taskId)?.state in setOf("CANCELED", "DONE"))
                         File(applicationContext.filesDir, "transfer_staging/$taskId").deleteRecursively()
                 }
             }
@@ -101,6 +112,17 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         const val KEY_NOTIFY = "notify"
         const val MODE_FILES = "FILES"
         const val MODE_ZIP = "ZIP"
+        suspend fun cleanUnused(container: com.aumakua.app.di.AppContainer, taskId: Long, manual: Boolean) {
+            val initial = container.db.downloadDao().getById(taskId)
+            val stage = File(container.appContext.filesDir, "transfer_staging/$taskId")
+            if (!StoragePolicy.mayRemove(initial?.state, initial?.finishedAt, stage.lastModified(), System.currentTimeMillis(), manual)) return
+            locks.getOrPut(taskId) { Mutex() }.withLock {
+                val task = container.db.downloadDao().getById(taskId)
+                val directory = File(container.appContext.filesDir, "transfer_staging/$taskId")
+                if (StoragePolicy.mayRemove(task?.state, task?.finishedAt, directory.lastModified(), System.currentTimeMillis(), manual))
+                    directory.deleteRecursively()
+            }
+        }
         suspend fun cleanRemoved(container: com.aumakua.app.di.AppContainer, task: com.aumakua.app.data.db.DownloadTaskEntity) {
             locks.getOrPut(task.id) { Mutex() }.withLock {
                 if (container.db.downloadDao().getById(task.id) == null) {

@@ -59,6 +59,10 @@ data class DownloadTaskEntity(
     @androidx.room.ColumnInfo(defaultValue = "-1") val etaSeconds: Long = -1,
     @androidx.room.ColumnInfo(defaultValue = "0") val transferredBytes: Long = 0,
     @androidx.room.ColumnInfo(defaultValue = "-1") val transferTotalBytes: Long = -1,
+    /** Active worker time, excluding queued and paused time; includes metadata/mux/export. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val activeMillis: Long = 0,
+    /** Effective saved media bytes / active time, not a fabricated wire-speed measurement. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val averageBytesPerSecond: Long = 0,
 
 )
 

@@ -28,17 +28,28 @@ object ExternalEngine {
         FFmpeg.init(context)
         val expected = context.assets.open("media-engine/sha256").bufferedReader().use { it.readText().trim() }
         val target = File(context.noBackupFilesDir, "youtubedl-android/yt-dlp/yt-dlp")
-        val temp = File(target.parentFile, "aumakua-install.tmp")
-        context.assets.open("media-engine/yt-dlp.zip").use { input -> temp.outputStream().use { input.copyTo(it) } }
-        val hash = MessageDigest.getInstance("SHA-256").digest(temp.readBytes()).joinToString("") { "%02x".format(it) }
-        check(hash == expected) { "Bundled engine integrity check failed" }
-        check(temp.renameTo(target)) { "Cannot install bundled engine" }
+        fun hash(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        if (!target.isFile || hash(target) != expected) {
+            val temp = File(target.parentFile, "aumakua-install.tmp")
+            try {
+                context.assets.open("media-engine/yt-dlp.zip").use { input -> temp.outputStream().use { input.copyTo(it) } }
+                check(hash(temp) == expected) { "Bundled engine integrity check failed" }
+                check(temp.renameTo(target)) { "Cannot install bundled engine" }
+            } finally { temp.delete() }
+        }
         initialized = true
     }
 
     private fun request(url: String, directPinterest: Boolean = false): YoutubeDLRequest = YoutubeDLRequest(url)
         .addOption("--ignore-config").addOption("--no-plugin-dirs").addOption("--no-playlist")
-        .addOption("--no-update").addOption("--socket-timeout", 25)
+        .addOption("--no-update").addOption("--no-cache-dir").addOption("--socket-timeout", 25)
         .addOption("--retries", 2).addOption("--fragment-retries", 2)
         .addOption("--use-extractors", if (directPinterest) "generic" else "youtube.*,twitter.*,pinterest.*,tiktok.*")
 

@@ -48,7 +48,13 @@ fun BrowserScreen(
     var highlights by remember(username) { mutableStateOf(emptyList<SessionApi.Highlight>()) }
     var collections by remember { mutableStateOf(emptyList<SessionApi.SavedCollection>()) }
     var selected by remember(username) { mutableStateOf(emptySet<Int>()) }
-    var busy by remember { mutableStateOf(false) }
+    var busy by remember(username) { mutableStateOf(false) }
+    var fetchGeneration by remember(username) { mutableIntStateOf(0) }
+    var retryAppend by remember(username) { mutableStateOf(false) }
+    var retryCursor by remember(username) { mutableStateOf<String?>(null) }
+    var nextPostsCursor by remember(username) { mutableStateOf<String?>(null) }
+    val visitedPostCursors = remember(username) { mutableSetOf<String>() }
+    var fetchJob by remember(username) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var error by remember { mutableStateOf<AppError?>(null) }
     var tab by remember { mutableStateOf("posts") }
     var collectionId by remember { mutableStateOf<String?>(null) }
@@ -59,24 +65,39 @@ fun BrowserScreen(
     fun key(post: PostInfo, index: Int) = "${post.mediaId ?: post.permalink}:$index"
     val loggedIn = container.session.isLoggedIn()
 
-    fun fetch(kind: String, id: String? = null) {
+    fun fetch(kind: String, id: String? = null, append: Boolean = false) {
         if (busy) return
         tab = kind
-        selected = emptySet()
-        posts = emptyList()
+        retryAppend = append
+        retryCursor = id
+        if (!append) {
+            selected = emptySet()
+            posts = emptyList()
+            nextPostsCursor = null
+            visitedPostCursors.clear()
+        }
         highlights = emptyList()
         error = null
         busy = true
-        scope.launch {
+        val generation = ++fetchGeneration
+        fetchJob = scope.launch {
             try {
+                kotlinx.coroutines.withTimeout(45_000) {
                 withContext(Dispatchers.IO) {
                     when (kind) {
                         "posts", "profile" -> {
-                            val p = container.sessionApi.profileByUsername(username!!)
+                            val p = if (kind == "posts") profile ?: container.sessionApi.profileByUsername(username!!)
+                                else container.sessionApi.profileByUsername(username!!)
                             withContext(Dispatchers.Main) { profile = p }
                             if (kind == "posts" && p.privacyKnown) {
-                                val media = container.sessionApi.allPosts(p)
-                                withContext(Dispatchers.Main) { posts = media }
+                                val cursor = if (append) id else null
+                                val page = container.sessionApi.profilePostsPage(p, cursor)
+                                withContext(Dispatchers.Main) {
+                                    if (page.nextCursor != null && !visitedPostCursors.add(page.nextCursor))
+                                        throw AppError.PublicAccessBlocked("profile-browser-cursor-repeated")
+                                    posts = (if (append) posts + page.posts else page.posts).distinctBy { it.mediaId ?: it.permalink }
+                                    nextPostsCursor = page.nextCursor
+                                }
                             }
                         }
                         "stories" -> {
@@ -103,9 +124,11 @@ fun BrowserScreen(
                         }
                     }
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                }
+            } catch (_: kotlinx.coroutines.TimeoutCancellationException) { error = AppError.Network }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { error = AppError.fromThrowable(e) }
-            finally { busy = false }
+            finally { if (generation == fetchGeneration) busy = false }
         }
     }
 
@@ -117,7 +140,7 @@ fun BrowserScreen(
                 DownloadLauncher.launch(container, DownloadLauncher.Request(
                     posts = withContext(Dispatchers.IO) {
                         media.map { post -> if (post.mediaId?.startsWith("avatar:") == true && profile != null)
-                            container.sessionApi.avatarMedia(profile!!) else post }.map { post -> post.copy(items = post.items.map { item ->
+                            container.sessionApi.avatarMedia(profile!!) else container.sessionApi.resolveBrowserPost(post) }.map { post -> post.copy(items = post.items.map { item ->
                             val edge = qualityChoices[key(post, item.index)] ?: 0
                             if (!item.isVideo || edge == 0) item else item.copy(videoVariants = item.videoVariants.filter { v ->
                                 (if (v.width > 0 && v.height > 0) minOf(v.width, v.height) else maxOf(v.width, v.height)) == edge
@@ -136,6 +159,8 @@ fun BrowserScreen(
             finally { busy = false }
         }
     }
+
+    DisposableEffect(username) { onDispose { fetchJob?.cancel() } }
 
     if (avatarOpen) AlertDialog(onDismissRequest = { avatarOpen = false },
         title = { Text(stringResource(R.string.profile_avatar_preview)) },
@@ -208,12 +233,15 @@ fun BrowserScreen(
             if (tab == "profile" && profile?.isPrivate == false && !busy) item {
                 Text(stringResource(R.string.profile_browse_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (busy) item {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                TextButton(onClick = { fetchGeneration++; fetchJob?.cancel(); busy = false }) { Text(stringResource(R.string.downloads_cancel)) }
+            }
             error?.let { e -> item {
                 Text(errorMessage(e), color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = { fetch(tab, collectionId) }) { Text(stringResource(R.string.browser_retry)) }
+                TextButton(onClick = { fetch(tab, if (retryAppend) retryCursor else collectionId, append = retryAppend) }) { Text(stringResource(R.string.browser_retry)) }
             } }
-            if (!loggedIn && profile?.isPrivate != true) item {
+            if (!loggedIn && profile?.isPrivate == true) item {
                 Text(stringResource(R.string.browser_login_hint), style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = onLogin) { Text(stringResource(R.string.browser_login)) }
             }
@@ -273,6 +301,10 @@ fun BrowserScreen(
                         }
                     }
                 }
+            }
+            if (tab == "posts" && nextPostsCursor != null) item {
+                OutlinedButton(onClick = { fetch("posts", nextPostsCursor, append = true) }, enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.browser_load_more)) }
             }
             if (tab != "profile" && profile?.isPrivate != true && !busy && error == null && posts.isEmpty() && highlights.isEmpty() && tab != "collections") item {
                 Text(stringResource(R.string.browser_empty))

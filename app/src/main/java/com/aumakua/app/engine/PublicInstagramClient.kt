@@ -24,13 +24,13 @@ class PublicInstagramClient(
             private val cookies = mutableListOf<Cookie>()
             @Synchronized override fun saveFromResponse(url: HttpUrl, incoming: List<Cookie>) {
                 incoming.forEach { next ->
-                    cookies.removeAll { it.name == next.name && it.domain == next.domain && it.path == next.path }
+                    cookies.removeAll { it.expiresAt <= System.currentTimeMillis() || it.name == next.name && it.domain == next.domain && it.path == next.path }
                     cookies.add(next)
                 }
             }
             @Synchronized override fun loadForRequest(url: HttpUrl): List<Cookie> =
                 cookies.filter { it.expiresAt > System.currentTimeMillis() && it.matches(url) }
-        }).build()
+        }).callTimeout(25, java.util.concurrent.TimeUnit.SECONDS).build()
 
         internal fun module(html: String, name: String): JSONObject? {
             val marker = Regex("\\[\\s*\"${Regex.escape(name)}\"\\s*,\\s*\\[.*?]\\s*,\\s*(\\{)")
@@ -164,7 +164,7 @@ class PublicInstagramClient(
     @Synchronized fun profileMetadata(username: String): SessionApi.Profile {
         require(LinkParser.looksLikeUsername(username) == username)
         val now = System.currentTimeMillis()
-        profileCache[username]?.takeIf { now - it.first < 120_000L }?.let { return it.second }
+        profileCache[username]?.takeIf { now - it.first < 300_000L }?.let { return it.second }
         val html = try { prepare("/$username/") } catch (e: AppError) {
             if (e is AppError.RateLimited) throw e else ""
         }

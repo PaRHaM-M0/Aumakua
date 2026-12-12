@@ -54,6 +54,32 @@ class InstagramRoutingTest {
         } finally { store.clear() }
     }
 
+    @Test fun publicBrowsingReturnsFirstPageWithoutResolvingEveryPostOrUsingAccount() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = SessionStore(context)
+        var calls = 0
+        val guest = PublicInstagramClient(OkHttpClient.Builder().addInterceptor { chain ->
+            calls++
+            assertNull(chain.request().header("Cookie"))
+            assertEquals("/sample/", chain.request().url.encodedPath)
+            response(chain.request(), """<script type="application/json">{"xig_user_by_username":{
+                "pk":"123","id":"opaque","username":"sample","is_private":false,
+                "polaris_ordered_timeline_connection":{"edges":[{"node":{"code":"ABC","id":"42",
+                "display_url":"https://cdn.example/thumb.jpg"}}],"page_info":{"has_next_page":true,"end_cursor":"next"}}}}</script>""")
+        }.build())
+        try {
+            store.save(SessionStore.Session("offline", "999", mapOf("sessionid" to "SYNTHETIC_TEST_ONLY")))
+            val api = SessionApi(store, guest) { _, _ -> throw AssertionError("No account fallback") }
+            val profile = api.profileByUsername("sample")
+            val page = api.profilePostsPage(profile)
+            assertEquals(1, calls)
+            assertEquals("next", page.nextCursor)
+            assertEquals("ABC", page.posts.single().shortcode)
+            assertTrue("A summary must not queue its thumbnail as a complete post", page.posts.single().items.isEmpty())
+            assertEquals("https://cdn.example/thumb.jpg", page.posts.single().thumbUrl)
+        } finally { store.clear() }
+    }
+
     @Test fun privateFeedRequiresVerifiedFollowingBeforeAnyAuthenticatedMediaRequest() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = SessionStore(context)

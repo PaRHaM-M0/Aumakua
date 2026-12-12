@@ -35,7 +35,7 @@ class PinterestBoardsTest {
         assertEquals("Cool Crafts", result.last().collectionName)
         assertEquals("Parhamofficial", result.first().collectionOwner)
         assertEquals("https://www.pinterest.com/pin/201/", result.last().sourceUrl)
-        assertEquals("Parhamofficial_pinterest-board_Cool_Crafts_19700101T000000Z_42", DownloadNames.boardRoot("Parhamofficial", "Cool Crafts", "42", 0))
+        assertEquals("Parhamofficial_Cool_Crafts", DownloadNames.boardRoot("Parhamofficial", "Cool Crafts", "42", 0))
     }
     @Test fun `opaque feed identity consumes images and videos without refetching pin page`() = runBlocking {
         val opaque = "e1_" + "A".repeat(52)
@@ -78,6 +78,11 @@ class PinterestBoardsTest {
         } catch (e: AppError.ExternalAccessBlocked) {
             assertEquals("pinterest-board-opaque-media-unavailable", e.stage)
         }
+    }
+    @Test fun `pagination cursor survives full resource envelope and array variants`() {
+        val wrapped = JSONObject("""{"resource_response":{"data":[]},"resource":{"options":{"bookmarks":["next-page"]}}}""")
+        assertEquals("next-page", PinterestPublic.parseResourceEnvelope(wrapped).getString("bookmark"))
+        assertEquals("-end-", PinterestPublic.parseResourceEnvelope(JSONObject("""{"resource_response":{"data":[],"bookmarks":["-end-"]}}""")).getString("bookmark"))
     }
     @Test fun `partial board is not reported as complete`() = runBlocking {
         try {

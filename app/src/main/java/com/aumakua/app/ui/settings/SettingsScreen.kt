@@ -1,5 +1,6 @@
 package com.aumakua.app.ui.settings
 
+import coil.imageLoader
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -243,6 +244,10 @@ fun SettingsScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    var storage by remember { mutableStateOf<com.aumakua.app.work.StorageMaintenance.Usage?>(null) }
+    var storageBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { storage = withContext(Dispatchers.IO) { com.aumakua.app.work.StorageMaintenance.usage(context) } }
+
     var theme by remember { mutableStateOf(settings.themeMode) }
     var language by remember { mutableStateOf(settings.language) }
     var calendar by remember { mutableStateOf(settings.calendarType) }
@@ -413,6 +418,34 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            SectionCard(stringResource(R.string.storage_title)) {
+                storage?.let { usage ->
+                    listOf(R.string.storage_runtime to usage.runtime, R.string.storage_transfers to usage.transfers,
+                        R.string.storage_cache to usage.cache, R.string.storage_records to usage.records).forEach { (label, bytes) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(label), style = MaterialTheme.typography.bodySmall)
+                            Text(android.text.format.Formatter.formatShortFileSize(context, bytes), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+                Text(stringResource(R.string.storage_explanation), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(enabled = !storageBusy, onClick = {
+                    storageBusy = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                context.imageLoader.diskCache?.clear()
+                                com.aumakua.app.work.StorageMaintenance.sweep(container, manual = true)
+                            }
+                            storage = withContext(Dispatchers.IO) { com.aumakua.app.work.StorageMaintenance.usage(context) }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) { snackbar.showSnackbar(context.getString(R.string.error_generic)) }
+                        finally { storageBusy = false }
+                    }
+                }) { Text(stringResource(R.string.storage_clean)) }
             }
 
             // ---------- Notifications ----------

@@ -1,5 +1,8 @@
 package com.aumakua.app.ui.downloads
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -270,43 +273,53 @@ private fun TaskCard(
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(task.title, style = MaterialTheme.typography.titleSmall)
+                    Text(task.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         DateTimeFormat.format(task.createdAt, cal, locale),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    statusLabel(task.state),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = when (task.state) {
-                        "DONE" -> MaterialTheme.colorScheme.primary
-                        "FAILED" -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
+                Surface(shape = RoundedCornerShape(12.dp), color = if (task.state == "FAILED")
+                    MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer) {
+                    Text(statusLabel(task.state), Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall)
+                }
             }
 
             if (task.state in setOf("RUNNING", "QUEUED", "PAUSED")) {
-                LinearProgressIndicator(
-                    progress = { task.progress / 100f },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    stringResource(R.string.downloads_progress, task.progress),
-                    style = MaterialTheme.typography.labelSmall,
-                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${task.progress}%", style = MaterialTheme.typography.titleMedium)
+                    Text("${task.doneItems} / ${task.totalItems}", style = MaterialTheme.typography.labelMedium)
+                }
+                LinearProgressIndicator(progress = { task.progress / 100f }, modifier = Modifier.fillMaxWidth())
             }
-
+            val context = LocalContext.current
+            fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes)
             if (task.state == "RUNNING") {
-                Text(if (task.bytesPerSecond > 0) stringResource(R.string.downloads_speed,
-                    android.text.format.Formatter.formatShortFileSize(LocalContext.current, task.bytesPerSecond))
-                    else stringResource(R.string.downloads_processing), style = MaterialTheme.typography.bodySmall)
-                if (task.etaSeconds >= 0) Text(stringResource(if (task.kind == "EXTERNAL") R.string.downloads_eta_stage else R.string.downloads_eta,
-                    android.text.format.DateUtils.formatElapsedTime(task.etaSeconds)), style = MaterialTheme.typography.bodySmall)
-                else Text(stringResource(R.string.downloads_estimating), style = MaterialTheme.typography.labelSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DownloadStat(stringResource(R.string.downloads_stat_speed),
+                        if (task.bytesPerSecond > 0) stringResource(R.string.downloads_rate_value, size(task.bytesPerSecond))
+                        else "—", Modifier.weight(1f))
+                    DownloadStat(stringResource(if (task.kind == "EXTERNAL") R.string.downloads_stat_stage_eta else R.string.downloads_stat_eta),
+                        if (task.etaSeconds >= 0) android.text.format.DateUtils.formatElapsedTime(task.etaSeconds)
+                        else "—", Modifier.weight(1f))
+                }
             }
+            if (task.state == "DONE") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DownloadStat(stringResource(R.string.downloads_stat_duration),
+                        if (task.activeMillis > 0) android.text.format.DateUtils.formatElapsedTime((task.activeMillis / 1000).coerceAtLeast(1))
+                        else "—", Modifier.weight(1f))
+                    DownloadStat(stringResource(R.string.downloads_stat_average),
+                        if (task.averageBytesPerSecond > 0) stringResource(R.string.downloads_rate_value, size(task.averageBytesPerSecond))
+                        else "—", Modifier.weight(1f))
+                }
+            }
+            if (task.transferredBytes > 0) Text(
+                size(task.transferredBytes) + if (task.state == "RUNNING" && task.kind != "EXTERNAL" && task.transferTotalBytes > 0)
+                    " / ${size(task.transferTotalBytes)}" else "",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             if (task.state == "FAILED") {
                 val key = task.errorKey ?: "error_generic"
@@ -353,6 +366,17 @@ private fun TaskCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DownloadStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

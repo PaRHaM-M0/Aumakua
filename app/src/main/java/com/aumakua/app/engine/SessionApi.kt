@@ -188,6 +188,38 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         return mobileFeedPosts(profile.id, Int.MAX_VALUE, profile.username, authenticated = privateAccess(profile))
     }
 
+    data class ProfilePostsPage(val posts: List<PostInfo>, val nextCursor: String?)
+
+    /** Browsing is page-sized, not an invisible crawl of the entire account plus one
+     * metadata request per post. Summary nodes are explicitly non-downloadable. */
+    fun profilePostsPage(profile: Profile, cursor: String? = null): ProfilePostsPage {
+        val authenticated = privateAccess(profile)
+        val suffix = cursor?.let { "&max_id=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
+        val json = if (!authenticated) publicClient.feed(profile.id, cursor) else getJson(
+            "https://i.instagram.com/api/v1/feed/user/${profile.id}/?count=12$suffix", web = false)
+        val items = json.optJSONArray("items") ?: throw AppError.PublicAccessBlocked("profile-page-items")
+        val posts = (0 until items.length()).map { i ->
+            val node = items.getJSONObject(i)
+            val code = node.optString("code").ifBlank { node.optString("shortcode") }.ifBlank {
+                runCatching { LinkParser.shortcodeFromMediaId(node.optString("pk").ifBlank { node.optString("id") }.substringBefore('_')) }.getOrDefault("")
+            }
+            if (code.isBlank()) throw AppError.PublicAccessBlocked("profile-page-code")
+            val post = EmbedResolver.nodeToPost(node, LinkParser.permalink(code, LinkParser.Parsed.Post.Kind.P), code,
+                LinkParser.Parsed.Post.Kind.P).copy(ownerUsername = profile.username,
+                    ownerUrl = "https://www.instagram.com/${profile.username}/")
+            remember(if (node.optBoolean("__aumakua_summary")) post.copy(items = emptyList(),
+                thumbUrl = post.thumbUrl ?: BestImage.from(node)) else post)
+        }
+        val next = if (json.optBoolean("more_available")) nextCursor(json, mutableSetOf()) else null
+        if (next != null && next == cursor) throw AppError.PublicAccessBlocked("profile-page-cursor-repeated")
+        return ProfilePostsPage(posts, next)
+    }
+
+    fun resolveBrowserPost(post: PostInfo): PostInfo = if (post.items.isNotEmpty()) post else {
+        val code = post.shortcode ?: throw AppError.NotFound
+        privatePostByCode(post.ownerUsername, code, LinkParser.Parsed.Post.Kind.P)
+    }
+
     fun monitorPosts(profile: Profile, baseline: String?, firstCheck: Boolean): List<PostInfo> =
         mobileFeedPosts(profile.id, if (firstCheck) 50 else Int.MAX_VALUE, profile.username, baseline, privateAccess(profile))
 
@@ -206,7 +238,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             for (i in 0 until items.length()) {
                 val node = items.getJSONObject(i)
                 val pk = node.optString("pk").ifBlank { node.optString("id") }
-                val code = node.optString("code").ifBlank {
+                val code = node.optString("code").ifBlank { node.optString("shortcode") }.ifBlank {
                     runCatching { LinkParser.shortcodeFromMediaId(pk.substringBefore('_')) }.getOrDefault("")
                 }
                 if (!seenMedia.add(pk.ifBlank { code })) continue

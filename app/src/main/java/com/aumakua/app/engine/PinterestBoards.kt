@@ -28,7 +28,8 @@ object PinterestBoards {
         var pages = 0
         while (true) {
             currentCoroutineContext().ensureActive()
-            val options = JSONObject().put("board_id", id).put("page_size", 100)
+            val options = JSONObject().put("board_id", id).put("board_url", "/${parts[0]}/${parts[1]}/")
+                .put("page_size", 250).put("filter_section_pins", false).put("prepend", false)
             cursor?.let { options.put("bookmarks", JSONArray(listOf(it))) }
             val page = resource("BoardFeed", options)
             pages++

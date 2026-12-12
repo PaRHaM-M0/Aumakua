@@ -68,6 +68,14 @@ interface DownloadDao {
     @Query("UPDATE download_tasks SET bytesPerSecond = :speed, etaSeconds = :eta, transferredBytes = :bytes, transferTotalBytes = :total WHERE id = :id AND state = 'RUNNING'")
     suspend fun telemetry(id: Long, speed: Long, eta: Long, bytes: Long, total: Long)
 
+    @Query("UPDATE download_tasks SET activeMillis = activeMillis + :millis, " +
+        "averageBytesPerSecond = CASE WHEN activeMillis + :millis > 0 THEN " +
+        "CAST(transferredBytes * 1000.0 / (activeMillis + :millis) AS INTEGER) ELSE 0 END WHERE id = :id")
+    suspend fun addActiveTime(id: Long, millis: Long)
+
+    @Query("SELECT * FROM download_tasks")
+    suspend fun allTasks(): List<DownloadTaskEntity>
+
     @Query("UPDATE download_tasks SET state = 'PAUSED', bytesPerSecond = 0, etaSeconds = -1 WHERE id = :id AND state IN ('RUNNING','QUEUED')")
     suspend fun pause(id: Long)
 
@@ -83,7 +91,7 @@ interface DownloadDao {
     @Query(
         "UPDATE download_tasks SET state = :state, progress = CASE WHEN :state = 'RUNNING' THEN MAX(progress, :progress) ELSE :progress END, " +
             "doneItems = CASE WHEN :state = 'RUNNING' THEN MAX(doneItems, :doneItems) ELSE :doneItems END " +
-            "WHERE id = :id AND state NOT IN ('PAUSED','CANCELED')",
+            "WHERE id = :id AND state IN ('RUNNING','QUEUED')",
     )
     suspend fun updateProgress(id: Long, state: String, progress: Int, doneItems: Int)
 

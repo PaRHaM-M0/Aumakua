@@ -35,20 +35,37 @@ object PinterestPublic {
 
     internal fun resource(name: String, options: JSONObject): JSONObject {
         require(name in setOf("Board", "BoardFeed"))
+        val source = options.optString("board_url").takeIf { it.matches(Regex("/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/")) }
+            ?: if (name == "Board") "/${options.getString("username")}/${options.getString("slug")}/" else "/"
         val endpoint = "https://www.pinterest.com/resource/${name}Resource/get/".toHttpUrl().newBuilder()
-            .addQueryParameter("data", JSONObject().put("options", options).toString()).build()
+            .addQueryParameter("source_url", source)
+            .addQueryParameter("data", JSONObject().put("options", options).put("context", JSONObject()).toString()).build()
         val request = Request.Builder().url(endpoint).header("User-Agent", Http.WEB_USER_AGENT)
-            .header("X-Pinterest-PWS-Handler", "www/[username].js").build()
+            .header("Referer", "https://www.pinterest.com$source")
+            .header("X-Requested-With", "XMLHttpRequest").header("X-Pinterest-AppState", "active")
+            .header("X-Pinterest-PWS-Handler", "www/[username]/[slug].js").build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
             val body = response.body ?: throw AppError.Network
             val text = body.byteStream().use { it.readBytesBounded(16 * 1024 * 1024) }.toString(Charsets.UTF_8)
-            val root = JSONObject(text).optJSONObject("resource_response")
-                ?: throw AppError.ExternalAccessBlocked("pinterest-resource-missing")
-            if (root.optString("status") == "failure" || root.optString("status") == "error")
-                throw AppError.ExternalAccessBlocked("pinterest-resource-denied")
-            return root
+            return parseResourceEnvelope(JSONObject(text))
         }
+    }
+
+    internal fun parseResourceEnvelope(envelope: JSONObject): JSONObject {
+        val response = envelope.optJSONObject("resource_response")
+            ?: throw AppError.ExternalAccessBlocked("pinterest-resource-missing")
+        if (response.optString("status") in setOf("failure", "error"))
+            throw AppError.ExternalAccessBlocked("pinterest-resource-denied")
+        // Pinterest uses both legacy singular bookmark and arrays in the full envelope.
+        // Do not discard resource.options when unwrapping resource_response.
+        if (!response.has("bookmark")) {
+            val bookmarks = response.optJSONArray("bookmarks")
+                ?: envelope.optJSONObject("resource")?.optJSONObject("options")?.optJSONArray("bookmarks")
+            if (bookmarks != null && bookmarks.length() == 1 && bookmarks.opt(0) is String)
+                response.put("bookmark", bookmarks.getString(0))
+        }
+        return response
     }
 
     internal fun parseImages(data: JSONObject, id: String): List<ExternalMedia>? {
@@ -60,7 +77,7 @@ object PinterestPublic {
             .filter { validImage(it.optString("url")) }
         val image = candidates.maxByOrNull { it.optLong("width").coerceIn(0, 100_000) * it.optLong("height").coerceIn(0, 100_000) } ?: throw AppError.NotFound
         return listOf(ExternalMedia(id = id, title = data.optString("title").ifBlank { "Pinterest $id" },
-            owner = data.optJSONObject("closeup_attribution")?.optString("username").orEmpty(),
+            owner = owner(data),
             thumbnail = image.getString("url"), formats = emptyList(), hasAudio = false, isVideo = false,
             directUrl = image.getString("url"), caption = data.optString("description").takeIf { it.isNotBlank() }))
     }
@@ -100,7 +117,7 @@ object PinterestPublic {
                 .distinctBy { it.url }.toList()
             if (variants.isNotEmpty()) return listOf(ExternalMedia(id,
                 data.optString("title").ifBlank { "Pinterest" },
-                data.optJSONObject("closeup_attribution")?.optString("username").orEmpty(),
+                owner(data),
                 data.optJSONObject("images")?.optJSONObject("orig")?.optString("url"),
                 variants.mapIndexed { index, v -> ExternalFormat("feed-$index", v.width, v.height, 0, "progressive", "unknown") },
                 hasAudio = false, directVariants = variants,
@@ -108,6 +125,10 @@ object PinterestPublic {
         }
         return parseImages(data, id)
     }
+
+    private fun owner(data: JSONObject): String = listOf("closeup_attribution", "native_creator", "pinner", "origin_pinner")
+        .asSequence().mapNotNull { data.optJSONObject(it)?.optString("username") }
+        .firstOrNull { it.isNotBlank() && it != "null" && !it.all(Char::isDigit) }.orEmpty()
 
     internal fun servedVideo(item: ExternalMedia, edge: Int?): String? = item.directVariants
         .filter { (edge == null || minOf(it.width, it.height) == edge) && validImage(it.url) }

@@ -4,6 +4,26 @@ All notable changes to Aumakua are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · versions follow
 `gradle.properties`.
 
+## [1.2.0-beta.2] - 2026-12-11
+
+### Changed
+- Compact download cards with speed/remaining-time tiles and persistent active duration/effective
+  average throughput after completion. Paused/queued time excluded; legacy records show unknown.
+- Short owner-first filenames without repeated IDs or long timestamps; readable board ZIP names.
+- Guest profile browsing loads one page at a time rather than resolving every post before display.
+  Summaries must resolve full media before queueing. Public content never silently uses account cookies.
+- Storage breakdown and safe cleanup controls; 24 MiB image cache cap, daily/startup cleanup,
+  24-hour failed-transfer retention, paused transfers preserved, completed staging removed.
+
+### Fixed
+- Preserve Pinterest board cursors from the full response envelope and use board page handler/context.
+- Archive is metadata/output references only; no duplicate library copy of completed media.
+- Room v3 → v4 migration retains download history and adds summary timing fields.
+
+### Verification
+- Live board completeness, guest-network reliability and native 16KB alignment remain explicit gates.
+  Phone success for individual Pinterest/YouTube downloads is recorded separately from CI IP refusals.
+
 ## [1.2.0-beta.1] - 2026-12-11
 
 ### Added

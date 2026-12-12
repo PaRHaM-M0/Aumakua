@@ -334,4 +334,18 @@
     <string name="private_owner_label">نام کاربری پیج خصوصی</string>
     <string name="private_owner_verify">تأیید دسترسی و پیداکردن پست</string>
     <string name="downloads_eta_stage">زمان تقریبی باقی‌ماندهٔ مرحلهٔ انتقال جاری: %1$s</string>
+    <string name="downloads_stat_speed">سرعت</string>
+    <string name="downloads_stat_eta">زمان باقی‌مانده</string>
+    <string name="downloads_stat_stage_eta">باقی‌ماندهٔ مرحله</string>
+    <string name="downloads_stat_duration">زمان فعال</string>
+    <string name="downloads_stat_average">میانگین سرعت</string>
+    <string name="downloads_rate_value">%1$s/s</string>
+    <string name="browser_load_more">نمایش پست‌های بیشتر</string>
+    <string name="storage_title">فضای داخلی برنامه</string>
+    <string name="storage_runtime">موتور دانلود</string>
+    <string name="storage_transfers">دانلودهای ناتمام</string>
+    <string name="storage_cache">کش موقت</string>
+    <string name="storage_records">سوابق و تنظیمات</string>
+    <string name="storage_explanation">آرشیو فقط مشخصات و مسیر خروجی را نگه می‌دارد، نه کپی دوم رسانه. موتور دانلود یک‌بار آماده می‌شود. فایل موقتِ دانلود کامل پاک می‌شود؛ فایل دانلود متوقف‌شده برای ادامه باقی می‌ماند. فایل تلاش ناموفق پس از ۲۴ ساعت پاک می‌شود. پاک‌سازی به خروجی‌ها، ورود حساب و دانلودهای متوقف‌شده دست نمی‌زند.</string>
+    <string name="storage_clean">پاک‌سازی کش و فایل تلاش‌های ناموفق</string>
 </resources>
