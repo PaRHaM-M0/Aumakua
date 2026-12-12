@@ -44,10 +44,20 @@ jobs:
       - name: Build debug APK
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --stacktrace 2>&1 | tee gradle-build.log
+          ./gradlew assembleDebug -PtargetAbi=arm64-v8a --stacktrace 2>&1 | tee gradle-build.log
 
       - name: Audit packaged native components
-        run: python3 tools/audit_native.py app/build/outputs/apk/debug/app-debug.apk
+        run: |
+          python3 tools/audit_native.py app/build/outputs/apk/debug/app-debug.apk
+          python3 - <<'PYABI'
+          import zipfile
+          from pathlib import Path
+          apk = Path('app/build/outputs/apk/debug/app-debug.apk')
+          with zipfile.ZipFile(apk) as z:
+              abis = {n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')}
+          assert abis == {'arm64-v8a'}, abis
+          print(f'::notice title=ARM64 test APK::{apk.stat().st_size} bytes; {apk.stat().st_size / 1_000_000:.2f} MB; native ABIs={sorted(abis)}')
+          PYABI
 
       - name: Surface errors as annotations
         if: failure()
@@ -93,7 +103,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Aumakua-debug-apk
+          name: Aumakua-debug-arm64-v8a-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
 

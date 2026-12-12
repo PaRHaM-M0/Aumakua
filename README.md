@@ -148,3 +148,13 @@ used an incorrect author address; `.mailmap` documents the corrected attribution
 ## Media engine build preparation
 
 Run `python3 tools/prepare_media_engine.py` before Gradle. This bundles hash-locked yt-dlp/EJS packages; the installed app does not download executable updates. See THIRD_PARTY_NOTICES.md for native-source release gates and research/multiservice/README.fa.md for live-validation limits.
+
+### Architecture-specific APKs
+
+Phone-testing artifacts are **arm64-v8a only** (including Galaxy S22 Ultra):
+`./gradlew assembleDebug -PtargetAbi=arm64-v8a`.
+Device CI builds remain independent so the x86_64 emulators can run.
+For final releases, `./gradlew assembleRelease -PreleaseAbiSplits=true` produces
+separate `arm64-v8a` and `x86_64` APKs, not a universal multi-architecture APK.
+Each release asset has its own checksum; the updater selects the device ABI.
+Release publication remains subject to native alignment and source/license gates.

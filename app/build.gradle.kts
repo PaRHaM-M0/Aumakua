@@ -52,6 +52,12 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
 
+        // CI emulator builds keep their own ABI; downloadable phone tests are ARM64 only.
+        providers.gradleProperty("targetAbi").orNull?.let { requested ->
+            require(requested in setOf("arm64-v8a", "x86_64")) { "Unsupported targetAbi: $requested" }
+            ndk { abiFilters += requested }
+        }
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "VERSION_NAME", "\"$appVersionName\"")
@@ -62,6 +68,15 @@ android {
         // Populated after the release keystore is generated; empty = skip
         // signer-pin verification (checksum + HTTPS still enforced).
         buildConfigField("String", "EXPECTED_SIGNER_SHA256", "\"${signerSha256()}\"")
+    }
+
+    splits {
+        abi {
+            isEnable = providers.gradleProperty("releaseAbiSplits").orNull == "true"
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
     }
 
     signingConfigs {
