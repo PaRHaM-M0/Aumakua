@@ -280,4 +280,5 @@
 <string name="home_subtitle">Preview posts, stories and collections. Save the media, keep the context.</string>
 <string name="watch_options">Watch options</string>
 <string name="watch_removed_highlights">%1$d highlights removed</string>
+<string name="saved_all">All saved</string>
 </resources>

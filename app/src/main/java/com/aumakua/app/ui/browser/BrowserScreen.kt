@@ -159,7 +159,7 @@ fun BrowserScreen(
                         collectionId = collection.id; collectionName = collection.name
                         fetch("collection", collection.id)
                     }) {
-                        Text(collection.name, Modifier.padding(20.dp), style = MaterialTheme.typography.titleMedium)
+                        Text(if (collection.id == "all") stringResource(R.string.saved_all) else collection.name, Modifier.padding(20.dp), style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }

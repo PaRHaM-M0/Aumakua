@@ -8,7 +8,7 @@ object WatchOptions {
     const val DEFAULT = "posts,stories,highlights"
     fun selected(value: String) = value.split(',').filter { it in keys }.toSet()
     fun snapshot(profile: SessionApi.Profile): String = JSONObject().apply {
-        put("avatar", profile.avatarUrl?.substringBefore('?').orEmpty())
+        put("avatar", profile.avatarUrl?.substringBefore('?')?.substringAfterLast('/').orEmpty())
         put("bio", profile.biography)
         put("link", profile.externalUrl)
         put("username", profile.username)

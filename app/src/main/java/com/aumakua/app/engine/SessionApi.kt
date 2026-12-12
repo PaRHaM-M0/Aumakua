@@ -31,7 +31,7 @@ class SessionApi(private val session: SessionStore) {
     private fun authHeaders(web: Boolean = true): Map<String, String> {
         val s = requireSession()
         return buildMap {
-            put("User-Agent", Http.WEB_USER_AGENT)
+            put("User-Agent", if (web) Http.WEB_USER_AGENT else Http.MOBILE_USER_AGENT)
             put("Cookie", s.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
             put("X-CSRFToken", s.cookies["csrftoken"] ?: "")
             put("X-IG-App-Id", if (web) Http.WEB_APP_ID else Http.MOBILE_APP_ID)
@@ -128,6 +128,7 @@ class SessionApi(private val session: SessionStore) {
 
     private fun parseProfile(user: JSONObject, username: String): Profile {
         val id = user.optString("id").ifBlank { user.optString("pk") }
+        if (id.isBlank() || !id.all { it.isDigit() }) throw AppError.Unknown("Missing Instagram profile identity")
         return Profile(
             id = id,
             username = user.optString("username").ifBlank { username },
@@ -194,8 +195,8 @@ class SessionApi(private val session: SessionStore) {
     fun allPosts(username: String): List<PostInfo> =
         mobileFeedPosts(profileByUsername(username).id, Int.MAX_VALUE, username)
 
-    fun monitorPosts(profile: Profile, baseline: String?): List<PostInfo> =
-        mobileFeedPosts(profile.id, if (baseline == null) 50 else Int.MAX_VALUE, profile.username, baseline)
+    fun monitorPosts(profile: Profile, baseline: String?, firstCheck: Boolean): List<PostInfo> =
+        mobileFeedPosts(profile.id, if (firstCheck) 50 else Int.MAX_VALUE, profile.username, baseline)
 
     private fun mobileFeedPosts(userId: String, limit: Int, username: String, stopAt: String? = null): List<PostInfo> {
         val out = mutableListOf<PostInfo>()
@@ -222,7 +223,7 @@ class SessionApi(private val session: SessionStore) {
                     code = code,
                     kind = LinkParser.Parsed.Post.Kind.P,
                 ))
-                if (out.size >= limit || (stopAt != null && (pk == stopAt || code == stopAt))) return out
+                if (out.size >= limit || (stopAt != null && (pk.substringBefore('_') == stopAt.substringBefore('_') || code == stopAt))) return out
             }
             if (!json.optBoolean("more_available")) break
             cursor = nextCursor(json, seenCursors)
@@ -330,7 +331,9 @@ class SessionApi(private val session: SessionStore) {
                 Highlight(
                     id = id,
                     title = it.optString("title").ifBlank { it.optJSONObject("title")?.optString("text") ?: "" },
-                    coverUrl = it.optJSONObject("cover_media")?.optJSONObject("thumbnail_src")
+                    coverUrl = it.optJSONObject("cover_media")?.optJSONObject("cropped_image_version")?.optString("url")
+                        ?: it.optJSONObject("cover_media")?.optString("thumbnail_src")?.takeIf { url -> url.startsWith("http") }
+                        ?: it.optJSONObject("cover_media")?.optJSONObject("thumbnail_src")
                         ?.optString("url")
                         ?: it.optJSONObject("cover_media")?.optString("thumbnail_url"),
                     mediaCount = it.optInt("media_count", 0),
@@ -345,14 +348,14 @@ class SessionApi(private val session: SessionStore) {
             "https://i.instagram.com/api/v1/feed/reels_media/?reel_ids=highlight:$highlightId",
             web = false,
         )
-        val reels = json.optJSONObject("reels")
-            ?: json.optJSONArray("reels")?.let { arr ->
-                arr.optJSONObject(0)
+        val reel = json.optJSONObject("reels")?.optJSONObject("highlight:$highlightId")
+            ?: json.optJSONArray("reels_media")?.let { array ->
+                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+                    .firstOrNull { it.optString("id") == "highlight:$highlightId" || it.optString("id") == highlightId }
             }
-            ?: return emptyList()
-        val key = reels.keys().let { if (it.hasNext()) it.next() else null } ?: return emptyList()
-        val reel = reels.optJSONObject(key) ?: return emptyList()
-        val items = reel.optJSONArray("items") ?: return emptyList()
+            ?: json.optJSONArray("reels")?.optJSONObject(0)
+            ?: throw AppError.Unknown("Missing highlight reel")
+        val items = reel.optJSONArray("items") ?: throw AppError.Unknown("Missing highlight media")
         val out = mutableListOf<PostInfo>()
         for (i in 0 until items.length()) {
             val node = items.getJSONObject(i)

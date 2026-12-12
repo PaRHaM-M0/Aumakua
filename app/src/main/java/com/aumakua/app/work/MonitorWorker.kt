@@ -113,7 +113,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             if ("notes" in options) put("notes", api.visibleNoteSnapshot(profile.id))
         }.toString()
         val profileChanges = com.aumakua.app.engine.WatchOptions.changes(page.profileSnapshot, snapshot, page.watchOptions)
-        val posts = if ("posts" in options) api.monitorPosts(profile, page.baselineMediaId) else emptyList()
+        val posts = if ("posts" in options) api.monitorPosts(profile, page.baselineMediaId, page.profileSnapshot == null) else emptyList()
         // Do not turn an endpoint error into an empty successful baseline.
         val stories = if ("stories" in options) api.activeStories(profile.username) else emptyList()
         val highlights = if ("highlights" in options) api.highlights(profile.username) else emptyList()
