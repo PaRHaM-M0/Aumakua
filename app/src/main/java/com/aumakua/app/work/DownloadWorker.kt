@@ -26,7 +26,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
 
     private val container get() = (applicationContext as AumakuaApp).container
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { executeDownload() }
+
+    private suspend fun executeDownload(): Result {
         val taskId = inputData.getLong(KEY_TASK_ID, -1L)
         val postsJson = inputData.getString(KEY_POSTS)
             ?: container.db.downloadDao().getById(taskId)?.payload

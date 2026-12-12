@@ -136,9 +136,6 @@ fun AumakuaAppUi(
             restoreState = false
         }
     }
-    BackHandler(enabled = currentRoute != Routes.HOME && tabs.any { it.route == currentRoute }) {
-        selectRoot(Routes.HOME)
-    }
 
     LaunchedEffect(startRoute) {
         if (startRoute != Routes.HOME && tabs.any { it.route == startRoute }) selectRoot(startRoute)
@@ -265,6 +262,11 @@ fun AumakuaAppUi(
             }
         }
     }
+    // Register after NavHost so root Back policy takes priority over its saved stack.
+    BackHandler(enabled = currentRoute != Routes.HOME && tabs.any { it.route == currentRoute }) {
+        selectRoot(Routes.HOME)
+    }
+
 }
 
 /** One-shot prefilled username for the Monitor "add page" flow. */
