@@ -310,4 +310,6 @@
     <string name="external_audio_combined">خروجی شامل صدای منبع است؛ ترک‌های جدا خودکار ترکیب می‌شوند.</string>
     <string name="external_source_audio">وجود صدای منبع تأیید نشده یا صدا موجود نیست؛ صدای ساختگی اضافه نمی‌شود.</string>
     <string name="legal_notices">مجوزها و کد منبع</string>
+    <string name="preview_caption_toggle">کپشن</string>
+    <string name="external_diagnostic_code">کد تشخیص: %1$s</string>
 </resources>

@@ -310,4 +310,6 @@
     <string name="external_audio_combined">Output includes source audio; separate tracks are combined automatically.</string>
     <string name="external_source_audio">Source audio is unconfirmed or absent; no audio is invented.</string>
     <string name="legal_notices">Licenses and source</string>
+    <string name="preview_caption_toggle">Caption</string>
+    <string name="external_diagnostic_code">Diagnostic code: %1$s</string>
 </resources>

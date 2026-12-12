@@ -11,7 +11,7 @@ data class ExternalFormat(val id: String, val width: Int, val height: Int, val f
 data class ExternalMedia(val id: String, val title: String, val owner: String, val thumbnail: String?,
                          val formats: List<ExternalFormat>, val hasAudio: Boolean,
                          val isVideo: Boolean = true, val directUrl: String? = null,
-                         val directVariants: List<VideoVariant> = emptyList()) {
+                         val directVariants: List<VideoVariant> = emptyList(), val caption: String? = null) {
     fun resolutions(minimum: Int): List<Int> = formats.map { it.edge }.filter { it >= minimum }.distinct().sorted()
 }
 
@@ -38,7 +38,8 @@ object ExternalMetadata {
             root.optString("uploader_id").ifBlank { root.optString("channel_id") },
             root.optString("thumbnail").takeIf { it.startsWith("https://") }, parsed,
             all.any { it.optString("acodec").let { codec -> codec.isNotBlank() && codec != "none" && codec != "null" } },
-            isVideo = !image, directUrl = if (image) root.optString("url") else null))
+            isVideo = !image, directUrl = if (image) root.optString("url") else null,
+            caption = root.optString("description").takeUnless { it.isBlank() || it == "null" }))
     }
 
     /** Exact available short-edge class. No synthetic upscale, cap or silent lower-quality fallback. */

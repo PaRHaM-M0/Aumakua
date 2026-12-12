@@ -101,10 +101,14 @@ fun PreviewScreen(
     var selectionMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<Int>()) }
     var zipMode by remember { mutableStateOf(false) }
-    var showDetails by remember { mutableStateOf(false) }
+    var showDetails by remember { mutableStateOf(true) }
     var showQualityNote by remember { mutableStateOf(false) }
 
     LaunchedEffect(url) { vm.load() }
+    LaunchedEffect(url, state is PreviewViewModel.State.Loaded) {
+        val loaded = state as? PreviewViewModel.State.Loaded
+        if (loaded != null) showDetails = loaded.post.type != com.aumakua.app.engine.PostType.HIGHLIGHT
+    }
     LaunchedEffect(started) {
         if (started) onDownloadStarted()
     }
@@ -382,13 +386,6 @@ private fun LoadedContent(
                             locale = locale,
                             onCopyCaption = onCopyCaption,
                             onOpenUrl = onOpenUrl,
-                        )
-                    } else if (!post.caption.isNullOrBlank()) {
-                        Text(
-                            post.caption,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

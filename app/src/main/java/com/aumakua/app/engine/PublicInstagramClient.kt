@@ -96,7 +96,9 @@ class PublicInstagramClient(
             }
             if (response.code == 401 || response.code == 403 || response.request.url.encodedPath.startsWith("/accounts/login")) {
                 blockIsRateLimit = false
-                blockedUntil = System.currentTimeMillis() + 60_000
+                // A denied HTML navigation is not evidence that the JSON endpoint is denied.
+                // Allow one independent profile API attempt; API denials still open the cooldown.
+                if (stage != "guest-bootstrap") blockedUntil = System.currentTimeMillis() + 60_000
                 throw AppError.PublicAccessBlocked(stage)
             }
             val body = response.body?.string().orEmpty()

@@ -69,6 +69,8 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
                     storyIds = page.baselineStoryIds,
                     highlightIds = page.baselineHighlightIds,
                 )
+                // Account-wide refusal: do not continue polling every monitored profile.
+                if (e is AppError.RateLimited || e is AppError.Challenge || e is AppError.LoginRequired) break
             } catch (t: Throwable) {
                 anyFailure = true
                 container.monitorRepo.updateCheckResult(

@@ -47,9 +47,9 @@ object ExternalEngine {
         val work = async(Dispatchers.IO) {
             try { YoutubeDL.execute(request, id, false) { percent, _, _ -> progress(percent / 100f) }.out }
             catch (_: YoutubeDL.CanceledException) { throw CancellationException("Media transfer canceled") }
-            catch (_: com.yausername.youtubedl_android.YoutubeDLException) {
+            catch (e: com.yausername.youtubedl_android.YoutubeDLException) {
                 // Upstream errors can contain signed URLs, tokens and request details. Do not persist them.
-                throw AppError.ExternalAccessBlocked("external-extractor-or-access")
+                throw AppError.ExternalAccessBlocked(ExternalFailure.classify(e.message))
             }
         }
         try { work.await() }
@@ -85,8 +85,13 @@ object ExternalEngine {
     suspend fun metadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> = mutex.withLock {
         withContext(Dispatchers.IO) {
             if (link.service == ServiceLinks.Service.THREADS) return@withContext ThreadsPublic.resolve(link.url)
-            init(context)
             val normalized = normalize(link)
+            if (link.service == ServiceLinks.Service.PINTEREST) {
+                try { PinterestPublic.imageMetadata(normalized)?.let { return@withContext it } }
+                catch (e: AppError.RateLimited) { throw e }
+                catch (_: Exception) { /* A resource refusal must not disable the independent video extractor. */ }
+            }
+            init(context)
             val text = execute(request(normalized).addOption("--dump-single-json").addOption("--skip-download"))
             val root = runCatching { JSONObject(text) }.getOrElse { throw AppError.ExternalAccessBlocked("invalid-extractor-json") }
             ExternalMetadata.parse(root).also { items ->
@@ -104,6 +109,8 @@ object ExternalEngine {
             if (link.service == ServiceLinks.Service.THREADS) {
                 return@withContext ThreadsPublic.download(item, edge, directory, progress)
             }
+            if (link.service == ServiceLinks.Service.PINTEREST && !item.isVideo)
+                return@withContext PinterestPublic.download(item, directory, progress)
             init(context)
             val normalized = normalize(link)
             val req = request(normalized).addOption("--no-simulate").addOption("--newline")

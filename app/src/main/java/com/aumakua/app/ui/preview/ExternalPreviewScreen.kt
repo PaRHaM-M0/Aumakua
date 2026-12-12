@@ -44,7 +44,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             error?.let { e -> item {
-                Text(if (e is AppError.ExternalAccessBlocked) stringResource(R.string.external_access_error) else errorMessage(e),
+                Text(if (e is AppError.ExternalAccessBlocked) stringResource(R.string.external_access_error) + "\n" + stringResource(R.string.external_diagnostic_code, e.stage) else errorMessage(e),
                     color = MaterialTheme.colorScheme.error)
                 TextButton(onClick = { retry++ }, enabled = !busy) { Text(stringResource(R.string.browser_retry)) }
             } }
@@ -61,6 +61,13 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                         Row {
                             Checkbox(item.id in selected, { checked -> selected = if (checked) selected + item.id else selected - item.id })
                             Text(item.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        }
+                        item.caption?.let { caption ->
+                            var captionOpen by remember(item.id, media.size) { mutableStateOf(media.size == 1) }
+                            TextButton(onClick = { captionOpen = !captionOpen }) {
+                                Text(stringResource(R.string.preview_caption_toggle) + if (captionOpen) " ▲" else " ▼")
+                            }
+                            if (captionOpen) Text(caption, style = MaterialTheme.typography.bodyMedium)
                         }
                         item.thumbnail?.let { AsyncImage(it, null, Modifier.fillMaxWidth().height(180.dp)) }
                         if (item.isVideo) {

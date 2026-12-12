@@ -63,7 +63,7 @@ object ThreadsPublic {
             if (videos.isEmpty() && image == null) throw AppError.ExternalAccessBlocked("threads-media-unavailable")
             ExternalMedia(child.optString("pk").ifBlank { "$code:$index" }, title.ifBlank { code }, owner, image,
                 videos.mapIndexed { i, v -> ExternalFormat("$i", v.width, v.height, 0, "progressive", "unknown") },
-                hasAudio = false, isVideo = videos.isNotEmpty(), directUrl = image, directVariants = videos)
+                hasAudio = false, isVideo = videos.isNotEmpty(), directUrl = image, directVariants = videos, caption = title.takeIf { it.isNotBlank() })
         }
     }
     fun resolve(url: String): List<ExternalMedia> {

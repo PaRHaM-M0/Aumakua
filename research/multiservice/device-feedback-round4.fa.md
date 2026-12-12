@@ -1,0 +1,40 @@
+# بازخورد تست گوشی و بررسی Pinterest / YouTube
+
+## مشاهدهٔ واقعی کاربر، نه استنتاج از CI
+
+S22 Ultra: TikTok، Threads، دانلود پست Instagram و X موفق؛ پروفایل Instagram بدون session همچنان ناموفق؛ Pinterest خطای لینک نامعتبر با عنوان PINTEREST؛ YouTube بدون نتیجهٔ قابل‌دانلود. URL نمونهٔ شکست‌خورده هنوز دریافت نشده، بنابراین بازتولید همان درخواست/نوع پین/ویدیو ممکن نیست.
+
+## یافته‌ها و اصلاح‌ها
+
+- Pinterest: allowlist فقط .com را قبول می‌کرد. extractor رسمی چندین دامنهٔ منطقه‌ای را می‌پذیرد. دامنه‌های دقیق متناظر اضافه شدند (نه wildcard ناامن)، همچنین مسیر اشتراک `/pin/<id>/sent/` و slug عدددار. این یک علت بالقوه/قابل‌تست است، نه اثبات علت URL خاص کاربر.
+- مهم‌تر: extractor فعلی yt-dlp برای Pinterest اساساً ویدیو استخراج می‌کند؛ پین تصویری با نبود `formats` شکست می‌خورد. مسیر مستقل PinResource برای **تصویر پین** اضافه شد: ID دقیق، بزرگ‌ترین تصویر واقعاً برگردانده‌شده، محدودیت حجم پاسخ، دانلود بدون Cookie از HTTPS pinimg.com و بدون بازنویسی حدسی `/originals/`. ویدیو/داستان/embedded pin همچنان به موتور ویدیویی سپرده می‌شوند؛ داستان تصویری چندصفحه‌ای هنوز با این parser جدید پوشش اثبات‌شده ندارد.
+- پروفایل مهمان: رد شدن HTML قبلاً فوراً cooldown سراسری می‌گذاشت و API مستقل پروفایل را هم مسدود می‌کرد. رد HTML اکنون فقط یک فرصت API مستقل باقی می‌گذارد؛ رد API یا 429 همچنان retry storm را متوقف می‌کند. تست 403 HTML سپس 200 JSON اضافه شد. اگر Instagram هر دو را رد کند، داده‌ای برای نمایش نداریم؛ ادعای رفع زنده نداریم.
+- متن کپشن استخراج‌شدهٔ سرویس‌های خارجی قبلاً اصلاً به مدل منتقل نمی‌شد. description واقعی اکنون حفظ و در UI باز/بسته می‌شود؛ یک آیتم ابتدا باز، چند آیتم ابتدا بسته. جزئیات پست Instagram ابتدا باز است، مجموعهٔ highlight ابتدا بسته؛ حالت بسته دیگر سه خط کپشن را نمایش نمی‌دهد.
+- خروجی سرویس‌های خارجی اکنون سرویس، صاحب، عنوان خوانا (با حفظ فارسی)، ID پایدار و شماره دارد؛ نویسه‌های مسیر/کنترل حذف می‌شوند و پسوند واقعی MKV/MP4 حفظ می‌شود. شماره‌گذاری فایل‌های داخل ZIP در Packagers تغییر نکرده است.
+
+## بررسی YouTube و مرز اثبات
+
+1. سورس wrapper نسخهٔ 0.18.1 در commit `d725d5c9a18c3a99a13ee0308bf78275dc310760` خوانده شد: قبل از هر اجرا `--js-runtimes quickjs:<native path>` و `--ffmpeg-location` تزریق می‌کند، همچنین TMPDIR، SSL_CERT_FILE، PYTHONHOME و LD_LIBRARY_PATH را تنظیم می‌کند. پس «QuickJS اصلاً معرفی نشده» علت اثبات‌شده نیست.
+   https://github.com/yausername/youtubedl-android/blob/d725d5c9a18c3a99a13ee0308bf78275dc310760/library/src/main/java/com/yausername/youtubedl_android/YoutubeDL.kt
+2. سورس yt-dlp در زمان بررسی `1cc573c4f1944a84f96c6ab683a7b1c05c30926d` است؛ نسخهٔ بسته‌بندی‌شده همچنان lock 2026.12.6 است، نه master. EJS provider از بستهٔ yt_dlp_ejs استفاده می‌کند؛ QuickJS چالش را در فایل موقت با `--script` اجرا می‌کند. arithmetic smoke قبلی به‌تنهایی اثبات حل امضای YouTube نیست.
+   https://github.com/yt-dlp/yt-dlp/blob/1cc573c4f1944a84f96c6ab683a7b1c05c30926d/yt_dlp/extractor/youtube/jsc/_builtin/quickjs.py
+   https://github.com/yt-dlp/yt-dlp/blob/1cc573c4f1944a84f96c6ab683a7b1c05c30926d/yt_dlp/extractor/youtube/jsc/_builtin/ejs.py
+3. گزارش عمومی issue 18226 دربارهٔ 403 متناوب YouTube حتی با EJS و JS runtime وجود دارد. گزارش شخص ثالث شاهد قطعی خطای کاربر ما نیست؛ صرفاً نشان می‌دهد نصب runtime تضمین عبور از محدودیت سرویس نیست.
+   https://github.com/yt-dlp/yt-dlp/issues/18226
+4. PO Token با JS signature یکی نیست. قبل از تعیین client/context/session، token ثابت داخل APK یا تغییر تصادفی client راه‌حل معتبر نیست.
+   https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide
+5. برای جلوگیری از خطای بی‌اطلاعات، exception موتور فقط در حافظه به کدهای allowlist تبدیل می‌شود: verification/token/JS/format/network/rate-limit. URL، token و stderr خام ذخیره یا نمایش داده نمی‌شوند. دریافت کد خطای جدید و URL نمونه لازم است؛ هنوز رفع YouTube یا دانلود زندهٔ موفق ادعا نمی‌شود.
+
+Pinterest source:
+https://github.com/yt-dlp/yt-dlp/blob/1cc573c4f1944a84f96c6ab683a7b1c05c30926d/yt_dlp/extractor/pinterest.py
+
+## خطر حساب
+
+- رمزنگاری session و محدودیت origin/redirect مانع بخشی از نشت داده است، نه تضمین عدم challenge، rate-limit یا suspension از سمت Instagram.
+- مرورگر ورود در بررسی دارای شرط ناامن endsWith("instagram.com") بود (شامل lookalike)؛ navigation اکنون همان origin policy دقیق HTTPS Instagram را استفاده می‌کند. file/content access و mixed content نیز غیرفعال شد. ورود موفق پس از این تغییر هنوز به تست نیاز دارد.
+- Monitor پس از rate-limit، challenge یا login-required دیگر به سراغ بقیهٔ حساب‌ها در همان اجرا نمی‌رود. اجرای دوره‌ای آینده همچنان تابع تنظیمات کاربر است؛ قفل دائمی/تعلیق سراسری حساب پیاده‌سازی نشده است.
+- برای حساب اصلی تضمین ریسک صفر نداریم و برای بازتولید خطای عمومی به رمز/کوکی کاربر نیازی نیست.
+
+## Contributors
+
+API هنوز همان انتساب اشتباه را نشان می‌دهد. راهبرد کامل و محدودیت PR refs، tags، cache و cloneها در `research/contributor-correction.fa.md` ثبت است. این نشست فقط مجاز به push روی شاخهٔ جاری است؛ تغییر main/tag/حذف repo یا force-push چندشاخه انجام نشده. حذف صحیح انتساب automation با حذف اعلان‌های قانونی کتابخانه‌ها متفاوت است.

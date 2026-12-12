@@ -57,6 +57,7 @@ class PublicTransportTest {
     }
     @Test fun `denied guest connection is not hammered by repeated profile retries`() {
         MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(403))
             server.enqueue(MockResponse().setResponseCode(403)); server.start()
             val base = server.url("/").toString().trimEnd('/')
             val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
@@ -64,7 +65,18 @@ class PublicTransportTest {
                 try { client.profileMetadata("sample"); fail("Expected access denial") }
                 catch (_: AppError.PublicAccessBlocked) { }
             }
-            assertEquals(1, server.requestCount)
+            assertEquals(2, server.requestCount)
+        }
+    }
+    @Test fun `HTML denial does not suppress independent public profile API`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(403))
+            server.enqueue(MockResponse().setBody("""{"data":{"user":{"id":"123","username":"sample","is_private":false}}}"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
+            assertEquals("123", client.profileMetadata("sample").id)
+            assertEquals(2, server.requestCount)
         }
     }
 }

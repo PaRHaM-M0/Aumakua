@@ -14,19 +14,26 @@ object ServiceLinks {
         Service.TIKTOK to setOf("tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"),
         Service.THREADS to setOf("threads.net", "www.threads.net", "threads.com", "www.threads.com"),
     )
+    private val pinterestDomains = setOf("com", "fr", "de", "ch", "jp", "cl", "ca", "it", "co.uk", "nz", "ru",
+        "com.au", "at", "pt", "co.kr", "es", "com.mx", "dk", "ph", "th", "com.uy", "co", "nl", "info",
+        "kr", "ie", "vn", "com.vn", "ec", "mx", "in", "pe", "co.at", "hu", "co.in", "co.nz", "id",
+        "com.ec", "com.py", "tw", "be", "uk", "com.bo", "com.pe")
+    private fun isPinterest(host: String) = pinterestDomains.any { host == "pinterest.$it" || host == "www.pinterest.$it" }
+
     fun parse(text: String): Link? {
         val raw = pattern.find(text)?.value?.trimEnd(',', '.', ';', ')', '،') ?: return null
         val uri = runCatching { URI(raw) }.getOrNull() ?: return null
         if (uri.userInfo != null || uri.port != -1) return null
         val host = uri.host?.lowercase() ?: return null
-        val service = hosts.entries.firstOrNull { host in it.value }?.key ?: return null
+        val service = hosts.entries.firstOrNull { host in it.value }?.key
+            ?: if (isPinterest(host)) Service.PINTEREST else return null
         val path = uri.path.orEmpty()
         val content = when (service) {
             Service.YOUTUBE -> if (host == "youtu.be") path.matches(Regex("/[A-Za-z0-9_-]{11}/?"))
                 else path.matches(Regex("/(shorts|live)/[A-Za-z0-9_-]{11}/?")) ||
                     (path == "/watch" && uri.rawQuery.orEmpty().split('&').any { it.matches(Regex("v=[A-Za-z0-9_-]{11}")) })
             Service.X -> path.matches(Regex("/(?:[^/]+/status|i/web/status|statuses)/[0-9]+(?:/(?:video|photo)/[0-9]+)?/?"))
-            Service.PINTEREST -> host == "pin.it" && path.length > 1 || path.matches(Regex("/pin/[^/]+/?"))
+            Service.PINTEREST -> host == "pin.it" && path.length > 1 || path.matches(Regex("/pin/(?:[A-Za-z0-9_-]+--)?[0-9]+(?:/sent)?/?"))
             Service.TIKTOK -> host in setOf("vm.tiktok.com", "vt.tiktok.com") && path.length > 1 ||
                 path.matches(Regex("/(?:@[^/]+/(?:video|photo)/[0-9]+|t/[^/]+)/?"))
             Service.THREADS -> path.matches(Regex("/(?:@[^/]+/post|t)/[A-Za-z0-9_-]+/?"))
