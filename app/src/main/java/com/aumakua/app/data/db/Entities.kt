@@ -41,7 +41,7 @@ data class DownloadTaskEntity(
     val source: String,
     /** SINGLE / GROUP / ZIP / MONITOR_AUTO */
     val kind: String,
-    /** QUEUED / RUNNING / DONE / FAILED / CANCELED */
+    /** QUEUED / RUNNING / PAUSED / DONE / FAILED / CANCELED */
     val state: String,
     val progress: Int,
     val totalItems: Int,
@@ -55,6 +55,11 @@ data class DownloadTaskEntity(
     val payload: String?,
     /** FILES / ZIP — preserved for retry. */
     val mode: String,
+    @androidx.room.ColumnInfo(defaultValue = "0") val bytesPerSecond: Long = 0,
+    @androidx.room.ColumnInfo(defaultValue = "-1") val etaSeconds: Long = -1,
+    @androidx.room.ColumnInfo(defaultValue = "0") val transferredBytes: Long = 0,
+    @androidx.room.ColumnInfo(defaultValue = "-1") val transferTotalBytes: Long = -1,
+
 )
 
 /** A page watched for new posts/stories/highlights. */

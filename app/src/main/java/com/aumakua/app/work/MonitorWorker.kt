@@ -110,7 +110,7 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
 
         val options = com.aumakua.app.engine.WatchOptions.selected(page.watchOptions)
         // Stable numeric identity survives username changes.
-        val profile = page.instagramId?.let { api.profileById(it) } ?: api.profileByUsername(page.username)
+        val profile = api.profileByUsername(page.username)
         val snapshot = org.json.JSONObject(com.aumakua.app.engine.WatchOptions.snapshot(profile)).apply {
             if ("notes" in options) put("notes", api.visibleNoteSnapshot(profile.id))
         }.toString()

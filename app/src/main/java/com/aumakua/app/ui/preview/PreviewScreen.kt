@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package com.aumakua.app.ui.preview
 
@@ -443,7 +443,7 @@ private fun LoadedContent(
 }
 
 @Composable
-private fun DetailsContent(
+internal fun DetailsContent(
     post: PostInfo,
     settings: SettingsRepository,
     locale: Locale,
@@ -539,8 +539,11 @@ private fun DetailsContent(
                 stringResource(R.string.preview_hashtags),
                 style = MaterialTheme.typography.labelMedium,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                post.hashtags.take(8).forEach { tag ->
+            androidx.compose.foundation.layout.FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                post.hashtags.forEach { tag ->
                     FilterChip(selected = false, onClick = {}, label = { Text(tag) })
                 }
             }

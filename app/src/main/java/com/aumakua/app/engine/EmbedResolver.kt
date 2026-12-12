@@ -28,6 +28,14 @@ class EmbedResolver(private val publicClient: PublicInstagramClient = PublicInst
         } }
     }
 
+    internal fun ownerFromHtml(html: String, code: String): String? {
+        val node = extractMediaNode(html, code) ?: return null
+        val actual = node.optString("shortcode").ifBlank { node.optString("code") }
+        if (actual != code) return null
+        val owner = node.optJSONObject("owner") ?: node.optJSONObject("user") ?: return null
+        return owner.optString("username").takeIf { LinkParser.looksLikeUsername(it) == it }
+    }
+
     internal fun postFromHtml(html: String, code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo? {
         val permalink = LinkParser.permalink(code, kind)
         val node = extractMediaNode(html, code)

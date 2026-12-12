@@ -58,7 +58,7 @@ fun BrowserScreen(
     val loggedIn = container.session.isLoggedIn()
 
     fun fetch(kind: String, id: String? = null) {
-        if (busy || (profile?.isPrivate == true && kind in setOf("stories", "highlights", "highlight"))) return
+        if (busy) return
         tab = kind
         selected = emptySet()
         posts = emptyList()
@@ -72,7 +72,7 @@ fun BrowserScreen(
                         "posts", "profile" -> {
                             val p = container.sessionApi.profileByUsername(username!!)
                             withContext(Dispatchers.Main) { profile = p }
-                            if (kind == "posts" && !p.isPrivate) {
+                            if (kind == "posts" && p.privacyKnown) {
                                 val media = container.sessionApi.allPosts(p)
                                 withContext(Dispatchers.Main) { posts = media }
                             }
@@ -176,7 +176,7 @@ fun BrowserScreen(
                     }
                 }
             } }
-            if (username != null && profile?.isPrivate == false) item {
+            if (username != null && profile?.privacyKnown == true && (profile?.isPrivate == false || loggedIn)) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("posts" to R.string.watch_posts, "stories" to R.string.watch_stories,
                         "highlights" to R.string.watch_highlights).forEach { (key, label) ->

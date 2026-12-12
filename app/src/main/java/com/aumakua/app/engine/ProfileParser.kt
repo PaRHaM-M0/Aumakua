@@ -4,8 +4,12 @@ import com.aumakua.app.core.AppError
 import org.json.JSONObject
 
 object ProfileParser {
+    /** Relay's id may be opaque; pk is the actual Instagram account ID. */
+    internal fun identity(user: JSONObject): String = sequenceOf("pk", "id")
+        .map { user.optString(it) }.firstOrNull { it.isNotBlank() && it.all(Char::isDigit) }.orEmpty()
+
     fun parse(user: JSONObject, fallback: String): SessionApi.Profile {
-        val id = user.optString("id").ifBlank { user.optString("pk") }
+        val id = identity(user)
         if (id.isBlank() || !id.all { it.isDigit() } || user.opt("is_private") !is Boolean)
             throw AppError.PublicAccessBlocked("profile-identity-privacy")
         val avatar = avatarUrl(user)
@@ -23,14 +27,24 @@ object ProfileParser {
         }.distinct().sorted()
         return SessionApi.Profile(id, user.optString("username").ifBlank { fallback },
             user.optString("full_name").takeIf { it.isNotBlank() && it != "null" }, avatar,
-            user.optBoolean("is_private"), count("media_count", "edge_owner_to_timeline_media"),
+            user.optBoolean("is_private"), count("media_count", "edge_owner_to_timeline_media")
+                ?: count("all_media_count", "edge_owner_to_timeline_media"),
             user.optString("biography").takeUnless { it == "null" }.orEmpty(), links.joinToString("\n"),
             count("follower_count", "edge_followed_by"), count("following_count", "edge_follow"))
     }
     /** Only rank served URLs; never edit a signed CDN URL to invent an original. */
     internal fun avatarResolutionHint(url: String): Long {
         val match = Regex("(?:^|[/_])(?:s|p)([0-9]{2,5})x([0-9]{2,5})(?:[/_.?]|$)").find(url)
-        return match?.let { it.groupValues[1].toLong() * it.groupValues[2].toLong() } ?: 0L
+        if (match != null) return match.groupValues[1].toLong() * match.groupValues[2].toLong()
+        // Read the rendition tag actually served by Instagram; never rewrite the URL.
+        return runCatching {
+            val query = java.net.URI(url).rawQuery.orEmpty().split('&')
+                .firstOrNull { it.startsWith("efg=") }?.substringAfter('=') ?: return@runCatching 0L
+            val decoded = String(java.util.Base64.getDecoder().decode(java.net.URLDecoder.decode(query, "UTF-8")))
+            val tag = JSONObject(decoded).optString("vencode_tag")
+            val side = Regex("profile_pic\\.www\\.(\\d{2,5})\\.").find(tag)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            side * side
+        }.getOrDefault(0L)
     }
 
     fun avatarUrl(user: JSONObject): String? {

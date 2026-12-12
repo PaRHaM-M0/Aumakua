@@ -1,0 +1,130 @@
+package com.aumakua.app.work
+
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
+import com.aumakua.app.R
+import com.aumakua.app.core.AppError
+import com.aumakua.app.core.SettingsRepository
+import com.aumakua.app.di.AppContainer
+import com.aumakua.app.engine.*
+import kotlinx.coroutines.*
+import java.io.File
+
+/** Download to durable private staging, then publish. Pausing rolls back exports but keeps
+ * verified completed files and resumable partial files, for both ZIP and individual modes. */
+object InstagramTransfer {
+    suspend fun run(worker: CoroutineWorker, container: AppContainer, taskId: Long, posts: List<PostInfo>,
+                    mode: String, quality: SettingsRepository.Quality, currentAttempt: () -> Boolean) {
+        val dao = container.db.downloadDao()
+        val task = dao.getById(taskId) ?: return
+        val staging = File(container.appContext.filesDir, "transfer_staging/$taskId/instagram")
+        staging.mkdirs()
+        val job = currentCoroutineContext()
+        fun check() {
+            job.ensureActive()
+            if (worker.isStopped || !currentAttempt()) throw CancellationException("Transfer stopped")
+        }
+        val totalItems = posts.sumOf { it.items.size }
+        dao.updateTotal(taskId, totalItems)
+        val context = container.appContext
+        val nid = (taskId % 1_000_000).toInt() + 1_000_000
+        worker.setForeground(ForegroundInfo(nid, NotificationHelper.progressNotification(context, nid,
+            task.title, context.getString(R.string.status_running), task.progress), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC))
+        val files = mutableListOf<List<String>>()
+        val names = mutableListOf<List<String>>()
+        val outputs = mutableListOf<Uri>()
+        var success = false
+        var done = 0
+        var completedBytes = 0L
+        var lastProgress = 0L
+        val meter = TransferMeter(dao, taskId)
+        try {
+            for ((pi, post) in posts.withIndex()) {
+                val paths = mutableListOf<String>()
+                val postNames = mutableListOf<String>()
+                for ((ii, item) in post.items.withIndex()) {
+                    check()
+                    val selection = if (item.isVideo) QualitySelector.choose(item.videoVariants, quality) else null
+                    val url = if (item.isVideo) selection?.url else item.imageUrl
+                    if (url == null) throw AppError.Unknown("Missing media rendition")
+                    val name = DownloadNames.media(post.type.name.lowercase(java.util.Locale.ROOT), post.ownerUsername,
+                        post.shortcode ?: post.mediaId, task.createdAt, item.index, Packagers.extensionFor(url, item.isVideo))
+                    val target = File(staging, "${pi}_${ii}.${Packagers.extensionFor(url, item.isVideo)}")
+                    val marker = File(target.path + ".complete")
+                    val expected = runCatching { marker.readText().toLong() }.getOrNull()
+                    if (expected == null || expected <= 0 || expected != target.length()) {
+                        marker.delete()
+                        ResumableFile.download(Http.client, url, target, mapOf("User-Agent" to Http.WEB_USER_AGENT,
+                            "Referer" to "https://www.instagram.com/"), ::check) { bytes, total ->
+                            check()
+                            val fraction = if (total > 0) bytes.toDouble() / total else 0.0
+                            meter.sample(completedBytes + bytes, -1, (done + fraction) / totalItems)
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - lastProgress >= 500) {
+                                lastProgress = now
+                                runBlocking { dao.updateProgress(taskId, "RUNNING", ((done + fraction) / totalItems * 95).toInt(), done) }
+                            }
+                        }
+                        marker.writeText(target.length().toString())
+                    }
+                    completedBytes += target.length()
+                    done++
+                    dao.updateProgress(taskId, "RUNNING", (done.toDouble() / totalItems * 95).toInt(), done)
+                    paths.add(target.absolutePath)
+                    postNames.add(name)
+                }
+                files.add(paths); names.add(postNames)
+            }
+            check()
+            dao.telemetry(taskId, 0, -1, completedBytes, completedBytes)
+            if (mode == DownloadWorker.MODE_ZIP) {
+                val first = posts.first()
+                val root = DownloadNames.root(first.type.name.lowercase(java.util.Locale.ROOT), first.ownerUsername,
+                    first.shortcode ?: first.mediaId, task.createdAt)
+                val (uri, out) = container.downloader.openOutput(Packagers.zipFileName(root), "application/zip", first.ownerUsername)
+                outputs.add(uri)
+                out.use { Packagers.writeZip(it, posts, files, names, root) }
+                check()
+            } else {
+                posts.forEachIndexed { pi, post ->
+                    files[pi].forEachIndexed { ii, path ->
+                        check()
+                        val name = names[pi][ii]
+                        val (uri, out) = container.downloader.openOutput(name, container.downloader.mimeFor(name), post.ownerUsername)
+                        outputs.add(uri)
+                        out.use { output -> File(path).inputStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                check()
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                            }
+                        } }
+                    }
+                }
+            }
+            check()
+            outputs.forEach { container.downloader.commit(it) }
+            var offset = 0
+            posts.forEachIndexed { pi, post ->
+                val local = if (mode == DownloadWorker.MODE_ZIP) outputs.map { it.toString() }
+                    else outputs.subList(offset, offset + files[pi].size).map { it.toString() }
+                container.archiveRepo.archivePost(post, local, container.settings.autoMetadata)
+                offset += files[pi].size
+            }
+            check()
+            dao.updateProgress(taskId, "RUNNING", 100, totalItems)
+            dao.updateFinished(taskId, "DONE", System.currentTimeMillis(), null, null, outputs.first().toString())
+            success = true
+        } finally {
+            if (!success) outputs.forEach { container.downloader.discard(it) }
+            withContext(NonCancellable) {
+                if (success || currentAttempt() && dao.getById(taskId)?.state == "CANCELED") staging.parentFile?.deleteRecursively()
+                dao.telemetry(taskId, 0, -1, completedBytes, -1)
+            }
+        }
+    }
+}

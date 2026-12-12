@@ -48,4 +48,29 @@ class PublicProfileHtmlTest {
         assertFalse(profile.isPrivate)
         assertEquals("https://cdn.example/original.jpg?sig=unchanged", profile.avatarUrl)
     }
+
+    @Test fun `Relay partials merge by pk not opaque page id`() {
+        val html = """<script type="application/json">{"__bbox":{"result":{"data":{"xig_user_by_username":{
+            "pk":"123","id":"opaque-relay-id","username":"sample","is_private":false,"follower_count":42}}}}}</script>
+            <script type="application/json">{"__bbox":{"result":{"data":{"xig_user_by_username":{
+            "pk":"123","profile_pic_url":"https://cdn.example/a.jpg","all_media_count":205,"following_count":7}}}}}</script>"""
+        val profile = PublicProfileHtml.parse(html, "sample")!!
+        assertEquals("123", profile.id)
+        assertFalse(profile.isPrivate)
+        assertTrue(profile.privacyKnown)
+        assertEquals(42L, profile.followerCount)
+        assertEquals(7L, profile.followingCount)
+        assertEquals(205L, profile.mediaCount)
+    }
+    @Test fun `different pk cannot override requested profile details or avatar`() {
+        val html = """<script>{"xig_user_by_username":{"pk":"123","id":"opaque","username":"sample","is_private":false,
+            "profile_pic_url":"https://cdn.example/a.jpg","follower_count":42}}</script>
+            <script>{"xig_user_by_username":{"pk":"999","username":"sample","is_private":true,
+            "profile_pic_url_hd":"https://cdn.example/wrong.jpg","follower_count":99}}</script>"""
+        val profile = PublicProfileHtml.parse(html, "sample")!!
+        assertEquals("123", profile.id)
+        assertEquals(42L, profile.followerCount)
+        assertEquals("https://cdn.example/a.jpg", profile.avatarUrl)
+        assertFalse(profile.isPrivate)
+    }
 }

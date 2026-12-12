@@ -59,6 +59,15 @@ interface ArchiveDao {
 
 @Dao
 interface DownloadDao {
+    @Query("UPDATE download_tasks SET bytesPerSecond = :speed, etaSeconds = :eta, transferredBytes = :bytes, transferTotalBytes = :total WHERE id = :id AND state = 'RUNNING'")
+    suspend fun telemetry(id: Long, speed: Long, eta: Long, bytes: Long, total: Long)
+
+    @Query("UPDATE download_tasks SET state = 'PAUSED', bytesPerSecond = 0, etaSeconds = -1 WHERE id = :id AND state IN ('RUNNING','QUEUED')")
+    suspend fun pause(id: Long)
+
+    @Query("UPDATE download_tasks SET state = 'QUEUED', finishedAt = NULL, errorKey = NULL, errorDetail = NULL WHERE id = :id AND state = 'PAUSED'")
+    suspend fun resume(id: Long)
+
     @Insert
     suspend fun insert(task: DownloadTaskEntity): Long
 
@@ -67,7 +76,7 @@ interface DownloadDao {
 
     @Query(
         "UPDATE download_tasks SET state = :state, progress = :progress, doneItems = :doneItems " +
-            "WHERE id = :id",
+            "WHERE id = :id AND state NOT IN ('PAUSED','CANCELED')",
     )
     suspend fun updateProgress(id: Long, state: String, progress: Int, doneItems: Int)
 

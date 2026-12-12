@@ -112,6 +112,7 @@ fun statusLabel(state: String): String = stringResource(
     when (state) {
         "QUEUED" -> R.string.status_queued
         "RUNNING" -> R.string.status_running
+        "PAUSED" -> R.string.status_paused
         "DONE" -> R.string.status_done
         "FAILED" -> R.string.status_failed
         "CANCELED" -> R.string.status_canceled

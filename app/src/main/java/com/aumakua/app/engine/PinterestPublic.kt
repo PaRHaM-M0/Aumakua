@@ -74,28 +74,15 @@ object PinterestPublic {
     suspend fun download(item: ExternalMedia, directory: File, progress: (Float) -> Unit): File {
         val url = item.directUrl?.takeIf(::validImage) ?: throw AppError.ExternalAccessBlocked("pinterest-image-origin")
         val job = currentCoroutineContext()
-        client.newCall(Request.Builder().url(url).header("User-Agent", Http.WEB_USER_AGENT).build()).execute().use { response ->
-            if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
-            val body = response.body ?: throw AppError.Network
-            val ext = when (body.contentType()?.toString()?.substringBefore(';')) {
-                "image/jpeg" -> "jpg"; "image/png" -> "png"; "image/webp" -> "webp"; "image/gif" -> "gif"
-                else -> throw AppError.ExternalAccessBlocked("pinterest-not-image")
-            }
-            val file = File(directory, "media.$ext")
-            body.byteStream().use { input -> file.outputStream().use { output ->
-                val buffer = ByteArray(64 * 1024)
-                var written = 0L
-                while (true) {
-                    job.ensureActive()
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    output.write(buffer, 0, count); written += count
-                    if (body.contentLength() > 0) progress(written.toFloat() / body.contentLength())
-                }
-            } }
-            if (file.length() == 0L) throw AppError.Network
-            return file
+        val ext = java.net.URI(url).path.substringAfterLast('.').lowercase().takeIf {
+            it in setOf("jpg", "jpeg", "png", "webp", "gif")
+        } ?: "jpg"
+        val file = File(directory, "media.$ext")
+        ResumableFile.download(client, url, file, mapOf("User-Agent" to Http.WEB_USER_AGENT),
+            check = { job.ensureActive() }, acceptContentType = { it?.startsWith("image/") == true }) { bytes, total ->
+            if (total > 0) progress(bytes.toFloat() / total)
         }
+        return file
     }
 
     private fun java.io.InputStream.readBytesBounded(maximum: Int): ByteArray {

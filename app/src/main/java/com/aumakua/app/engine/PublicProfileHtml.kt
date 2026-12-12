@@ -12,7 +12,7 @@ object PublicProfileHtml {
     fun parse(html: String, username: String): SessionApi.Profile? {
         val node = findUser(html, username)
         if (node != null) {
-            val identity = node.optString("id").ifBlank { node.optString("pk") }
+            val identity = ProfileParser.identity(node)
             if (identity.all { it.isDigit() } && identity.isNotBlank() && node.opt("is_private") is Boolean)
                 return ProfileParser.parse(node, username)
         }
@@ -26,22 +26,27 @@ object PublicProfileHtml {
         fun count(field: String, edge: String): Long? =
             (node?.opt(field) ?: node?.optJSONObject(edge)?.opt("count"))?.toString()?.toLongOrNull()?.takeIf { it >= 0 }
         return SessionApi.Profile(
-            id = node?.optString("id")?.takeUnless { it == "null" }.orEmpty()
-                .ifBlank { node?.optString("pk").orEmpty() }.takeIf { it.isNotBlank() && it.all(Char::isDigit) }.orEmpty(), username = username,
+            id = node?.let(ProfileParser::identity).orEmpty(), username = username,
             fullName = node?.optString("full_name")?.takeIf { it.isNotBlank() }, avatarUrl = avatar,
             isPrivate = true, privacyKnown = false,
-            mediaCount = count("media_count", "edge_owner_to_timeline_media"),
+            mediaCount = count("media_count", "edge_owner_to_timeline_media")
+                ?: count("all_media_count", "edge_owner_to_timeline_media"),
             biography = node?.optString("biography").orEmpty(),
             followerCount = count("follower_count", "edge_followed_by"), followingCount = count("following_count", "edge_follow"))
     }
     private fun findUser(html: String, username: String): JSONObject? {
-        val matches = mutableListOf<JSONObject>()
+        if (html.length > 20 * 1024 * 1024) return null
+        val named = mutableListOf<JSONObject>()
+        val relay = mutableListOf<JSONObject>()
+        var visited = 0
         fun search(value: Any?, depth: Int = 0) {
-            if (depth > 80) return
+            if (depth > 80 || ++visited > 100_000) return
             when (value) {
                 is JSONObject -> {
-                    if (value.optString("username").equals(username, true) &&
-                        ProfileParser.avatarUrl(value) != null) matches.add(value)
+                    if (value.optString("username").equals(username, true)) named.add(value)
+                    value.optJSONObject("xig_user_by_username")?.let { node ->
+                        if (node.optString("username").equals(username, true) || !node.has("username")) relay.add(node)
+                    }
                     val keys = value.keys()
                     while (keys.hasNext()) search(value.opt(keys.next()), depth + 1)
                 }
@@ -62,15 +67,28 @@ object PublicProfileHtml {
                 decoded?.let { runCatching { JSONTokener(it).nextValue() }.getOrNull() }?.let { search(it) }
             }
         }
-        val identity = matches.firstOrNull {
-            it.opt("is_private") is Boolean && it.optString("id").ifBlank { it.optString("pk") }.let { id ->
-                id.isNotBlank() && id.all(Char::isDigit)
+        val matchingRelay = relay.filter { it.optString("username").equals(username, true) }
+        val matches = if (matchingRelay.isNotEmpty()) matchingRelay else named
+        val accountId = matches.asSequence().map(ProfileParser::identity).firstOrNull { it.isNotBlank() }
+        // Never merge different account IDs, even if a quoted/stale node has the same username.
+        val partials = relay.filter { !it.has("username") && accountId != null && ProfileParser.identity(it) == accountId }
+        val records = (matches + partials).filter { record ->
+            val id = ProfileParser.identity(record)
+            id.isBlank() || id == accountId
+        }
+        val identity = JSONObject()
+        for (record in records) {
+            val keys = record.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                if (!record.isNull(key)) identity.put(key, record.get(key))
             }
-        } ?: matches.firstOrNull() ?: return null
-        // Merge only the avatar across records for the exact same account. Preserve privacy
-        // and identity from a complete record, not a recommendation or quoted account.
+        }
+        if (records.isEmpty()) return null
+        if (accountId != null) identity.put("id", accountId).put("pk", accountId)
+        if (records.any { it.opt("is_private") == true }) identity.put("is_private", true)
         val versions = org.json.JSONArray()
-        for (record in matches) {
+        for (record in records) {
             record.optJSONObject("hd_profile_pic_url_info")?.let { versions.put(it) }
             record.optJSONArray("hd_profile_pic_versions")?.let { array ->
                 for (i in 0 until array.length()) array.optJSONObject(i)?.let { versions.put(it) }

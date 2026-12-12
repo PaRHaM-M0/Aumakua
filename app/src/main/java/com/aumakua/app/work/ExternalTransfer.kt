@@ -27,7 +27,7 @@ object ExternalTransfer {
         fun choice(item: ExternalMedia): Int? = payload.optJSONObject("choices")?.optInt(item.id)?.takeIf { it > 0 }
             ?: payload.optInt("edge").takeIf { it > 0 }
         var zip = payload.optBoolean("zip")
-        val staging = File(context.cacheDir, "external_${taskId}_${worker.id}")
+        val staging = File(context.filesDir, "transfer_staging/$taskId/external")
         val exported = mutableListOf<Uri>()
         var success = false
         val job = currentCoroutineContext()
@@ -42,7 +42,7 @@ object ExternalTransfer {
         try {
             worker.setForeground(ForegroundInfo(notificationId, notification(0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC))
             checkOwnership()
-            staging.deleteRecursively(); check(staging.mkdirs())
+            check(staging.isDirectory || staging.mkdirs())
             val all = ExternalEngine.metadata(context, link)
             if (all.firstOrNull()?.collectionId != null) zip = true
             val media = if (selected.isEmpty()) all else all.filter { it.id in selected }
@@ -52,25 +52,49 @@ object ExternalTransfer {
                 throw AppError.ExternalAccessBlocked("selected-quality-no-longer-available")
             dao.updateTotal(taskId, media.size)
             val files = mutableListOf<File>()
+            val meter = TransferMeter(dao, taskId)
+            var completedBytes = 0L
             for ((index, item) in media.withIndex()) {
                 checkOwnership()
-                var last = 0L
-                val file = ExternalEngine.download(context, link, item, choice(item), File(staging, "$index")) { fraction ->
-                    job.ensureActive()
-                    if (worker.isStopped || !currentAttempt()) throw CancellationException("Canceled")
-                    val now = System.currentTimeMillis()
-                    if (now - last >= 500) {
-                        last = now
-                        val progress = ((index + fraction.coerceIn(0f, 1f)) / media.size * 90).toInt()
-                        runBlocking { dao.updateProgress(taskId, "RUNNING", progress, index) }
+                val fingerprint = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest("${item.id}:${choice(item)}".toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+                val directory = File(staging, fingerprint).apply { mkdirs() }
+                val marker = File(directory, "complete.json")
+                val saved = runCatching { JSONObject(marker.readText()) }.getOrNull()
+                val cached = saved?.optString("name")?.takeIf { it.matches(Regex("media\\.[A-Za-z0-9]+")) }
+                    ?.let { File(directory, it) }?.takeIf { it.isFile && it.length() > 0 && it.length() == saved.optLong("size") }
+                val fraction = java.util.concurrent.atomic.AtomicReference(0.0)
+                val file = cached ?: coroutineScope {
+                    val transfer = async {
+                        ExternalEngine.download(context, link, item, choice(item), directory) { value ->
+                            job.ensureActive()
+                            if (worker.isStopped || !currentAttempt()) throw CancellationException("Canceled")
+                            fraction.set(value.toDouble().coerceIn(0.0, 1.0))
+                        }
                     }
+                    val sampler = launch(Dispatchers.IO) {
+                        while (isActive) {
+                            checkOwnership()
+                            val bytes = directory.listFiles().orEmpty().filter { it.isFile && it.name.startsWith("media.") }
+                                .sumOf { it.length() }
+                            val overall = (index + fraction.get()) / media.size
+                            meter.sample(completedBytes + bytes, -1, overall)
+                            dao.updateProgress(taskId, "RUNNING", (overall * 90).toInt(), index)
+                            delay(500)
+                        }
+                    }
+                    try { transfer.await() } finally { sampler.cancelAndJoin() }
                 }
                 if (item.isVideo) validateTracks(file, requireAudio = item.hasAudio || link.service == ServiceLinks.Service.YOUTUBE)
+                marker.writeText(JSONObject().put("name", file.name).put("size", file.length()).toString())
+                completedBytes += file.length()
+                dao.updateProgress(taskId, "RUNNING", ((index + 1.0) / media.size * 90).toInt(), index + 1)
                 files.add(file)
             }
+            dao.telemetry(taskId, 0, -1, completedBytes, completedBytes)
             checkOwnership()
             val owner = media.first().collectionOwner ?: media.first().owner
-            val downloadedAt = System.currentTimeMillis()
+            val downloadedAt = task.createdAt
             val first = media.first()
             val outputRoot = if (first.collectionName != null)
                 DownloadNames.boardRoot(owner, first.collectionName, first.collectionId, downloadedAt)
@@ -127,7 +151,9 @@ object ExternalTransfer {
             success = true
         } finally {
             if (!success) exported.forEach { container.downloader.discard(it) }
-            staging.deleteRecursively()
+            withContext(NonCancellable) {
+                if (success || currentAttempt() && dao.getById(taskId)?.state == "CANCELED") staging.parentFile?.deleteRecursively()
+            }
         }
     }
 

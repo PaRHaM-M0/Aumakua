@@ -42,10 +42,20 @@ object ExternalEngine {
         .addOption("--retries", 2).addOption("--fragment-retries", 2)
         .addOption("--use-extractors", "youtube.*,twitter.*,pinterest.*,tiktok.*")
 
-    private suspend fun execute(request: YoutubeDLRequest, progress: (Float) -> Unit = {}): String = coroutineScope {
+    private suspend fun execute(request: YoutubeDLRequest, progress: (Float) -> Unit = {}, transfer: Boolean = false): String = coroutineScope {
         val id = UUID.randomUUID().toString() // internal only; never a URL, username or shell fragment
+        var lastActivity = android.os.SystemClock.elapsedRealtime()
+        val watchdog = if (transfer) launch {
+            while (isActive) {
+                delay(1000)
+                if (android.os.SystemClock.elapsedRealtime() - lastActivity > 180_000) {
+                    withContext(Dispatchers.IO) { YoutubeDL.destroyProcessById(id) }
+                    throw AppError.ExternalAccessBlocked("transfer-stalled")
+                }
+            }
+        } else null
         val work = async(Dispatchers.IO) {
-            try { YoutubeDL.execute(request, id, false) { percent, _, _ -> progress(percent / 100f) }.out }
+            try { YoutubeDL.execute(request, id, transfer) { percent, _, _ -> lastActivity = android.os.SystemClock.elapsedRealtime(); if (percent >= 0) progress(percent / 100f) }.out }
             catch (_: YoutubeDL.CanceledException) { throw CancellationException("Media transfer canceled") }
             catch (e: com.yausername.youtubedl_android.YoutubeDLException) {
                 // Upstream errors can contain signed URLs, tokens and request details. Do not persist them.
@@ -53,7 +63,7 @@ object ExternalEngine {
             }
         }
         try { work.await() }
-        finally { if (!isActive) withContext(NonCancellable + Dispatchers.IO) { YoutubeDL.destroyProcessById(id) } }
+        finally { watchdog?.cancel(); if (!isActive) withContext(NonCancellable + Dispatchers.IO) { YoutubeDL.destroyProcessById(id) } }
     }
 
     /** Short links resolve through an anonymous client with a bounded same-provider allowlist. */
@@ -81,7 +91,19 @@ object ExternalEngine {
         throw AppError.InvalidLink(link.url)
     }
 
-    suspend fun metadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> = mutex.withLock {
+    private val metadataCache = object : LinkedHashMap<String, Pair<Long, List<ExternalMedia>>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, List<ExternalMedia>>>): Boolean = size > 16
+    }
+    suspend fun metadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> {
+        synchronized(metadataCache) { metadataCache[link.url]?.takeIf {
+            android.os.SystemClock.elapsedRealtime() - it.first < 120_000
+        }?.let { return it.second } }
+        return resolveMetadata(context, link).also { result ->
+            synchronized(metadataCache) { metadataCache[link.url] = android.os.SystemClock.elapsedRealtime() to result }
+        }
+    }
+
+    private suspend fun resolveMetadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> = mutex.withLock {
         withContext(Dispatchers.IO) {
             if (link.service == ServiceLinks.Service.THREADS) return@withContext ThreadsPublic.resolve(link.url)
             val normalized = normalize(link)
@@ -131,7 +153,8 @@ object ExternalEngine {
                 throw AppError.ExternalAccessBlocked("invalid-pin-source")
             val normalized = normalize(source ?: link)
             val req = request(normalized).addOption("--no-simulate").addOption("--newline")
-                .addOption("--no-part").addOption("--no-write-info-json").addOption("--no-write-thumbnail")
+                .addOption("--continue").addOption("--part").addOption("--concurrent-fragments", 4)
+                .addOption("--no-write-info-json").addOption("--no-write-thumbnail")
                 .addOption("--no-write-subs").addOption("--no-write-auto-subs")
                 .addOption("--match-filter", "id = ${safeId(item.id)}")
                 .addOption("--output", File(directory, "media.%(ext)s").absolutePath)
@@ -139,7 +162,7 @@ object ExternalEngine {
                 req.addOption("--format", ExternalMetadata.selector(edge, item.hasAudio))
                     .addOption("--merge-output-format", "mkv")
             }
-            execute(req, progress)
+            execute(req, progress, transfer = true)
             val files = directory.listFiles().orEmpty().filter { it.isFile && it.name.startsWith("media.") &&
                 it.extension in setOf("mp4", "mkv", "webm", "mov", "jpg", "jpeg", "png", "webp", "gif") }
             if (files.size != 1 || files.single().length() == 0L) throw AppError.ExternalAccessBlocked("incomplete-media-output")

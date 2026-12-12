@@ -42,7 +42,7 @@ class PublicTransportTest {
             try {
                 PublicInstagramClient(PublicInstagramClient.guestClient(), base, base).publicJson("/api/v1/test/")
                 fail("Expected denial")
-            } catch (e: AppError.PublicAccessBlocked) { assertEquals("public-profile-media", e.stage) }
+            } catch (e: AppError.PublicAccessBlocked) { assertEquals("public-profile-media-http-403", e.stage) }
         }
     }
     @Test fun `HTTP 429 remains rate limited rather than triggering more retries`() {

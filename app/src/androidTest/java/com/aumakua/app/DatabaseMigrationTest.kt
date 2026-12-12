@@ -46,7 +46,7 @@ class DatabaseMigrationTest {
             db.version = 1
         }
         val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_1_2).build()
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3).build()
         try {
             val page = db.monitorDao().getById(1)!!
             assertEquals("existing", page.username)
@@ -54,7 +54,7 @@ class DatabaseMigrationTest {
             assertEquals("posts,stories,highlights", page.watchOptions)
             assertNull(page.instagramId)
             assertNull(page.profileSnapshot)
-            assertEquals(2, db.openHelper.readableDatabase.version)
+            assertEquals(3, db.openHelper.readableDatabase.version)
         } finally { db.close(); context.deleteDatabase(name) }
     }
 }

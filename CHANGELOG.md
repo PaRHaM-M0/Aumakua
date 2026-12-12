@@ -4,6 +4,30 @@ All notable changes to Aumakua are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · versions follow
 `gradle.properties`.
 
+## [1.2.0-beta.1] - 2026-12-11
+
+### Added
+- Ordered batch scan/preview before queueing: all resolved posts and media, per-item video quality,
+  selection, ZIP/files and explicit partial/error results. Scanning does not start downloads.
+- Download pause/resume with durable staging, validated HTTP ranges, native partial files,
+  measured transfer speed, percentage and estimated remaining time. Room v2 → v3 migration.
+
+### Fixed
+- Hashtags wrap instead of collapsing into tall zero-width chips; glass toolbar actions centered.
+- Guest profiles merge Relay query fragments by numeric `pk`, not opaque page `id`, and read
+  `all_media_count`; returned rendition tags help rank avatars without rewriting signed URLs.
+- Public Instagram content remains on the isolated guest transport even when signed in;
+  private media requires known privacy and verified following (or account ownership).
+- Native transfers capture progress output, use four fragment workers, and detect stalled
+  subprocesses. Recently resolved external metadata is reused in memory for two minutes.
+- AI-edited launcher: white background, exact #550000 ink, symbol 15% narrower than prior APK.
+
+### Verification
+- Beta implementation; phone/network success is not implied by compilation. Upstream guest
+  denial, unavailable private owner metadata and YouTube verification can still block access.
+- HTTP servers without valid range validators safely restart the current partial file;
+  already completed staged files are retained. ETA is an estimate, not a promised completion time.
+
 ## [1.1.0] - 2026-12-11
 
 ### Added

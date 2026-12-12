@@ -317,4 +317,14 @@
     <string name="quality_done">تأیید</string>
     <string name="login_risk_warning">دسترسی خودکار غیررسمی می‌تواند باعث بررسی امنیتی، محدودیت موقت یا تعلیق حساب اینستاگرام شود. رمزنگاری کوکی این خطر را از بین نمی‌برد. از حسابی که از دست‌دادنش برایتان مهم است استفاده نکنید.</string>
     <string name="pinterest_board_title">برد پینترست: %1$s</string>
+    <string name="batch_scan_preview">پیداکردن پست‌ها و پیش‌نمایش همه</string>
+    <string name="batch_stop_scan">توقف جست‌وجو</string>
+    <string name="batch_scan_partial">جست‌وجو کامل نیست: %1$d از %2$d لینک بررسی شد. فقط نتایج زیر آماده‌اند.</string>
+    <string name="status_paused">متوقف‌شده</string>
+    <string name="downloads_pause">توقف موقت</string>
+    <string name="downloads_resume">ادامه</string>
+    <string name="downloads_estimating">در حال محاسبهٔ سرعت و زمان باقی‌مانده…</string>
+    <string name="downloads_eta">زمان تقریبی باقی‌مانده: %1$s</string>
+    <string name="downloads_speed">%1$s/ثانیه</string>
+    <string name="downloads_processing">آماده‌سازی یا پردازش رسانه…</string>
 </resources>

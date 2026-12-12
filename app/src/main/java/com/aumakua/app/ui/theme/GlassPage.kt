@@ -52,7 +52,9 @@ fun GlassPage(title: String, onBack: () -> Unit, backTag: String = "page-back",
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             actions?.let { action ->
-                GlassBackdrop(backdrop, origin, Modifier.size(52.dp)) { action() }
+                GlassBackdrop(backdrop, origin, Modifier.size(52.dp)) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { action() }
+                }
             }
         }
     }

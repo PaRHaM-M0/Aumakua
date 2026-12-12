@@ -89,10 +89,17 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun cancel(task: DownloadTaskEntity) {
         viewModelScope.launch {
+            container.downloadsRepo.cancel(task.id)
             WorkManager.getInstance(container.appContext)
                 .cancelUniqueWork(com.aumakua.app.work.DownloadWorker.uniqueName(task.id))
-            container.downloadsRepo.cancel(task.id)
         }
+    }
+
+    fun pause(task: DownloadTaskEntity) {
+        viewModelScope.launch(Dispatchers.IO) { DownloadLauncher.pause(container, task.id) }
+    }
+    fun resume(task: DownloadTaskEntity) {
+        viewModelScope.launch(Dispatchers.IO) { DownloadLauncher.resume(container, task.id) }
     }
 
     fun retry(task: DownloadTaskEntity) {
@@ -130,6 +137,7 @@ fun DownloadsScreen(container: AppContainer) {
         "ALL" to stringResource(R.string.downloads_filter),
         "QUEUED" to stringResource(R.string.status_queued),
         "RUNNING" to stringResource(R.string.status_running),
+        "PAUSED" to stringResource(R.string.status_paused),
         "DONE" to stringResource(R.string.status_done),
         "FAILED" to stringResource(R.string.status_failed),
         "CANCELED" to stringResource(R.string.status_canceled),
@@ -217,6 +225,8 @@ fun DownloadsScreen(container: AppContainer) {
                             container = container,
                             onCancel = { vm.cancel(task) },
                             onRetry = { vm.retry(task) },
+                            onPause = { vm.pause(task) },
+                            onResume = { vm.resume(task) },
                             onOpen = { uri ->
                                 runCatching {
                                     context.startActivity(
@@ -247,6 +257,8 @@ private fun TaskCard(
     container: AppContainer,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
     val locale = LocalContext.current.resources.configuration.locales[0]
@@ -273,7 +285,7 @@ private fun TaskCard(
                 )
             }
 
-            if (task.state == "RUNNING" || task.state == "QUEUED") {
+            if (task.state in setOf("RUNNING", "QUEUED", "PAUSED")) {
                 LinearProgressIndicator(
                     progress = { task.progress / 100f },
                     modifier = Modifier.fillMaxWidth(),
@@ -282,6 +294,15 @@ private fun TaskCard(
                     stringResource(R.string.downloads_progress, task.progress),
                     style = MaterialTheme.typography.labelSmall,
                 )
+            }
+
+            if (task.state == "RUNNING") {
+                Text(if (task.bytesPerSecond > 0) stringResource(R.string.downloads_speed,
+                    android.text.format.Formatter.formatShortFileSize(LocalContext.current, task.bytesPerSecond))
+                    else stringResource(R.string.downloads_processing), style = MaterialTheme.typography.bodySmall)
+                if (task.etaSeconds >= 0) Text(stringResource(R.string.downloads_eta,
+                    android.text.format.DateUtils.formatElapsedTime(task.etaSeconds)), style = MaterialTheme.typography.bodySmall)
+                else Text(stringResource(R.string.downloads_estimating), style = MaterialTheme.typography.labelSmall)
             }
 
             if (task.state == "FAILED") {
@@ -307,8 +328,13 @@ private fun TaskCard(
 
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 when (task.state) {
-                    "QUEUED", "RUNNING" -> TextButton(onClick = onCancel) {
-                        Text(stringResource(R.string.downloads_cancel))
+                    "QUEUED", "RUNNING" -> {
+                        TextButton(onClick = onPause) { Text(stringResource(R.string.downloads_pause)) }
+                        TextButton(onClick = onCancel) { Text(stringResource(R.string.downloads_cancel)) }
+                    }
+                    "PAUSED" -> {
+                        TextButton(onClick = onResume) { Text(stringResource(R.string.downloads_resume)) }
+                        TextButton(onClick = onCancel) { Text(stringResource(R.string.downloads_cancel)) }
                     }
                     "FAILED", "CANCELED" -> TextButton(onClick = onRetry) {
                         Icon(Icons.Default.Refresh, contentDescription = null, Modifier.width(18.dp))

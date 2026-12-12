@@ -81,7 +81,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         stories = null
         storyError = null
         val user = owner ?: return@LaunchedEffect
-        try { stories = withContext(Dispatchers.IO) { container.sessionApi.followedStories(user.id) } }
+        try { stories = withContext(Dispatchers.IO) { container.sessionApi.followedStories(user.id, user.username) } }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { storyError = AppError.fromThrowable(e) }
     }

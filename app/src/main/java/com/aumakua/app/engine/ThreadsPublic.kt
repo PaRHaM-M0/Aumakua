@@ -110,23 +110,10 @@ object ThreadsPublic {
         if (url == null || servedUrl(url) == null) throw AppError.ExternalAccessBlocked("threads-quality-unavailable")
         val file = File(directory, if (item.isVideo) "media.mp4" else "media.jpg")
         val job = currentCoroutineContext()
-        client.newCall(Request.Builder().url(url).header("User-Agent", Http.WEB_USER_AGENT)
-            .header("Referer", "https://www.threads.com/").build()).execute().use { response ->
-            if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
-            val body = response.body ?: throw AppError.Network
-            body.byteStream().use { input -> file.outputStream().use { out ->
-                val buffer = ByteArray(64 * 1024)
-                var written = 0L
-                while (true) {
-                    job.ensureActive()
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    out.write(buffer, 0, count); written += count
-                    if (body.contentLength() > 0) progress(written.toFloat() / body.contentLength())
-                }
-            } }
+        ResumableFile.download(client, url, file, mapOf("User-Agent" to Http.WEB_USER_AGENT,
+            "Referer" to "https://www.threads.com/"), check = { job.ensureActive() }) { bytes, total ->
+            if (total > 0) progress(bytes.toFloat() / total)
         }
-        if (file.length() == 0L) throw AppError.Network
         return file
     }
 }

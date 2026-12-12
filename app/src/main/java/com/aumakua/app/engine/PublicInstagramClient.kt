@@ -84,7 +84,8 @@ class PublicInstagramClient(
             request.header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .header("Sec-Fetch-Site", "none").header("Sec-Fetch-Mode", "navigate")
                 .header("Sec-Fetch-Dest", "document").header("Upgrade-Insecure-Requests", "1")
-                .removeHeader("X-Requested-With")
+                .removeHeader("X-Requested-With").removeHeader("X-FB-LSD")
+                .removeHeader("X-CSRFToken").removeHeader("X-ASBD-ID")
         }
         if (values != null) request.header("Origin", web).post(FormBody.Builder().apply { values.forEach { (key, value) -> add(key, value) } }.build())
         return client.newCall(request.build()).execute().use { response ->
@@ -99,9 +100,16 @@ class PublicInstagramClient(
                 // A denied HTML navigation is not evidence that the JSON endpoint is denied.
                 // Allow one independent profile API attempt; API denials still open the cooldown.
                 if (stage != "guest-bootstrap") blockedUntil = System.currentTimeMillis() + 60_000
-                throw AppError.PublicAccessBlocked(stage)
+                throw AppError.PublicAccessBlocked("$stage-http-${response.code}")
             }
-            val body = response.body?.string().orEmpty()
+            val path = response.request.url.encodedPath
+            if (path.startsWith("/challenge") || path.startsWith("/accounts/consent") || path.startsWith("/accounts/suspended"))
+                throw AppError.PublicAccessBlocked("$stage-restricted-page")
+            val body = response.body?.source()?.let { source ->
+                val limit = 20L * 1024 * 1024
+                if (source.request(limit + 1)) throw AppError.PublicAccessBlocked("$stage-response-size")
+                source.readUtf8()
+            }.orEmpty()
             if (!response.isSuccessful) throw AppError.fromHttp(response.code, body)
             body
         }
@@ -178,25 +186,21 @@ class PublicInstagramClient(
             val root = json("/api/v1/users/web_profile_info/?username=$username", "public-profile")
             findObject(root, { it.optString("username").equals(username, true) && it.has("is_private") })?.let { return it }
         } catch (e: AppError) { if (e is AppError.RateLimited) throw e }
-        val search = graph("26347858941511777", null, JSONObject()
-            .put("hasQuery", true).put("query", username))
-        val user = findObject(search, { it.optString("username").equals(username, true) && (it.has("id") || it.has("pk")) })
-            ?: throw AppError.NotFound
-        val id = user.optString("pk").ifBlank { user.optString("id") }
-        val root = graph("28036671149327607", null, JSONObject()
-            .put("id", id).put("enable_integrity_filters", true).put("render_surface", "PROFILE")
-            .put("__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider", true)
-            .put("__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider", false)
-            .put("__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider", false)
-            .put("__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider", false)
-            .put("__relay_internal__pv__PolarisShortDramaEnabledrelayprovider", false))
-        return findObject(root, { it.optString("username").equals(username, true) && it.has("is_private") })
-            ?: throw AppError.PublicAccessBlocked("profile-payload")
+        throw AppError.PublicAccessBlocked("public-profile-json-unavailable")
     }
+    private val ownerHints = object : LinkedHashMap<String, String>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>): Boolean = size > 256
+    }
+    @Synchronized fun postOwnerHint(code: String): String? = ownerHints[code]
+
     @Synchronized fun post(code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo {
         val parser = EmbedResolver(this)
         for (path in listOf("/p/$code/", LinkParser.embedPath(code, kind))) {
-            try { parser.postFromHtml(prepare(path), code, kind)?.let { return it } }
+            try {
+                val html = prepare(path)
+                parser.ownerFromHtml(html, code)?.let { ownerHints[code] = it }
+                parser.postFromHtml(html, code, kind)?.let { return it }
+            }
             catch (e: AppError) { if (e is AppError.RateLimited) throw e }
         }
         try {

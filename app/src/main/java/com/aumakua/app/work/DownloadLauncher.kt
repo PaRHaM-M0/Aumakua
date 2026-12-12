@@ -139,6 +139,8 @@ object DownloadLauncher {
         quality: SettingsRepository.Quality,
         notify: Boolean,
     ) {
+        context.getSharedPreferences("download_quality", Context.MODE_PRIVATE).edit()
+            .putString(taskId.toString(), quality.name).apply()
         val req = request(context, taskId, mode, quality, notify)
         WorkManager.getInstance(context)
             .enqueueUniqueWork(
@@ -146,6 +148,24 @@ object DownloadLauncher {
                 ExistingWorkPolicy.REPLACE,
                 req,
             )
+    }
+
+    private fun savedQuality(container: AppContainer, id: Long) = runCatching {
+        SettingsRepository.Quality.valueOf(container.appContext.getSharedPreferences("download_quality", Context.MODE_PRIVATE)
+            .getString(id.toString(), container.settings.defaultQuality.name)!!)
+    }.getOrDefault(SettingsRepository.Quality.HIGHEST)
+
+    suspend fun pause(container: AppContainer, id: Long) {
+        container.db.downloadDao().pause(id)
+        WorkManager.getInstance(container.appContext).cancelUniqueWork(DownloadWorker.uniqueName(id))
+    }
+
+    suspend fun resume(container: AppContainer, id: Long) {
+        val dao = container.db.downloadDao()
+        val task = dao.getById(id) ?: return
+        if (task.state != "PAUSED") return
+        dao.resume(id)
+        enqueue(container.appContext, id, task.mode, savedQuality(container, id), true)
     }
 
     /** Re-enqueues a failed/canceled task using its stored payload. */
@@ -166,7 +186,7 @@ object DownloadLauncher {
             context = container.appContext,
             taskId = taskId,
             mode = task.mode,
-            quality = container.settings.defaultQuality,
+            quality = savedQuality(container, taskId),
             notify = true,
         )
         return true
