@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -69,7 +70,12 @@ fun HomeScreen(
     onOpenDownloads: () -> Unit,
 ) {
     val context = LocalContext.current
-    var link by remember { mutableStateOf("") }
+    var linkValue by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue("")) }
+    var linkFocused by remember { mutableStateOf(false) }
+    val link = linkValue.text
+    fun replaceLink(value: String) {
+        linkValue = androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(0, value.length))
+    }
     var clipboardHint by remember { mutableStateOf(false) }
 
     fun readClipboard(): String? {
@@ -86,7 +92,7 @@ fun HomeScreen(
         val text = readClipboard()
         clipboardHint = text != null && link.isBlank()
         if (text != null && link.isBlank()) {
-            link = LinkParser.extractUrl(text) ?: ""
+            replaceLink(LinkParser.extractUrl(text) ?: "")
         }
     }
 
@@ -112,12 +118,18 @@ fun HomeScreen(
         Text(stringResource(R.string.nav_home), style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.testTag("home-title"))
+        InstagramDiscoverySection(container, onPreview, onOpenDownloads)
         Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         OutlinedTextField(
-            value = link,
-            onValueChange = { link = LinkParser.extractUrl(it) ?: it },
+            value = linkValue,
+            onValueChange = { next ->
+                val extracted = LinkParser.extractUrl(next.text)
+                linkValue = if (extracted != null && extracted != next.text)
+                    androidx.compose.ui.text.input.TextFieldValue(extracted, androidx.compose.ui.text.TextRange(extracted.length))
+                else next
+            },
             label = { Text(stringResource(R.string.home_link_hint)) },
             shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
@@ -125,7 +137,11 @@ fun HomeScreen(
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().onFocusChanged { focus ->
+                if (focus.isFocused && !linkFocused) linkValue = linkValue.copy(
+                    selection = androidx.compose.ui.text.TextRange(0, linkValue.text.length))
+                linkFocused = focus.isFocused
+            }.testTag("home-link"),
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = {
@@ -136,7 +152,7 @@ fun HomeScreen(
                 IconButton(onClick = {
                     val text = readClipboard()
                     if (text != null) {
-                        link = LinkParser.extractUrl(text) ?: link
+                        replaceLink(LinkParser.extractUrl(text) ?: link)
                         clipboardHint = false
                     } else {
                         clipboardHint = true

@@ -108,11 +108,25 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     fun profileByUsername(username: String): Profile {
         val clean = LinkParser.profileUsername(username)?.lowercase() ?: throw AppError.InvalidLink(username)
-        try { return publicClient.profileMetadata(clean) }
-        catch (e: AppError) { if (!session.isLoggedIn() || e is AppError.RateLimited) throw e }
+        if (!session.isLoggedIn()) return publicClient.profileMetadata(clean)
+        // A signed-in user must not be blocked by an anonymous bootstrap/429 first.
         val json = getJson("https://www.instagram.com/api/v1/users/web_profile_info/?username=$clean")
-        return ProfileParser.parse(json.optJSONObject("data")?.optJSONObject("user")
+        val profile = ProfileParser.parse(json.optJSONObject("data")?.optJSONObject("user")
             ?: json.optJSONObject("user") ?: throw AppError.NotFound, clean)
+        return enrichAvatar(profile)
+    }
+
+    /** Ask for returned HD versions by ID, but never discard usable metadata on failure.
+     * No URL rewriting and no upscaling a thumbnail disguised as an original. */
+    private fun enrichAvatar(profile: Profile): Profile {
+        if (profile.id.isBlank()) return profile
+        return try {
+            val detailed = profileById(profile.id)
+            val best = ProfileParser.avatarUrl(JSONObject()
+                .put("profile_pic_url", profile.avatarUrl)
+                .put("profile_pic_url_hd", detailed.avatarUrl))
+            profile.copy(avatarUrl = best)
+        } catch (_: AppError) { profile }
     }
 
     fun profileById(id: String): Profile {
@@ -261,6 +275,33 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             "https://i.instagram.com/api/v1/feed/user/${profile.id}/story/", web = false)
         if (!json.has("reel")) throw AppError.PublicAccessBlocked("story-payload")
         val reel = json.optJSONObject("reel") ?: return emptyList()
+        return parseStoryItems(reel)
+    }
+
+    fun searchUsers(query: String): List<InstagramDiscovery.User> {
+        requireSession()
+        val clean = query.trim().removePrefix("@").take(100)
+        if (clean.length < 2) return emptyList()
+        val encoded = java.net.URLEncoder.encode(clean, "UTF-8")
+        return InstagramDiscovery.search(getJson(
+            "https://www.instagram.com/api/v1/web/search/topsearch/?context=blended&query=$encoded&include_reel=false"))
+    }
+
+    fun followingStoryTray(): List<InstagramDiscovery.Reel> {
+        requireSession()
+        return InstagramDiscovery.tray(getJson("https://i.instagram.com/api/v1/feed/reels_tray/", web = false))
+    }
+
+    /** Server enforces the signed-in account's access; no public-profile privacy inference. */
+    fun followedStories(userId: String): List<StoryItem> {
+        requireSession()
+        require(userId.isNotBlank() && userId.all(Char::isDigit))
+        val root = getJson("https://i.instagram.com/api/v1/feed/user/$userId/story/", web = false)
+        if (!root.has("reel")) throw AppError.PublicAccessBlocked("following-story-payload")
+        return root.optJSONObject("reel")?.let { parseStoryItems(it) }.orEmpty()
+    }
+
+    private fun parseStoryItems(reel: JSONObject): List<StoryItem> {
         val items = reel.optJSONArray("items") ?: return emptyList()
         val out = mutableListOf<StoryItem>()
         for (i in 0 until items.length()) {

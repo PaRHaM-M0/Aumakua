@@ -27,18 +27,32 @@ object ProfileParser {
             user.optString("biography").takeUnless { it == "null" }.orEmpty(), links.joinToString("\n"),
             count("follower_count", "edge_followed_by"), count("following_count", "edge_follow"))
     }
+    /** Only rank served URLs; never edit a signed CDN URL to invent an original. */
+    internal fun avatarResolutionHint(url: String): Long {
+        val match = Regex("(?:^|[/_])(?:s|p)([0-9]{2,5})x([0-9]{2,5})(?:[/_.?]|$)").find(url)
+        return match?.let { it.groupValues[1].toLong() * it.groupValues[2].toLong() } ?: 0L
+    }
+
     fun avatarUrl(user: JSONObject): String? {
-        val versions = user.optJSONArray("hd_profile_pic_versions")
-        val info = user.optJSONObject("hd_profile_pic_url_info")
-        val candidates = buildList {
-            info?.let { add(it) }
-            versions?.let { array -> for (i in 0 until array.length()) array.optJSONObject(i)?.let { add(it) } }
-        }.filter { it.optString("url").startsWith("https://") }
-        val measured = candidates.filter { it.optLong("width") > 0 && it.optLong("height") > 0 }
-            .maxByOrNull { it.optLong("width") * it.optLong("height") }
-        return listOf(measured?.optString("url"), info?.optString("url"),
-            user.optString("profile_pic_url_hd"), candidates.firstOrNull()?.optString("url"), user.optString("profile_pic_url"))
-            .firstOrNull { it?.startsWith("https://") == true }
+        data class Candidate(val url: String, val area: Long, val priority: Int)
+        val candidates = mutableListOf<Candidate>()
+        fun add(url: String?, area: Long = 0, priority: Int) {
+            if (url?.startsWith("https://") == true) candidates.add(
+                Candidate(url, maxOf(area, avatarResolutionHint(url)), priority))
+        }
+        fun addInfo(info: JSONObject?, priority: Int) {
+            if (info != null) add(info.optString("url"),
+                info.optLong("width").coerceIn(0, 100_000) * info.optLong("height").coerceIn(0, 100_000), priority)
+        }
+        addInfo(user.optJSONObject("hd_profile_pic_url_info"), 4)
+        user.optJSONArray("hd_profile_pic_versions")?.let { versions ->
+            for (i in 0 until versions.length()) addInfo(versions.optJSONObject(i), 3)
+        }
+        add(user.optString("profile_pic_url_hd"), priority = 2)
+        add(user.optString("profile_pic_url"), priority = 0)
+        return candidates.maxWithOrNull(compareBy<Candidate> {
+            if (it.area > 0) it.area else if (it.priority > 0) 320L * 320 else 0L
+        }.thenBy { it.priority })?.url
     }
 
 }

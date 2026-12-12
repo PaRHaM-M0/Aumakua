@@ -37,4 +37,15 @@ class PublicProfileHtmlTest {
         val html = "<script>JSON.parse(" + JSONObject.quote(user) + ");</script>"
         assertEquals("4", PublicProfileHtml.parse(html, "sample")?.id)
     }
+    @Test fun `later HD record for same account wins over first thumbnail without mixing identity`() {
+        val html = """<script>{"user":{"id":"123","username":"sample","is_private":false,
+            "profile_pic_url":"https://cdn.example/s150x150/avatar.jpg?sig=small"}}</script>
+            <script>{"user":{"username":"sample","hd_profile_pic_url_info":{
+            "url":"https://cdn.example/original.jpg?sig=unchanged","width":1080,"height":1080}}}</script>
+            <script>{"user":{"username":"other","profile_pic_url_hd":"https://cdn.example/s2048x2048/other.jpg"}}</script>"""
+        val profile = PublicProfileHtml.parse(html, "sample")!!
+        assertEquals("123", profile.id)
+        assertFalse(profile.isPrivate)
+        assertEquals("https://cdn.example/original.jpg?sig=unchanged", profile.avatarUrl)
+    }
 }

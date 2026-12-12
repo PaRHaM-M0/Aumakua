@@ -45,11 +45,18 @@ fun GlassBackdrop(
             })
         val dark = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() < 0.2f
         val tint = androidx.compose.material3.MaterialTheme.colorScheme.surface
-        Box(Modifier.matchParentSize().background(tint.copy(alpha = if (dark) 0.64f else 0.72f))
+        Box(Modifier.matchParentSize().background(tint.copy(alpha = if (dark) 0.42f else 0.32f))
             .border(0.5.dp, Brush.verticalGradient(listOf(
                 Color.White.copy(alpha = if (dark) 0.30f else 0.86f),
                 if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f),
             )), shape))
+        // A separate optical rim: the foreground stays crisp and is never blurred.
+        Box(Modifier.matchParentSize().border(1.dp, Brush.linearGradient(listOf(
+            Color.White.copy(alpha = if (dark) 0.38f else 0.95f),
+            Color.White.copy(alpha = 0.04f),
+            Color.Black.copy(alpha = if (dark) 0.28f else 0.14f),
+            Color.White.copy(alpha = 0.42f),
+        )), shape))
         content()
     }
 }
@@ -68,7 +75,9 @@ private fun glassEffect(size: IntSize, density: Float): RenderEffect? {
             float2 q = float2(max(abs(center.x) - (extent.x * 0.5 - radius), 0.0), center.y);
             float distance = length(q) - radius;
             float edge = smoothstep(-strength * 4.0, 0.0, distance);
-            float2 direction = center / max(length(center), 0.01);
+            // Capsule surface normal, not a radial pull toward the entire bar's center.
+            float2 normal = float2(sign(center.x) * q.x, q.y);
+            float2 direction = normal / max(length(normal), 0.01);
             float2 bend = direction * edge * strength;
             // One sample instead of three RGB-split samples: no rainbow fringes,
             // less GPU texture work, and foreground glyphs remain outside the effect.
@@ -76,7 +85,7 @@ private fun glassEffect(size: IntSize, density: Float): RenderEffect? {
         }
     """.trimIndent())
     shader.setFloatUniform("extent", size.width.toFloat(), size.height.toFloat())
-    shader.setFloatUniform("strength", 2f * density)
+    shader.setFloatUniform("strength", 4f * density)
     val refraction = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "image")
     return android.graphics.RenderEffect.createChainEffect(refraction, blur).asComposeRenderEffect()
 }

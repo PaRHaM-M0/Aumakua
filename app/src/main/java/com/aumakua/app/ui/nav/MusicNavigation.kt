@@ -43,7 +43,7 @@ internal fun MusicNavigation(tabs: List<Tab>, current: String?, backdrop: Graphi
                 Row(Modifier.fillMaxWidth().selectableGroup().padding(4.dp)) {
                     tabs.filter { it.route != "settings" }.forEach { tab ->
                         val selected = tab.route == current
-                        val fill by animateColorAsState(if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.84f)
+                        val fill by animateColorAsState(if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.58f)
                             else Color.Transparent, tween(180), label = "tab selection")
                         val ink by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant, tween(180), label = "tab ink")
@@ -60,7 +60,7 @@ internal fun MusicNavigation(tabs: List<Tab>, current: String?, backdrop: Graphi
                 }
             }
             val settings = tabs.first { it.route == "settings" }
-            Box(Modifier.size(60.dp).shadow(3.dp, CircleShape)) {
+            Box(Modifier.size(60.dp).shadow(3.dp, CircleShape).clip(CircleShape)) {
                 GlassBackdrop(backdrop, origin, Modifier.matchParentSize()) {}
                 Column(Modifier.fillMaxSize().clip(CircleShape)
                     .selectable(current == settings.route, role = Role.Tab, onClick = { onSelect(settings) })

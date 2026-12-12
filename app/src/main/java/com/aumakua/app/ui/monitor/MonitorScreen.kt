@@ -434,6 +434,12 @@ fun MonitorScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item {
+                OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Add, null)
+                    Text(stringResource(R.string.monitor_add_page))
+                }
+            }
             if (pages.isEmpty()) {
                 item {
                     EmptyState(

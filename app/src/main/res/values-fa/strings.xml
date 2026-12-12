@@ -300,4 +300,9 @@
     <string name="batch_queuing">در حال ذخیرهٔ صف…</string>
     <string name="batch_start">افزودن همه به صف دانلود</string>
     <string name="settings_storage_folder">پوشهٔ ذخیره: Download/Aumakua/&lt;username&gt;/</string>
+    <string name="home_following_stories">دنبال‌شده‌ها · تازه‌ترین استوری‌ها</string>
+    <string name="home_refresh">تازه‌سازی</string>
+    <string name="home_no_stories">استوری فعالی برگردانده نشد.</string>
+    <string name="home_search_people">جست‌وجوی حساب‌های اینستاگرام</string>
+    <string name="home_no_people">حساب مطابقی برگردانده نشد.</string>
 </resources>

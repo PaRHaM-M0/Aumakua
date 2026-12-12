@@ -140,7 +140,7 @@ class PreviewViewModel(
      */
     fun download(post: PostInfo, selectedIndexes: Set<Int>, zip: Boolean) {
         val items = post.items
-            .filter { it.index in selectedIndexes }
+            .filter { selectedIndexes.isEmpty() || it.index in selectedIndexes }
             .mapIndexed { i, item -> item.copy(index = i + 1) }
         if (items.isEmpty()) return
         val trimmed = post.copy(items = items, receivedAt = System.currentTimeMillis())

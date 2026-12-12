@@ -34,25 +34,62 @@ object PublicProfileHtml {
             followerCount = count("follower_count", "edge_followed_by"), followingCount = count("following_count", "edge_follow"))
     }
     private fun findUser(html: String, username: String): JSONObject? {
-        fun search(value: Any?): JSONObject? = PublicInstagramClient.findObject(value, {
-            it.optString("username").equals(username, true) &&
-                (it.has("profile_pic_url") || it.has("profile_pic_url_hd") || it.has("hd_profile_pic_url_info"))
-        })
+        val matches = mutableListOf<JSONObject>()
+        fun search(value: Any?, depth: Int = 0) {
+            if (depth > 80) return
+            when (value) {
+                is JSONObject -> {
+                    if (value.optString("username").equals(username, true) &&
+                        ProfileParser.avatarUrl(value) != null) matches.add(value)
+                    val keys = value.keys()
+                    while (keys.hasNext()) search(value.opt(keys.next()), depth + 1)
+                }
+                is org.json.JSONArray -> for (i in 0 until value.length()) search(value.opt(i), depth + 1)
+            }
+        }
         for (script in scripts.findAll(html)) {
             val text = script.groupValues[1].trim()
             // application/json Relay scripts, legacy assignment, and escaped JSON.parse payloads.
             for (start in listOf(0, text.indexOf('{')).distinct().filter { it >= 0 }) {
                 runCatching { JSONTokener(text.substring(start)).nextValue() }.getOrNull()?.let { value ->
-                    search(value)?.let { return it }
+                    search(value)
                 }
             }
             val encoded = Regex("""JSON\.parse\(\s*(")""").find(text)
             if (encoded != null) {
                 val decoded = runCatching { JSONTokener(text.substring(encoded.groups[1]!!.range.first)).nextValue() as? String }.getOrNull()
-                decoded?.let { runCatching { JSONTokener(it).nextValue() }.getOrNull() }?.let { search(it)?.let { user -> return user } }
+                decoded?.let { runCatching { JSONTokener(it).nextValue() }.getOrNull() }?.let { search(it) }
             }
         }
-        return null
+        val identity = matches.firstOrNull {
+            it.opt("is_private") is Boolean && it.optString("id").ifBlank { it.optString("pk") }.let { id ->
+                id.isNotBlank() && id.all(Char::isDigit)
+            }
+        } ?: matches.firstOrNull() ?: return null
+        // Merge only the avatar across records for the exact same account. Preserve privacy
+        // and identity from a complete record, not a recommendation or quoted account.
+        val versions = org.json.JSONArray()
+        for (record in matches) {
+            record.optJSONObject("hd_profile_pic_url_info")?.let { versions.put(it) }
+            record.optJSONArray("hd_profile_pic_versions")?.let { array ->
+                for (i in 0 until array.length()) array.optJSONObject(i)?.let { versions.put(it) }
+            }
+            for (key in listOf("profile_pic_url_hd", "profile_pic_url")) {
+                val url = record.optString(key)
+                if (url.startsWith("https://")) {
+                    val area = ProfileParser.avatarResolutionHint(url)
+                    val side = if (area > 0) kotlin.math.sqrt(area.toDouble()).toLong()
+                        else if (key.endsWith("_hd")) 320L else 0L
+                    versions.put(JSONObject().put("url", url).put("width", side).put("height", side))
+                }
+            }
+        }
+        val avatar = ProfileParser.avatarUrl(JSONObject().put("hd_profile_pic_versions", versions))
+        return JSONObject(identity.toString()).apply {
+            if (avatar != null) put("profile_pic_url_hd", avatar)
+            remove("hd_profile_pic_versions")
+            remove("hd_profile_pic_url_info")
+        }
     }
     private fun meta(html: String, key: String): String? {
         for (tag in Regex("""<meta\b[^>]*>""", RegexOption.IGNORE_CASE).findAll(html)) {

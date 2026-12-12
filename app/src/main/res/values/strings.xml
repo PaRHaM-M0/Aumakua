@@ -300,4 +300,9 @@
     <string name="batch_queuing">Saving queue…</string>
     <string name="batch_start">Queue all downloads</string>
     <string name="settings_storage_folder">Storage folder: Download/Aumakua/&lt;username&gt;/</string>
+    <string name="home_following_stories">Following · latest stories</string>
+    <string name="home_refresh">Refresh</string>
+    <string name="home_no_stories">No active stories returned.</string>
+    <string name="home_search_people">Search Instagram accounts</string>
+    <string name="home_no_people">No matching accounts returned.</string>
 </resources>

@@ -118,21 +118,17 @@ fun PreviewScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.preview_title)) },
                 actions = {
-                    if (selectionMode && state is PreviewViewModel.State.Loaded) {
+                    if (state is PreviewViewModel.State.Loaded) {
                         TextButton(onClick = {
                             val post = (state as PreviewViewModel.State.Loaded).post
-                            selected = if (selected.size == post.items.size) emptySet()
-                            else post.items.map { it.index }.toSet()
-                        }) {
-                            Text(
-                                if (selected.size ==
-                                    (state as PreviewViewModel.State.Loaded).post.items.size
-                                ) {
-                                    stringResource(R.string.clear_selection)
-                                } else {
-                                    stringResource(R.string.select_all)
-                                },
-                            )
+                            selectionMode = true
+                            selected = post.items.map { it.index }.toSet()
+                        }) { Text(stringResource(R.string.select_all)) }
+                        TextButton(onClick = {
+                            selected = emptySet()
+                            selectionMode = false
+                        }, enabled = selected.isNotEmpty()) {
+                            Text(stringResource(R.string.clear_selection))
                         }
                     }
                 },
@@ -190,9 +186,8 @@ fun PreviewScreen(
                         selected = if (idx in selected) selected - idx else selected + idx
                     },
                     onTap = { idx ->
-                        if (selectionMode) {
-                            selected = if (idx in selected) selected - idx else selected + idx
-                        }
+                        selectionMode = true
+                        selected = if (idx in selected) selected - idx else selected + idx
                     },
                     onToggleZip = { zipMode = it },
                     onToggleDetails = { showDetails = !showDetails },
@@ -421,11 +416,11 @@ private fun LoadedContent(
                 }
                 Button(
                     onClick = onDownload,
-                    enabled = selected.isNotEmpty(),
+                    enabled = post.items.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        if (selected.size > 1) {
+                        if (selected.isNotEmpty()) {
                             stringResource(R.string.preview_download_selected)
                         } else {
                             stringResource(R.string.preview_download_all)
