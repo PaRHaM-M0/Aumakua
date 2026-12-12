@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -75,48 +76,29 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
         container.session.save(value)
     }
 
-    /** Called by the WebView when instagram.com cookies appear. */
-    fun onCookiesDetected() {
+    private var attemptedCookies: Map<String, String>? = null
+
+    /** Detect SPA cookie changes too, but never repeatedly retry a rejected candidate. */
+    fun onCookiesDetected(retry: Boolean = false) {
         if (_state.value is State.Verifying || _state.value is State.Success) return
+        val manager = CookieManager.getInstance()
+        val cookies = com.aumakua.app.engine.LoginCookies.parse(
+            manager.getCookie("https://www.instagram.com/").orEmpty())
+        if (!com.aumakua.app.engine.LoginCookies.ready(cookies)) return
+        if (!retry && attemptedCookies == cookies) return
+        attemptedCookies = cookies
+        manager.flush()
         _state.value = State.Verifying
         viewModelScope.launch {
             try {
-                val cookieManager = CookieManager.getInstance()
-                val sessionid = cookieManager.getCookie("https://www.instagram.com/")
-                    ?.split("; ")
-                    ?.mapNotNull { pair ->
-                        val idx = pair.indexOf('=')
-                        if (idx > 0) pair.substring(0, idx) to pair.substring(idx + 1) else null
-                    }
-                    ?.toMap()
-                    ?: emptyMap()
-                if (sessionid.isEmpty() || sessionid["sessionid"] == null) {
-                    _state.value = State.Failed(AppError.LoginRequired)
-                    return@launch
-                }
-                val saved = container.session.get()
-                saveSession(
-                    SessionStore.Session(
-                        username = saved?.username ?: "",
-                        userId = saved?.userId ?: "",
-                        cookies = sessionid,
-                    ),
-                )
-                val profile = withContext(Dispatchers.IO) { container.sessionApi.validate() }
-                saveSession(
-                    SessionStore.Session(
-                        username = profile.username,
-                        userId = profile.id,
-                        cookies = sessionid,
-                    ),
-                )
+                val profile = withContext(Dispatchers.IO) { container.sessionApi.validateCandidate(cookies) }
+                saveSession(SessionStore.Session(profile.username, profile.id, cookies))
+                if (container.settings.publicAccountUserId != profile.id) container.settings.publicAccountUserId = null
                 loggedInUsername.value = profile.username
                 _state.value = State.Success(profile.username)
-            } catch (e: AppError) {
-                container.session.clear()
-                _state.value = State.Failed(e)
-            } catch (t: Throwable) {
-                container.session.clear()
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (t: Throwable) {
+                // Do not erase an existing verified session because a new candidate failed.
                 _state.value = State.Failed(AppError.fromThrowable(t))
             }
         }
@@ -138,6 +120,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
                     .let { com.aumakua.app.engine.Http.execute(it) }
                     .close()
             }
+            container.settings.publicAccountUserId = null
             container.session.clear()
             runCatching { CookieManager.getInstance().removeAllCookies(null) }
             loggedInUsername.value = null
@@ -223,6 +206,7 @@ fun LoginScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
+                    Button(onClick = { vm.onCookiesDetected(retry = true) }) { Text(stringResource(R.string.retry)) }
                     Spacer(Modifier.height(8.dp))
                 }
                 LoginViewModel.State.Verifying -> {
@@ -252,6 +236,17 @@ private fun InstagramLoginWebView(
     modifier: Modifier = Modifier,
 ) {
     val currentOnDetected by androidx.compose.runtime.rememberUpdatedState(onSessionDetected)
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(webView, lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                val allowed = webView?.url?.toHttpUrlOrNull()?.let(com.aumakua.app.engine.Http::canSendSessionCookies) == true
+                if (allowed) currentOnDetected()
+                kotlinx.coroutines.delay(1000)
+            }
+        }
+    }
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -271,10 +266,8 @@ private fun InstagramLoginWebView(
                         val cookies = CookieManager.getInstance()
                             .getCookie("https://www.instagram.com/") ?: ""
                         val originAllowed = url?.toHttpUrlOrNull()?.let(com.aumakua.app.engine.Http::canSendSessionCookies) == true
-                        if (originAllowed && cookies.contains("sessionid=") &&
-                            cookies.contains("ds_user_id=") &&
-                            !url.orEmpty().contains("/accounts/login")
-                        ) {
+                        if (originAllowed && com.aumakua.app.engine.LoginCookies.ready(
+                                com.aumakua.app.engine.LoginCookies.parse(cookies))) {
                             currentOnDetected()
                         }
                     }
@@ -288,8 +281,10 @@ private fun InstagramLoginWebView(
                         return !com.aumakua.app.engine.Http.canSendSessionCookies(url)
                     }
                 }
+                webView = this
                 loadUrl("https://www.instagram.com/accounts/login/")
             }
         },
+        onRelease = { view -> webView = null; view.stopLoading(); view.destroy() },
     )
 }

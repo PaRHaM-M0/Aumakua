@@ -103,6 +103,31 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     // Session validation / identity
     // ------------------------------------------------------------------
 
+    /** Verify a WebView candidate without publishing an unverified session to workers/UI.
+     * Uses the web identity endpoint and browser UA matching the actual login client. */
+    fun validateCandidate(cookies: Map<String, String>): Profile {
+        if (!LoginCookies.ready(cookies)) throw AppError.LoginRequired
+        val response = accountGet("https://www.instagram.com/api/v1/accounts/current_user/?edit=true", buildMap {
+            put("Cookie", cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
+            put("User-Agent", Http.WEB_USER_AGENT)
+            put("X-IG-App-ID", Http.WEB_APP_ID)
+            put("X-Requested-With", "XMLHttpRequest")
+            put("Accept", "application/json")
+            cookies["csrftoken"]?.let { put("X-CSRFToken", it) }
+        })
+        return response.use {
+            val body = it.body?.string().orEmpty()
+            if (!it.isSuccessful) throw AppError.fromHttp(it.code, body)
+            val root = runCatching { JSONObject(body) }.getOrElse { throw AppError.LoginRequired }
+            if (root.has("challenge") || root.optString("message").contains("challenge_required")) throw AppError.Challenge
+            val user = root.optJSONObject("user") ?: throw AppError.LoginRequired
+            val profile = parseProfile(user, "")
+            if (profile.id != cookies["ds_user_id"] || LinkParser.looksLikeUsername(profile.username) != profile.username)
+                throw AppError.LoginRequired
+            profile
+        }
+    }
+
     /** Returns the signed-in username after validating the session. */
     fun validate(): Profile {
         val json = getJson("https://i.instagram.com/api/v1/accounts/current_user/?edit=true", web = false)

@@ -63,7 +63,16 @@ fun BrowserScreen(
     var qualityOpen by remember(username) { mutableStateOf(false) }
     var qualityChoices by remember(username) { mutableStateOf(emptyMap<String, Int>()) }
     fun key(post: PostInfo, index: Int) = "${post.mediaId ?: post.permalink}:$index"
-    val loggedIn = container.session.isLoggedIn()
+    var loggedIn by remember { mutableStateOf(container.session.isLoggedIn()) }
+    val sessionLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(sessionLifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) loggedIn = container.session.isLoggedIn()
+        }
+        sessionLifecycle.lifecycle.addObserver(observer)
+        loggedIn = container.session.isLoggedIn()
+        onDispose { sessionLifecycle.lifecycle.removeObserver(observer) }
+    }
 
     fun fetch(kind: String, id: String? = null, append: Boolean = false) {
         if (busy) return

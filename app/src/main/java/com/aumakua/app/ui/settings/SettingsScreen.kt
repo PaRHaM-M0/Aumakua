@@ -241,6 +241,15 @@ fun SettingsScreen(
     val settings = vm.settings
     val updateState by vm.updateState.collectAsStateWithLifecycle()
     val loggedInUsername by vm.loggedInUsername.collectAsStateWithLifecycle()
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.loggedInUsername.value = container.session.username()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        vm.loggedInUsername.value = container.session.username()
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var accountMode by remember(loggedInUsername) { mutableStateOf(container.publicAccountMode()) }
     var confirmAccountMode by remember { mutableStateOf(false) }
     val context = LocalContext.current

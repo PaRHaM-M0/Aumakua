@@ -1,3 +1,10 @@
+# 1.2.0-beta.12 (code 14) — login capture repair
+
+- Detect WebView SPA session cookies while login is visible, including an already signed-in browser; parse cookie headers independently of semicolon spacing.
+- Verify candidate identity with browser-matched web headers before publishing the encrypted app session; reject cookie/API identity mismatches and do not erase an existing verified session on candidate failure.
+- Explicit retry after verification failure; refresh Settings and Collections session state on navigation resume.
+- beta11 CI 49036554164: ARM64 build, unit tests and API29/API33 offline device tests passed. Live signed-in access remains unverified.
+
 # 1.2.0-beta.11 (code 13) — experimental
 
 - Explicit, default-off, account-bound Instagram public-media consent; modern account stories/highlights and profile enrichment. No third-party backend or automatic guest fallback. Live signed-in behavior remains unverified.
