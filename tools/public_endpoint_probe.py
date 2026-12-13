@@ -157,7 +157,7 @@ def bootstrapped_board():
             raw = response.read(16 * 1024 * 1024 + 1)
             if len(raw) > 16 * 1024 * 1024:
                 raise ValueError('oversize')
-            print(json.dumps({'probe': label, 'http': response.status, 'bytes': len(raw), 'shapes': shapes}))
+            print(json.dumps({'probe': label, 'http': response.status, 'bytes': len(raw)}))
             return raw.decode('utf-8')
     try:
         page = read('bootstrap-board-html', base + source, headers)
@@ -272,6 +272,65 @@ def bootstrapped_board():
         print(json.dumps({'probe': 'bootstrap-parse-or-transport-failure'}))
 
 
+def latest_boards():
+    """The two phone-reported board shares, using the app's resource options.
+    Print schema/counts only; do not log response bodies or media addresses.
+    """
+    import uuid
+    for sample, short in enumerate(('https://pin.it/3XEB6YUNw', 'https://pin.it/7pL57llg8'), 1):
+        jar = http.cookiejar.CookieJar()
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+        headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'}
+        try:
+            with opener.open(urllib.request.Request(short, headers=headers), timeout=25) as response:
+                final = urllib.parse.urlparse(response.url)
+            parts = final.path.strip('/').split('/')
+            if final.hostname not in ('pinterest.com', 'www.pinterest.com') or len(parts) != 2:
+                print(json.dumps({'sample': sample, 'result': 'not-board'})); continue
+            source = '/' + '/'.join(parts) + '/'
+            csrf = next((c.value for c in jar if c.name == 'csrftoken'), uuid.uuid4().hex)
+            xhr = dict(headers, **{'Accept': 'application/json, text/javascript, */*, q=0.01',
+                'Cookie': 'csrftoken=' + csrf, 'X-CSRFToken': csrf, 'X-App-Version': 'a89153f',
+                'X-Requested-With': 'XMLHttpRequest', 'X-Pinterest-AppState': 'active',
+                'X-Pinterest-PWS-Handler': 'www/[username]/[slug].js', 'Referer': 'https://www.pinterest.com' + source})
+            def resource(name, options):
+                query = urllib.parse.urlencode({'source_url': source, 'data': json.dumps({'options': options, 'context': {}})})
+                request = urllib.request.Request('https://www.pinterest.com/resource/' + name + 'Resource/get/?' + query, headers=xhr)
+                with opener.open(request, timeout=25) as response:
+                    raw = response.read(16 * 1024 * 1024 + 1)
+                if len(raw) > 16 * 1024 * 1024: raise ValueError('size')
+                root = json.loads(raw).get('resource_response') or {}
+                if root.get('error'): raise Refused()
+                return root
+            board = resource('Board', {'username': parts[0], 'slug': parts[1], 'field_set_key': 'detailed'}).get('data') or {}
+            board_id = str(board.get('id', ''))
+            if not board_id.isdigit(): raise ValueError('id')
+            cursor = None
+            seen = set()
+            for page in range(5):
+                options = {'board_id': board_id, 'board_url': source, 'page_size': 250, 'field_set_key': 'react_grid_pin',
+                    'gated': False, 'filter_section_pins': False, 'prepend': False}
+                if cursor: options['bookmarks'] = [cursor]
+                response = resource('BoardFeed', options)
+                data = response.get('data') or []
+                pins = data.get('results', []) if isinstance(data, dict) else data
+                types = sorted(set(str(p.get('type')) for p in pins if isinstance(p, dict)))
+                actual = [p for p in pins if isinstance(p, dict) and p.get('type') == 'pin']
+                seen.update(str(p.get('id')) for p in actual)
+                cursor = response.get('bookmark')
+                print(json.dumps({'sample': sample, 'page': page, 'expected': board.get('pin_count'), 'entries': len(pins),
+                    'pins': len(actual), 'seen': len(seen), 'types': types, 'bookmark_present': bool(cursor),
+                    'terminal': not cursor or cursor == '-end-' or cursor.startswith('Y2JOb25lO'),
+                    'image_counts': [len(p.get('images') or {}) for p in actual],
+                    'video_counts': [len((p.get('videos') or {}).get('video_list') or {}) for p in actual],
+                    'story_counts': [len((p.get('story_pin_data') or {}).get('pages') or []) for p in actual]}))
+                if not cursor or cursor == '-end-' or cursor.startswith('Y2JOb25lO'): break
+        except urllib.error.HTTPError as error:
+            print(json.dumps({'sample': sample, 'http': error.code}))
+            if error.code == 429: break
+        except (ValueError, OSError, Refused):
+            print(json.dumps({'sample': sample, 'result': 'schema-or-transport-refusal'}))
+
+
 if __name__ == '__main__':
-    rss()
-    bootstrapped_board()
+    latest_boards()
