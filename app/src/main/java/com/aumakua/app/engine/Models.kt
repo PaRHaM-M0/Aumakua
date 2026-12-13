@@ -47,6 +47,7 @@ data class PostInfo(
     val hashtags: List<String>,
     val items: List<MediaItem>,
     val thumbUrl: String?,
+    val previewUrls: List<String> = emptyList(),
 ) {
     fun toJson(): org.json.JSONObject = org.json.JSONObject().apply {
         putOpt("mediaId", mediaId)
@@ -68,6 +69,7 @@ data class PostInfo(
         )
         put("hashtags", org.json.JSONArray(hashtags))
         putOpt("thumbUrl", thumbUrl)
+        put("previewUrls", org.json.JSONArray(previewUrls))
         put(
             "items",
             org.json.JSONArray(items.map { item ->
@@ -150,6 +152,7 @@ data class PostInfo(
                 hashtags = (0 until hashArr.length()).map { hashArr.getString(it) },
                 items = items,
                 thumbUrl = str("thumbUrl"),
+                previewUrls = o.optJSONArray("previewUrls")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
             )
         }
     }

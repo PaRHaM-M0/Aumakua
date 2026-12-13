@@ -104,8 +104,13 @@ fun BrowserScreen(
         onDispose { sessionLifecycle.lifecycle.removeObserver(observer) }
     }
 
+    var accountTab by remember { mutableStateOf<String?>(null) }
     fun fetch(kind: String, id: String? = null, append: Boolean = false) {
         if (busy) return
+        if (kind in setOf("stories", "highlights") && profile?.isPrivate != true && !container.publicAccountMode()) {
+            if (!container.session.isLoggedIn()) onLogin() else accountTab = kind
+            return
+        }
         tab = kind
         retryAppend = append
         retryCursor = id
@@ -223,6 +228,12 @@ fun BrowserScreen(
     }
 
 
+    accountTab?.let { requested ->
+        com.aumakua.app.ui.login.LoginAccessChoice(onUseAccount = {
+            container.settings.publicAccountUserId = container.session.userId()
+            accountTab = null; fetch(requested)
+        }, onKeepGuest = { accountTab = null })
+    }
     if (avatarOpen) AlertDialog(onDismissRequest = { avatarOpen = false },
         title = { Text(stringResource(R.string.profile_avatar_preview)) },
         text = { AsyncImage(profile?.avatarUrl, null, Modifier.fillMaxWidth().aspectRatio(1f),

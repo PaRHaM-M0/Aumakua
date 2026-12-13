@@ -94,6 +94,7 @@ fun PreviewScreen(
     onOpenMonitorPrefilled: (String) -> Unit,
     onDownloadStarted: () -> Unit,
     onSearch: (String) -> Unit = {},
+    onBack: () -> Unit = {},
 ) {
     val vm: PreviewViewModel = viewModel(factory = PreviewViewModel.factory(container, url))
     val state by vm.state.collectAsStateWithLifecycle()
@@ -110,6 +111,11 @@ fun PreviewScreen(
     var qualityChoices by vm::qualityChoices
     var privateOwner by remember(url) { mutableStateOf("") }
     var showQualityNote by remember { mutableStateOf(false) }
+    var showAccountChoice by remember { mutableStateOf(false) }
+    if (showAccountChoice) com.aumakua.app.ui.login.LoginAccessChoice(onUseAccount = {
+        container.settings.publicAccountUserId = container.session.userId()
+        showAccountChoice = false; vm.load(force = true)
+    }, onKeepGuest = { showAccountChoice = false })
 
     LaunchedEffect(url) { vm.load() }
     com.aumakua.app.ui.components.PageReloadEffect(state is PreviewViewModel.State.Loading) { vm.load(force = true) }
@@ -132,31 +138,11 @@ fun PreviewScreen(
             else maxOf(variant.width, variant.height)
         }.filter { it > 0 })
     }, qualityChoices, { id, edge -> qualityChoices = qualityChoices + (id to edge) }, { qualityOpen = false })
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { com.aumakua.app.ui.components.SearchTitle(stringResource(R.string.preview_title), url, onSearch) },
-                actions = {
-                    if (qualityItems.isNotEmpty()) IconButton(onClick = { qualityOpen = true }) {
-                        Icon(Icons.Default.Settings, stringResource(R.string.video_quality))
-                    }
-                    if (state is PreviewViewModel.State.Loaded) {
-                        TextButton(onClick = {
-                            val post = (state as PreviewViewModel.State.Loaded).post
-                            selectionMode = true
-                            selected = post.items.map { it.index }.toSet()
-                        }) { Text(stringResource(R.string.select_all)) }
-                        TextButton(onClick = {
-                            selected = emptySet()
-                            selectionMode = false
-                        }, enabled = selected.isNotEmpty()) {
-                            Text(stringResource(R.string.clear_selection))
-                        }
-                    }
-                },
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
+    com.aumakua.app.ui.theme.GlassPage(stringResource(R.string.preview_title), onBack,
+        onSearch = onSearch, searchQuery = url,
+        actions = if (qualityItems.isNotEmpty()) ({
+            IconButton(onClick = { qualityOpen = true }) { Icon(Icons.Default.Settings, stringResource(R.string.video_quality)) }
+        }) else null,
     ) { padding ->
         Column(
             Modifier
@@ -191,6 +177,14 @@ fun PreviewScreen(
                     modifier = Modifier.padding(top = 48.dp),
                 )
 
+                    if (!container.session.isLoggedIn()) {
+                        Button(onClick = onOpenLogin) { Text(stringResource(R.string.login_button)) }
+                    } else if (!container.publicAccountMode()) {
+                        Text(stringResource(R.string.login_access_summary))
+                        Button(onClick = { showAccountChoice = true }) { Text(stringResource(R.string.login_access_accept)) }
+                    } else if (s.error == AppError.LoginRequired || s.error == AppError.Challenge) {
+                        Button(onClick = onOpenLogin) { Text(stringResource(R.string.login_button)) }
+                    }
                     if (container.session.isLoggedIn() && com.aumakua.app.engine.LinkParser.parse(url) is com.aumakua.app.engine.LinkParser.Parsed.Post) {
                         Text(stringResource(R.string.private_owner_hint), style = MaterialTheme.typography.bodySmall)
                         androidx.compose.material3.OutlinedTextField(privateOwner, { privateOwner = it },
@@ -217,6 +211,8 @@ fun PreviewScreen(
                     selected = selected,
                     zipMode = zipMode,
                     showDetails = showDetails,
+                    onSelectAll = { selectionMode = true; selected = s.post.items.map { it.index }.toSet() },
+                    onClearSelection = { selectionMode = false; selected = emptySet() },
                     onLongPress = { idx ->
                         selectionMode = true
                         selected = if (idx in selected) selected - idx else selected + idx
@@ -267,6 +263,8 @@ private fun LoadedContent(
     selected: Set<Int>,
     zipMode: Boolean,
     showDetails: Boolean,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
     onLongPress: (Int) -> Unit,
     onTap: (Int) -> Unit,
     onToggleZip: (Boolean) -> Unit,
@@ -286,6 +284,10 @@ private fun LoadedContent(
                 .padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onSelectAll) { Text(stringResource(R.string.select_all)) }
+                TextButton(onClearSelection, enabled = selected.isNotEmpty()) { Text(stringResource(R.string.clear_selection)) }
+            }
             if (selectionMode) {
                 Text(
                     stringResource(R.string.preview_selected_count, selected.size),
@@ -427,8 +429,8 @@ private fun LoadedContent(
                             locale = locale,
                             onCopyCaption = onCopyCaption,
                             onOpenUrl = onOpenUrl,
-                            extraActions = { com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
-                                com.aumakua.app.engine.ThumbnailMedia.from(post)) },
+                            extraActions = { actionModifier -> com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
+                                com.aumakua.app.engine.ThumbnailMedia.from(post), modifier = actionModifier) },
                         )
                     }
                 }
@@ -480,7 +482,7 @@ internal fun DetailsContent(
     locale: Locale,
     onCopyCaption: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
-    extraActions: @Composable () -> Unit = {},
+    extraActions: @Composable (Modifier) -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -523,20 +525,24 @@ internal fun DetailsContent(
         post.mediaId?.let { DetailRow(stringResource(R.string.preview_post_id, it)) }
 
         if (post.ownerUsername.isNotBlank()) {
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onOpenUrl(post.ownerUrl) }) {
-                    Text("@${post.ownerUsername}")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { onOpenUrl(post.ownerUrl) }, modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Text("@${post.ownerUsername}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall)
                 }
                 if (post.permalink.isNotBlank()) {
-                    OutlinedButton(onClick = { onOpenUrl(post.permalink) }) {
-                        Text(stringResource(R.string.preview_open_post))
+                    OutlinedButton(onClick = { onOpenUrl(post.permalink) }, modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        Text(stringResource(R.string.preview_open_post), maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                extraActions()
+                extraActions(Modifier.weight(1f))
             }
         } else {
-            extraActions()
+            extraActions(Modifier)
         }
 
         if (settings.showStats) {

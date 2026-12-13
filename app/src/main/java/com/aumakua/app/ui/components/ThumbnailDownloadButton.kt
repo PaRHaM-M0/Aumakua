@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
-    enqueue: (suspend (PostInfo) -> Unit)? = null) {
+    modifier: Modifier = Modifier, enqueue: (suspend (PostInfo) -> Unit)? = null) {
     if (thumbnail == null) return
     val scope = rememberCoroutineScope()
     var queueing by remember(thumbnail.mediaId, thumbnail.thumbUrl) { mutableStateOf(false) }
@@ -34,6 +34,12 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
     val task = tasks.firstOrNull { it.id == taskId }
     val active = queueing || taskId != null && (task == null || task.state in setOf("QUEUED", "RUNNING"))
     val fraction = if (task?.state == "DONE") 1f else (task?.progress ?: 0) / 100f
+    var completedBorder by remember(taskId) { mutableStateOf(false) }
+    LaunchedEffect(taskId, task?.state) {
+        completedBorder = task?.state == "DONE"
+        if (completedBorder) { kotlinx.coroutines.delay(5_000); completedBorder = false }
+    }
+    val borderAlpha by animateFloatAsState(if (active || completedBorder) 1f else 0f, tween(350), label = "thumbnail-completion-fade")
     val indeterminate = active && fraction <= 0
     val phase = if (indeterminate) {
         val transition = rememberInfiniteTransition(label = "thumbnail-border")
@@ -41,13 +47,14 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
         value
     } else 0f
     val color = MaterialTheme.colorScheme.primary
-    OutlinedButton(shape = CircleShape, modifier = Modifier.testTag("download-thumbnail")
+    OutlinedButton(shape = CircleShape, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+        modifier = modifier.testTag("download-thumbnail")
         .semantics {
             if (active) progressBarRangeInfo = if (indeterminate) ProgressBarRangeInfo.Indeterminate
                 else ProgressBarRangeInfo(fraction.coerceIn(0f, 1f), 0f..1f)
         }.drawWithContent {
             drawContent()
-            if (active || fraction == 1f) {
+            if (borderAlpha > 0f) {
                 val inset = 1.5.dp.toPx()
                 val path = Path().apply { addRoundRect(RoundRect(Rect(inset, inset, size.width - inset, size.height - inset),
                     CornerRadius(size.height / 2))) }
@@ -57,7 +64,7 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
                 val end = if (indeterminate) start + measure.length * .24f else measure.length * fraction.coerceIn(0f, 1f)
                 measure.getSegment(start, minOf(end, measure.length), segment, true)
                 if (end > measure.length) measure.getSegment(0f, end - measure.length, segment, true)
-                drawPath(segment, color, style = Stroke(2.dp.toPx()))
+                drawPath(segment, color.copy(alpha = borderAlpha), style = Stroke(2.dp.toPx()))
             }
         }, enabled = !active, onClick = {
         queueing = true; failed = false
@@ -75,5 +82,7 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
             catch (_: Exception) { failed = true }
             finally { queueing = false }
         }
-    }) { Text(stringResource(if (failed || task?.state == "FAILED") R.string.retry else R.string.download_thumbnail)) }
+    }) { Text(stringResource(if (failed || task?.state == "FAILED") R.string.retry else R.string.download_thumbnail),
+        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.labelSmall) }
 }

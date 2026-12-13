@@ -8,6 +8,19 @@ import org.junit.Test
 
 class LinkParserTest {
 
+    @Test fun `phone story keeps full identity after tracking removal`() {
+        val original = "https://www.instagram.com/stories/realrudyreyes/4051383904723512573?utm_source=ig_story_item_share&gwpx=MXhoZDdrZzI4dnIxcA=="
+        val clean = "https://www.instagram.com/stories/realrudyreyes/4051383904723512573"
+        assertEquals(clean, LinkParser.extractUrl(original))
+        assertEquals(LinkParser.parse(original), LinkParser.parse(clean))
+        assertEquals(LinkParser.Parsed.Story("realrudyreyes", "4051383904723512573"), LinkParser.parse(original))
+    }
+    @Test fun `new phone highlight retains collection media and owner`() {
+        val original = "https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MTQ5NjI5MTYyNTk0NzAz?story_media_id=3990429674982398820_1428711664&bqrl=dW1rMjQzMWp0YTkz"
+        assertEquals(LinkParser.Parsed.Highlight("18149629162594703", null, "3990429674982398820", "1428711664"), LinkParser.parse(original))
+        assertEquals(LinkParser.parse(original), LinkParser.parse(LinkParser.extractUrl(original)!!))
+    }
+
     @Test fun `shared highlight targets media without filtering other items`() {
         val url = "https://www.instagram.com/s/aGlnaGxpZ2h0OjQy?story_media_id=55_123"
         val items = listOf(MediaItem(1, false, "https://cdn.invalid/1", emptyList(), "44"),

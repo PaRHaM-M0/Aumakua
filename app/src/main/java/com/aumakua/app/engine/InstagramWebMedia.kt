@@ -12,17 +12,16 @@ object InstagramWebMedia {
         val edges = connection.optJSONArray("edges")
             ?: throw AppError.PublicAccessBlocked("highlight-edges-missing")
         val info = connection.optJSONObject("page_info")
-            ?: throw AppError.PublicAccessBlocked("highlight-page-info-missing")
         val nodes = (0 until edges.length()).map { i ->
             val node = edges.optJSONObject(i)?.optJSONObject("node")
                 ?: throw AppError.PublicAccessBlocked("highlight-node-missing")
             val id = node.optString("id").removePrefix("highlight:")
             if (!id.matches(Regex("[0-9]+"))) throw AppError.PublicAccessBlocked("highlight-id-invalid")
             val owner = node.optJSONObject("user")?.let(ProfileParser::identity)
-            if (owner != ownerId) throw AppError.PublicAccessBlocked("highlight-owner-mismatch")
+            if (!owner.isNullOrBlank() && owner != ownerId) throw AppError.PublicAccessBlocked("highlight-owner-mismatch")
             node
         }
-        val next = if (info.optBoolean("has_next_page")) info.optString("end_cursor")
+        val next = if (info?.optBoolean("has_next_page") == true) info.optString("end_cursor")
             .takeIf { it.isNotBlank() && it != "null" }
             ?: throw AppError.PublicAccessBlocked("highlight-cursor-missing") else null
         return HighlightPage(nodes, next)

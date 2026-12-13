@@ -72,7 +72,12 @@ class PreviewViewModel(
 
     private fun resolve(): State {
         return try {
-            when (val parsed = LinkParser.parse(url)) {
+            val parsed = LinkParser.parse(url)
+            if (parsed is LinkParser.Parsed.Story || parsed is LinkParser.Parsed.Highlight) {
+                if (!container.session.isLoggedIn()) return State.Failed(AppError.LoginRequired)
+                if (!container.publicAccountMode()) return State.Failed(AppError.PublicAccessBlocked("account-consent-required"))
+            }
+            when (parsed) {
                 is LinkParser.Parsed.Invalid ->
                     State.Failed(AppError.InvalidLink(url))
 
@@ -118,7 +123,7 @@ class PreviewViewModel(
 
     private fun resolveStory(parsed: LinkParser.Parsed.Story): State {
         val stories = container.sessionApi.activeStories(parsed.username)
-        val story = stories.find { it.mediaId == parsed.mediaId }
+        val story = stories.find { it.mediaId.substringBefore('_') == parsed.mediaId?.substringBefore('_') }
             ?: return State.Failed(AppError.ExpiredStory)
         return State.Loaded(container.sessionApi.storyAsPost(parsed.username, story))
     }

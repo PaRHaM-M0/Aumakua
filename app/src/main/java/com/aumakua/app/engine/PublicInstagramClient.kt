@@ -20,6 +20,7 @@ class PublicInstagramClient(
     private val mobile: String = "https://i.instagram.com",
     private val account: com.aumakua.app.data.session.SessionStore? = null,
     private val accountRequest: (Request) -> okhttp3.Response = Http::execute,
+    private val accountGraph: ((String, String?, JSONObject, String) -> JSONObject)? = null,
 ) {
     companion object {
         fun guestClient(): OkHttpClient = Http.client.newBuilder().cookieJar(object : CookieJar {
@@ -205,7 +206,7 @@ class PublicInstagramClient(
             blockedUntil = System.currentTimeMillis() + 60_000
             throw AppError.RateLimited
         }
-        if (root.optString("status") == "fail" || root.has("errors")) {
+        if (root.optString("status") == "fail" || errors != null && errors.length() > 0) {
             if (account != null) {
                 val reason = root.optString("message")
                 val refusal = when {
@@ -221,6 +222,10 @@ class PublicInstagramClient(
         return root
     }
     private fun graph(id: String, friendly: String?, variables: JSONObject, webApi: Boolean = false): JSONObject {
+        if (account != null && accountGraph != null) {
+            account.assertRequestsAllowed()
+            return accountGraph.invoke(id, friendly, variables, referer)
+        }
         if (account != null && context.isBlank()) prepare("/")
         val values = mutableMapOf("doc_id" to operationId(friendly, id), "variables" to variables.toString(),
             "fb_api_caller_class" to "RelayModern",
@@ -260,6 +265,7 @@ class PublicInstagramClient(
 
     @Synchronized fun profileMetadata(username: String): SessionApi.Profile {
         require(LinkParser.looksLikeUsername(username) == username)
+        referer = "$web/$username/"
         account?.let { it.assertRequestsAllowed(); if (!it.isLoggedIn()) throw AppError.LoginRequired }
         val now = System.currentTimeMillis()
         profileCache[username]?.takeIf { now - it.first < if (it.second.isPrivate) 30_000L else 300_000L }?.let { return it.second }
@@ -464,6 +470,7 @@ class PublicInstagramClient(
         require(id.matches(Regex("(?:highlight:)?[0-9]+")))
         val root = graph("29341065465524437", "PolarisStoriesV3ReelPageStandaloneQuery",
             JSONObject().put("media_id", JSONObject.NULL).put("reel_ids_arr", JSONArray(listOf(id)))
+                .put("is_highlight", id.startsWith("highlight:"))
                 .put("__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider", true), webApi = true)
         return InstagramWebMedia.reel(root, id)
     }

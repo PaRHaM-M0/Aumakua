@@ -7,7 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -22,11 +22,25 @@ fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle
     Box(Modifier.fillMaxWidth().aspectRatio(1f).testTag("profile-post-tile")
         .background(MaterialTheme.colorScheme.surfaceVariant)
         .combinedClickable(onClick = onOpen, onLongClick = onToggle)) {
+        val urls = remember(post.thumbUrl, post.previewUrls, post.items) {
+            (listOfNotNull(post.thumbUrl?.takeIf { it.isNotBlank() }) + post.previewUrls + post.items.mapNotNull { it.imageUrl }).distinct()
+        }
+        var attempt by remember(urls) { mutableIntStateOf(0) }
+        var loading by remember(urls) { mutableStateOf(true) }
+        var failed by remember(urls) { mutableStateOf(urls.isEmpty()) }
         AsyncImage(coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
-            .data(post.thumbUrl ?: post.items.firstOrNull { it.imageUrl != null }?.imageUrl)
+            .data(urls.getOrNull(attempt))
             .addHeader("User-Agent", com.aumakua.app.engine.Http.WEB_USER_AGENT)
             .addHeader("Referer", "https://www.instagram.com/").build(),
-            post.caption?.take(80) ?: post.ownerUsername, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            post.caption?.take(80) ?: post.ownerUsername, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+            onLoading = { loading = true; failed = false },
+            onSuccess = { loading = false; failed = false },
+            onError = {
+                loading = false
+                if (attempt < urls.lastIndex) attempt++ else failed = true
+            })
+        if (loading && urls.isNotEmpty()) CircularProgressIndicator(Modifier.align(Alignment.Center).size(22.dp), strokeWidth = 2.dp)
+        if (failed) Text("↻", Modifier.align(Alignment.Center), style = MaterialTheme.typography.headlineMedium)
         Checkbox(selected, { onToggle() }, Modifier.align(Alignment.TopStart).size(36.dp).testTag("profile-post-select"))
         val icon = when {
             post.items.size > 1 -> Icons.Default.Collections

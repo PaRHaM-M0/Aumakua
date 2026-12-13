@@ -189,6 +189,7 @@ fun AumakuaAppUi(
                 } else PreviewScreen(
                     container = container,
                     url = raw,
+                    onBack = { navController.popBackStack() },
                     onOpenLogin = { navController.navigate(Routes.LOGIN) },
                     onOpenMonitorPrefilled = { username ->
                         navController.navigate("profile/$username")

@@ -4,8 +4,9 @@ import org.json.JSONObject
 
 /** Compare all returned candidates; never invent CDN URLs or upscale a thumbnail. */
 object BestImage {
-    fun from(node: JSONObject): String? = from(node, 0)
-    private fun from(node: JSONObject, depth: Int): String? {
+    fun from(node: JSONObject): String? = candidates(node).firstOrNull()
+    fun candidates(node: JSONObject): List<String> = candidates(node, 0)
+    private fun candidates(node: JSONObject, depth: Int): List<String> {
         val candidates = mutableListOf<Pair<Long, String>>()
         fun add(url: String, width: Long, height: Long) {
             if (url.startsWith("https://")) candidates += width.coerceIn(0, 100_000) * height.coerceIn(0, 100_000) to url
@@ -19,9 +20,17 @@ object BestImage {
         }
         val dimensions = node.optJSONObject("dimensions")
         add(node.optString("display_url"), dimensions?.optLong("width") ?: 0, dimensions?.optLong("height") ?: 0)
-        return candidates.maxByOrNull { it.first }?.second
-            ?: node.optString("thumbnail_src").takeIf { it.startsWith("https://") }
-            ?: node.optString("thumbnail_url").takeIf { it.startsWith("https://") }
-            ?: if (depth < 2) node.optJSONArray("carousel_media")?.optJSONObject(0)?.let { from(it, depth + 1) } else null
+        for (name in listOf("thumbnail_src", "thumbnail_url", "thumbnail")) {
+            val raw = node.opt(name)
+            val url = if (raw is JSONObject) raw.optString("url").ifBlank { raw.optString("src") } else raw?.toString().orEmpty()
+            add(url, 0, 0)
+        }
+        val result = candidates.sortedByDescending { it.first }.map { it.second }.toMutableList()
+        if (depth < 2) {
+            node.optJSONArray("carousel_media")?.optJSONObject(0)?.let { result += candidates(it, depth + 1) }
+            node.optJSONObject("edge_sidecar_to_children")?.optJSONArray("edges")?.optJSONObject(0)?.optJSONObject("node")
+                ?.let { result += candidates(it, depth + 1) }
+        }
+        return result.distinct()
     }
 }

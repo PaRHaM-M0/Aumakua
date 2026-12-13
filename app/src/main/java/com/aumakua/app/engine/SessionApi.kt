@@ -15,6 +15,7 @@ import java.io.IOException
 class SessionApi(private val session: SessionStore, private val publicClient: PublicInstagramClient = PublicInstagramClient(),
     private val publicAccountEnabled: () -> Boolean = { false },
     private val accountWebRequest: (okhttp3.Request) -> okhttp3.Response = Http::execute,
+    private val accountGraph: ((String, String?, JSONObject, String) -> JSONObject)? = null,
     private val accountGet: (String, Map<String, String>) -> okhttp3.Response = { url, headers -> Http.get(url, headers) }) {
 
     data class Profile(
@@ -39,7 +40,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val bytes = (saved.userId + ":" + saved.cookies.toSortedMap().entries.joinToString(";")).toByteArray(Charsets.UTF_8)
         val key = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         return accountWeb?.takeIf { it.first == key }?.second ?: PublicInstagramClient(
-            account = session, accountRequest = accountWebRequest).also { accountWeb = key to it }
+            account = session, accountRequest = accountWebRequest, accountGraph = accountGraph).also { accountWeb = key to it }
     }
     private fun webClient(): PublicInstagramClient = if (publicAccountEnabled()) accountClient() else publicClient
     private fun mediaAccess(profile: Profile): Boolean = privateAccess(profile) || publicAccountEnabled().also {
@@ -218,7 +219,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             if (code.isBlank()) throw AppError.PublicAccessBlocked("profile-page-code")
             val post = EmbedResolver.nodeToPost(node, LinkParser.permalink(code, LinkParser.Parsed.Post.Kind.P), code,
                 LinkParser.Parsed.Post.Kind.P).copy(ownerUsername = profile.username,
-                    ownerUrl = "https://www.instagram.com/${profile.username}/")
+                    ownerUrl = "https://www.instagram.com/${profile.username}/", previewUrls = BestImage.candidates(node))
             remember(if (node.optBoolean("__aumakua_summary")) post.copy(items = emptyList(),
                 thumbUrl = post.thumbUrl ?: BestImage.from(node)) else post)
         }
