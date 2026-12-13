@@ -8,13 +8,21 @@ object LoginIdentity {
     fun parse(status: Int, body: String, expectedId: String): SessionApi.Profile {
         if (status !in 200..299) throw AppError.fromHttp(status, body)
         val root = runCatching { JSONObject(body) }.getOrElse { throw AppError.LoginRequired }
+        val errors = root.optJSONArray("errors")
+        if (errors != null) {
+            if ((0 until errors.length()).any { index ->
+                    val error = errors.optJSONObject(index)
+                    error?.optInt("code") == 1675004 || error?.optJSONObject("extensions")?.optInt("code") == 1675004
+                }) throw AppError.RateLimited
+            throw AppError.LoginRequired
+        }
         val message = root.optString("message")
         if (root.has("challenge") || message.contains("challenge_required")) throw AppError.Challenge
         if (root.optString("status") == "fail") {
             if (message.contains("wait", true) || message.contains("rate", true)) throw AppError.RateLimited
             throw AppError.LoginRequired
         }
-        val user = root.optJSONObject("user") ?: throw AppError.LoginRequired
+        val user = root.optJSONObject("user") ?: root.optJSONObject("data")?.optJSONObject("user") ?: throw AppError.LoginRequired
         val id = ProfileParser.identity(user)
         val username = user.optString("username")
         if (!expectedId.matches(Regex("[0-9]+")) || id != expectedId ||

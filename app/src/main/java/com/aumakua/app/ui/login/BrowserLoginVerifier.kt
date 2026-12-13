@@ -24,17 +24,42 @@ internal object BrowserLoginVerifier {
     }
     suspend fun verify(view: WebView, expectedId: String): SessionApi.Profile = withTimeout(20_000) {
         checkOrigin(view)
+        require(expectedId.matches(Regex("[0-9]+")))
         val key = "__aumakua_login_" + java.util.UUID.randomUUID().toString().replace("-", "")
         try {
             evaluate(view, """(function(){
                 const key = '$key'; window[key] = null;
-                fetch('/api/v1/accounts/current_user/?edit=true', {
-                    credentials:'same-origin', redirect:'error',
-                    headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest','X-IG-App-ID':'936619743392459'}
-                }).then(async r => {
+                (async () => {
+                    const home = await fetch('/', {credentials:'same-origin', redirect:'error'});
+                    if (!home.ok) { window[key] = JSON.stringify({status:home.status, body:''}); return; }
+                    const html = await home.text();
+                    if (html.length > 20 * 1024 * 1024) throw new Error('size');
+                    const token = name => {
+                        const m = html.match(new RegExp('"' + name + '",\\[\\],\\{[^{}]*"token":"([^"\\n]+)"'));
+                        return m ? m[1] : null;
+                    };
+                    const dtsg = token('DTSGInitialData'), lsd = token('LSD');
+                    const actor = html.match(/"IG_USER_EIMU"\s*:\s*"?([0-9]+)/);
+                    if (!dtsg || !lsd || !actor) {
+                        window[key] = JSON.stringify({status:401,body:''}); return;
+                    }
+                    const variables = {
+                        id:'$expectedId', render_surface:'PROFILE', enable_integrity_filters:true,
+                        __relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider:true,
+                        __relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider:false,
+                        __relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider:false,
+                        __relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider:false
+                    };
+                    const form = new URLSearchParams({doc_id:'27937681195819736', variables:JSON.stringify(variables),
+                        server_timestamps:'true',fb_dtsg:dtsg,lsd:lsd,av:actor[1]});
+                    const headers = {'Accept':'application/json','X-Requested-With':'XMLHttpRequest',
+                        'X-IG-App-ID':'936619743392459','X-FB-LSD':lsd,'Content-Type':'application/x-www-form-urlencoded'};
+                    const csrf = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+                    if (csrf) headers['X-CSRFToken'] = csrf[1];
+                    const r = await fetch('/api/graphql', {method:'POST',credentials:'same-origin',redirect:'error',headers:headers,body:form.toString()});
                     const text = await r.text();
                     window[key] = JSON.stringify({status:r.status, body:text.length <= 1048576 ? text : ''});
-                }).catch(() => { window[key] = JSON.stringify({status:0,body:''}); });
+                })().catch(() => { window[key] = JSON.stringify({status:0,body:''}); });
                 return true;
             })()""".trimIndent())
             while (true) {

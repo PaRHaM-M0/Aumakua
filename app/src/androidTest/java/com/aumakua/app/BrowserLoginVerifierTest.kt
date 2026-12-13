@@ -34,11 +34,13 @@ class BrowserLoginVerifierTest {
                         override fun onPageFinished(view: WebView?, url: String?) { loaded.countDown() }
                         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse {
                             val url = request!!.url
+                            val home = url.path == "/"
                             val valid = url.scheme == "https" && url.host == "www.instagram.com" &&
-                                url.path == "/api/v1/accounts/current_user/"
+                                (home || url.path == "/api/graphql")
                             if (valid) calls.incrementAndGet()
-                            val body = if (valid) """{"status":"ok","user":{"pk":"123","username":"sample"}}""" else "{}"
-                            return WebResourceResponse("application/json", "UTF-8", if (valid) 200 else 403,
+                            val body = if (home) """<script>["DTSGInitialData",[],{"token":"FAKE_DTSG"},1];["LSD",[],{"token":"FAKE_LSD"},1];{"IG_USER_EIMU":"456789"}</script>"""
+                                else if (valid) """{"data":{"user":{"pk":"123","username":"sample"}}}""" else "{}"
+                            return WebResourceResponse(if (home) "text/html" else "application/json", "UTF-8", if (valid) 200 else 403,
                                 "Test", mapOf("Access-Control-Allow-Origin" to "https://www.instagram.com"), body.byteInputStream())
                         }
                     }
@@ -51,7 +53,7 @@ class BrowserLoginVerifierTest {
                 val profile = runBlocking { withContext(Dispatchers.Main) { BrowserLoginVerifier.verify(browser, "123") } }
                 assertEquals("sample", profile.username)
                 assertFalse(profile.privacyKnown)
-                assertEquals(1, calls.get())
+                assertEquals(2, calls.get())
             } finally { scenario.onActivity { browser.destroy() } }
         }
     }

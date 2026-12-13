@@ -76,7 +76,7 @@ class LiveExternalSamplesTest {
                     groups.map { it.map { index -> files[index].name } }, Packagers.sanitizeFileName(full.first().collectionName!!))
                 java.util.zip.ZipFile(zip).use { archive ->
                     val entries = archive.entries().asSequence().toList()
-                    val mediaEntries = entries.filter { it.name.substringAfterLast('.') in setOf("jpg", "jpeg", "png", "webp", "mp4") }
+                    val mediaEntries = entries.filter { it.name.substringAfterLast('.') in setOf("jpg", "jpeg", "png", "webp", "gif", "mp4", "mkv", "webm", "mov") }
                     assertEquals("ZIP must contain every resolved attachment", files.size, mediaEntries.size)
                     for (entry in mediaEntries) archive.getInputStream(entry).use { input ->
                         val buffer = ByteArray(8192)
