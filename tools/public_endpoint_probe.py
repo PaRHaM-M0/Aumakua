@@ -224,6 +224,11 @@ def bootstrapped_board():
             pin_id = str(pin.get('id', ''))
             if not pin_id.isdigit(): continue
             _, detail_response = resource('bootstrap-extra-detail-' + str(index), 'Pin', {'id': pin_id, 'field_set_key': 'detailed'})
+            if index == 0:
+                pin_source = '/pin/' + pin_id + '/'
+                query = urllib.parse.urlencode({'source_url': pin_source, 'data': json.dumps({'options': {'id': pin_id, 'field_set_key': 'detailed'}, 'context': {}})})
+                pin_headers = dict(xhr, **{'X-Pinterest-PWS-Handler': 'www/pin/[id].js', 'Referer': base + pin_source})
+                json.loads(read('exact-app-pin-context', base + '/resource/PinResource/get/?' + query, pin_headers))
             detail = detail_response.get('data') or {}
             print(json.dumps({'probe': 'bootstrap-extra-shape', 'index': index, 'matches_id': str(detail.get('id')) == pin_id,
                               'has_images': bool(detail.get('images')), 'has_videos': bool(detail.get('videos')),
