@@ -366,4 +366,8 @@
     <string name="profile_avatar_download_action">دانلود</string>
     <string name="pinterest_unavailable_references">پین‌های معتبر با تعداد اعلام‌شدهٔ برد (%1$d) برابرند. %2$d مرجع ناموجود در فهرست جایگزین دانلود نمی‌شود و در export-notes.txt داخل ZIP ثبت خواهد شد.</string>
     <string name="login_continue">ادامه</string>
+    <string name="login_access_title">برای محتوا از حسابت استفاده شود؟</string>
+    <string name="login_access_summary">استوری و هایلایت با این نشست دریافت شوند. احتمال محدودیت حساب وجود دارد.</string>
+    <string name="login_access_accept">استفاده از حساب</string>
+    <string name="login_access_guest">ادامه در حالت مهمان</string>
 </resources>

@@ -177,14 +177,19 @@ fun LoginScreen(
     // Query live history at the gesture, including SPA pushState without a page reload.
     androidx.activity.compose.BackHandler(enabled = loginView != null) { goBack() }
 
+    var showAccessChoice by remember { mutableStateOf(false) }
     LaunchedEffect(state) {
         if (state is LoginViewModel.State.Success) {
-            scope.launch {
-                kotlinx.coroutines.delay(600)
-                onDone()
-            }
+            if (container.publicAccountMode()) onDone() else showAccessChoice = true
         }
     }
+    if (showAccessChoice) LoginAccessChoice(
+        onUseAccount = {
+            container.session.userId()?.let { container.settings.publicAccountUserId = it }
+            showAccessChoice = false; onDone()
+        },
+        onKeepGuest = { showAccessChoice = false; onDone() },
+    )
 
     Scaffold(
         topBar = {
