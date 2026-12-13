@@ -2,8 +2,11 @@ package com.aumakua.app.ui.browser
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
@@ -237,14 +240,16 @@ fun BrowserScreen(
             }
         },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (loggedIn) item {
+        LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize().testTag("profile-post-grid"),
+            contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (loggedIn) item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(container.session.username().orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                     TextButton(onClick = { confirmLogout = true }) { Text(stringResource(R.string.login_logout)) }
                 }
             }
-            profile?.let { p -> item {
+            profile?.let { p -> item(span = { GridItemSpan(maxLineSpan) }) {
                 Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -286,7 +291,7 @@ fun BrowserScreen(
                     }
                 }
             } }
-            if (username != null && profile?.privacyKnown == true && (profile?.isPrivate == false || loggedIn)) item {
+            if (username != null && profile?.privacyKnown == true && (profile?.isPrivate == false || loggedIn)) item(span = { GridItemSpan(maxLineSpan) }) {
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("posts" to R.string.watch_posts, "stories" to R.string.watch_stories,
                         "highlights" to R.string.watch_highlights).forEach { (key, label) ->
@@ -295,7 +300,7 @@ fun BrowserScreen(
                     }
                 }
             }
-            if (username != null && profile?.privacyKnown == true && (profile?.isPrivate == false || loggedIn)) item {
+            if (username != null && profile?.privacyKnown == true && (profile?.isPrivate == false || loggedIn)) item(span = { GridItemSpan(maxLineSpan) }) {
                 Button(onClick = {
                     scope.launch {
                         busy = true
@@ -307,23 +312,23 @@ fun BrowserScreen(
                     Text(stringResource(R.string.profile_download_entire))
                 }
             }
-            if (busy) item {
+            if (busy) item(span = { GridItemSpan(maxLineSpan) }) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (fetchJob?.isActive == true) TextButton(onClick = {
                     fetchGeneration++; fetchJob?.cancel(); busy = false
                 }) { Text(stringResource(R.string.downloads_cancel)) }
             }
-            error?.let { e -> item {
+            error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(errorMessage(e), color = MaterialTheme.colorScheme.error)
                 if (e is AppError.LoginRequired) TextButton(onClick = onLogin) { Text(stringResource(R.string.login_button)) }
                 com.aumakua.app.ui.components.ReloadButton(busy, { fetch(tab, if (retryAppend) retryCursor else collectionId, append = retryAppend) })
             } }
-            if (!loggedIn && profile?.isPrivate == true) item {
+            if (!loggedIn && profile?.isPrivate == true) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(stringResource(R.string.browser_login_hint), style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = onLogin) { Text(stringResource(R.string.browser_login)) }
             }
             if (username == null && tab == "collections") {
-                itemsIndexed(collections, key = { _, c -> c.id }) { _, collection ->
+                itemsIndexed(collections, key = { _, c -> c.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { _, collection ->
                     Card(Modifier.fillMaxWidth().clickable(enabled = !busy) {
                         collectionId = collection.id; collectionName = collection.name
                         fetch("collection", collection.id)
@@ -332,11 +337,11 @@ fun BrowserScreen(
                     }
                 }
             }
-            if (username == null && tab == "collection") item {
+            if (username == null && tab == "collection") item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(collectionName, style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = { fetch("collections") }, enabled = !busy) { Text(stringResource(R.string.saved_collections)) }
             }
-            itemsIndexed(highlights, key = { _, h -> h.id }) { _, highlight ->
+            itemsIndexed(highlights, key = { _, h -> h.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { _, highlight ->
                 Card(Modifier.fillMaxWidth().clickable(enabled = !busy) {
                     collectionId = highlight.id; fetch("highlight", highlight.id)
                 }) {
@@ -346,7 +351,7 @@ fun BrowserScreen(
                     }
                 }
             }
-            if (posts.isNotEmpty()) item {
+            if (posts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(stringResource(R.string.browser_count, posts.size), style = MaterialTheme.typography.titleMedium)
                 TextButton(onClick = { selected = if (selected.size == posts.size) emptySet() else posts.indices.toSet() }) {
                     Text(stringResource(R.string.browser_select_all))
@@ -359,31 +364,15 @@ fun BrowserScreen(
                 }
             }
             itemsIndexed(posts, key = { index, post -> "${post.mediaId}:$index" }) { index, post ->
-                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(index in selected, { checked -> selected = if (checked) selected + index else selected - index })
-                        AsyncImage(post.thumbUrl ?: post.items.firstOrNull()?.imageUrl, null, Modifier.size(76.dp))
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text("${index + 1} · ${post.ownerUsername}", style = MaterialTheme.typography.titleSmall)
-                            if (!post.caption.isNullOrBlank()) {
-                                var captionOpen by remember(post.mediaId, posts.size) { mutableStateOf(posts.size == 1) }
-                                TextButton(onClick = { captionOpen = !captionOpen }) {
-                                    Text(stringResource(R.string.preview_caption_toggle) + if (captionOpen) " ▲" else " ▼")
-                                }
-                                if (captionOpen) Text(post.caption)
-                            }
-                            if (post.shortcode != null) TextButton(onClick = { onPreview(post.permalink) }) {
-                                Text(stringResource(R.string.home_preview))
-                            }
-                        }
-                    }
-                }
+                com.aumakua.app.ui.components.PostGridTile(post, index in selected,
+                    onOpen = { onPreview(post.permalink) },
+                    onToggle = { selected = if (index in selected) selected - index else selected + index })
             }
-            if (tab == "posts" && nextPostsCursor != null) item {
+            if (tab == "posts" && nextPostsCursor != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 OutlinedButton(onClick = { fetch("posts", nextPostsCursor, append = true) }, enabled = !busy,
                     modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.browser_load_more)) }
             }
-            if (tab != "profile" && profile?.isPrivate != true && !busy && error == null && posts.isEmpty() && highlights.isEmpty() && tab != "collections") item {
+            if (tab != "profile" && profile?.isPrivate != true && !busy && error == null && posts.isEmpty() && highlights.isEmpty() && tab != "collections") item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(stringResource(R.string.browser_empty))
             }
         }

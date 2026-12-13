@@ -12,6 +12,15 @@ class PinterestBoardsTest {
     private fun pin(id: Int) = JSONObject().put("type", "pin").put("id", "$id").put("images",
         JSONObject().put("orig", JSONObject().put("url", "https://i.pinimg.com/originals/$id.jpg").put("width", 1500).put("height", 1000)))
 
+    @Test fun `BoardFeed results envelope is accepted`() = runBlocking {
+        val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, resource = { name, _ ->
+            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 1))
+            else JSONObject().put("data", JSONObject().put("results", JSONArray().put(pin(1)))).put("bookmark", "-end-")
+        }, video = { error("Photo must not go through video extractor") })
+        assertEquals(1, result.size)
+        assertFalse(result.single().isVideo)
+    }
+
     @Test fun `progressive rendition wins equal resolution independent of JSON order`() {
         val variants = listOf(VideoVariant("https://v.pinimg.com/a.m3u8", 1080, 1920, null),
             VideoVariant("https://v.pinimg.com/a.mp4", 1080, 1920, null))

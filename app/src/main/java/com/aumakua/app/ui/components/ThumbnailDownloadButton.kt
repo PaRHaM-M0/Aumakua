@@ -1,0 +1,35 @@
+package com.aumakua.app.ui.components
+
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import com.aumakua.app.R
+import com.aumakua.app.di.AppContainer
+import com.aumakua.app.engine.PostInfo
+import com.aumakua.app.work.DownloadLauncher
+import com.aumakua.app.work.DownloadWorker
+import kotlinx.coroutines.launch
+
+@Composable
+fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?) {
+    if (thumbnail == null) return
+    val scope = rememberCoroutineScope()
+    var busy by remember(thumbnail) { mutableStateOf(false) }
+    var status by remember(thumbnail) { mutableStateOf<String?>(null) }
+    val queued = stringResource(R.string.preview_started)
+    TextButton(enabled = !busy, onClick = {
+        busy = true
+        scope.launch {
+            try {
+                DownloadLauncher.launch(container, DownloadLauncher.Request(listOf(thumbnail),
+                    "Thumbnail", thumbnail.permalink, "THUMBNAIL", DownloadWorker.MODE_FILES,
+                    container.settings.defaultQuality, true))
+                status = queued
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { status = container.appContext.getString(R.string.err_unknown) }
+            finally { busy = false }
+        }
+    }) { Text(stringResource(R.string.download_thumbnail)) }
+    status?.let { Text(it) }
+}

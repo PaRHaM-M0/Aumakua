@@ -30,9 +30,16 @@ internal object BrowserLoginVerifier {
             evaluate(view, """(function(){
                 const key = '$key'; window[key] = null;
                 (async () => {
-                    const home = await fetch('/', {credentials:'same-origin', redirect:'error'});
-                    if (!home.ok) { window[key] = JSON.stringify({status:home.status, body:''}); return; }
-                    const html = await home.text();
+                    // A redirect or failed home bootstrap is not proof that the
+                    // current-user identity endpoint is unavailable.
+                    let html = '';
+                    try {
+                        const home = await fetch('/', {credentials:'same-origin', redirect:'error'});
+                        if (home.status === 429) {
+                            window[key] = JSON.stringify({status:429, body:''}); return;
+                        }
+                        if (home.ok) html = await home.text();
+                    } catch (_) { /* try the identity endpoint in this same browser */ }
                     if (html.length > 20 * 1024 * 1024) throw new Error('size');
                     const token = name => {
                         const m = html.match(new RegExp('"' + name + '",\\[\\],\\{[^{}]*"token":"([^"\\n]+)"'));

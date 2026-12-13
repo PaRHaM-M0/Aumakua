@@ -107,6 +107,8 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                     itemsIndexed(entry.posts, key = { pi, _ -> "post:$ei:$pi" }) { pi, post ->
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
+                                    com.aumakua.app.engine.ThumbnailMedia.from(post))
                                 Text("@${post.ownerUsername}", style = MaterialTheme.typography.titleMedium)
                                 post.items.forEach { item ->
                                     val key = BatchViewModel.key(ei, pi, item.index)
@@ -133,6 +135,8 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                                     Checkbox(key in selected, { toggle(key) })
                                     Text(item.title, Modifier.weight(1f))
                                 }
+                                com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
+                                    com.aumakua.app.engine.ThumbnailMedia.from(item, item.sourceUrl ?: entry.url))
                                 AsyncImage(item.thumbnail, null, Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Fit)
                                 var captionOpen by remember { mutableStateOf(false) }
                                 if (!item.caption.isNullOrBlank()) {

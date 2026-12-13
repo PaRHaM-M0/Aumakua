@@ -28,7 +28,10 @@ class BrowserLoginVerifierTest {
     @Test fun rateLimitIsNotRetriedThroughAnotherEndpoint() = verifyFixture(false, 429, "123", com.aumakua.app.core.AppError.RateLimited)
     @Test fun challengeIsNotMistakenForSuccessfulLogin() = verifyFixture(false, 200, "123", com.aumakua.app.core.AppError.Challenge)
 
-    private fun verifyFixture(tokens: Boolean, status: Int, id: String, expectedError: com.aumakua.app.core.AppError? = null) {
+    @Test fun failedHomeBootstrapStillVerifiesCurrentUser() = verifyFixture(false, 200, "123", homeStatus = 403)
+
+    private fun verifyFixture(tokens: Boolean, status: Int, id: String, expectedError: com.aumakua.app.core.AppError? = null,
+                              homeStatus: Int = 200) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var browser: WebView
             val loaded = CountDownLatch(1)
@@ -48,7 +51,7 @@ class BrowserLoginVerifierTest {
                                 else if (home) """<script>["DTSGInitialData",[],{"token":"FAKE_DTSG"},1];["LSD",[],{"token":"FAKE_LSD"},1];{"IG_USER_EIMU":"456789"}</script>"""
                                 else if (expectedError is com.aumakua.app.core.AppError.Challenge) """{"status":"fail","message":"challenge_required"}"""
                                 else if (valid) """{"data":{"user":{"pk":"$id","username":"sample"}}}""" else "{}"
-                            return WebResourceResponse(if (home) "text/html" else "application/json", "UTF-8", if (!valid) 403 else if (home) 200 else status,
+                            return WebResourceResponse(if (home) "text/html" else "application/json", "UTF-8", if (!valid) 403 else if (home) homeStatus else status,
                                 "Test", mapOf("Access-Control-Allow-Origin" to "https://www.instagram.com"), body.byteInputStream())
                         }
                     }

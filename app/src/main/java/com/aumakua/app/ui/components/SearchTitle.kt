@@ -1,5 +1,7 @@
 package com.aumakua.app.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,7 +24,16 @@ fun SearchTitle(title: String, query: String, onSearch: (String) -> Unit, modifi
     var focused by remember { mutableStateOf(false) }
     var value by remember(query) { mutableStateOf(TextFieldValue(query)) }
     val focus = LocalFocusManager.current
-    BasicTextField(value = value, onValueChange = { value = it },
+    val interactions = remember { MutableInteractionSource() }
+    LaunchedEffect(interactions) {
+        interactions.interactions.collect { event ->
+            if (event is PressInteraction.Release) {
+                androidx.compose.runtime.withFrameNanos { }
+                value = value.copy(selection = TextRange(0, value.text.length))
+            }
+        }
+    }
+    BasicTextField(value = value, onValueChange = { value = it }, interactionSource = interactions,
         // Never swap the editor's value for the display label: the tap/selection
         // event can otherwise write that stale label back over the real URL.
         singleLine = true, textStyle = MaterialTheme.typography.titleMedium.copy(

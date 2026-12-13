@@ -370,4 +370,5 @@
     <string name="login_access_summary">Stories and highlights can use this session. Account restrictions are possible.</string>
     <string name="login_access_accept">Use account</string>
     <string name="login_access_guest">Keep guest mode</string>
+    <string name="download_thumbnail">Download thumbnail</string>
 </resources>

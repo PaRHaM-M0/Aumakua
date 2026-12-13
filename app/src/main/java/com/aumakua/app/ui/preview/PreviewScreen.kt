@@ -282,6 +282,8 @@ private fun LoadedContent(
                 .padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
+                com.aumakua.app.engine.ThumbnailMedia.from(post))
             if (selectionMode) {
                 Text(
                     stringResource(R.string.preview_selected_count, selected.size),

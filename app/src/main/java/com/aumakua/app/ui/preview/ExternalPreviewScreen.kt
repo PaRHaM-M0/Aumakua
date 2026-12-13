@@ -132,6 +132,8 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                             }
                             if (captionOpen) Text(caption, style = MaterialTheme.typography.bodyMedium)
                         }
+                        com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
+                            com.aumakua.app.engine.ThumbnailMedia.from(item, item.sourceUrl ?: url))
                         item.thumbnail?.let { AsyncImage(it, null, Modifier.fillMaxWidth().height(180.dp)) }
                         if (item.isVideo) {
                             var expanded by remember(item.id) { mutableStateOf(false) }

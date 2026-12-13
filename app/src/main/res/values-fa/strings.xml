@@ -370,4 +370,5 @@
     <string name="login_access_summary">استوری و هایلایت با این نشست دریافت شوند. احتمال محدودیت حساب وجود دارد.</string>
     <string name="login_access_accept">استفاده از حساب</string>
     <string name="login_access_guest">ادامه در حالت مهمان</string>
+    <string name="download_thumbnail">دانلود تصویر بندانگشتی</string>
 </resources>

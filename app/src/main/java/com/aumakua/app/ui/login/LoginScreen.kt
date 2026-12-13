@@ -90,7 +90,10 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
         val manager = CookieManager.getInstance()
         val cookies = com.aumakua.app.engine.LoginCookies.parse(
             manager.getCookie("https://www.instagram.com/").orEmpty())
-        if (!com.aumakua.app.engine.LoginCookies.ready(cookies)) return
+        if (!com.aumakua.app.engine.LoginCookies.ready(cookies)) {
+            if (retry) _state.value = State.Failed(AppError.LoginRequired)
+            return
+        }
         val identityCookies = cookies.filterKeys { it in setOf("sessionid", "ds_user_id", "csrftoken") }
         if (!retry && attemptedCookies == identityCookies) return
         val now = android.os.SystemClock.elapsedRealtime()
@@ -297,6 +300,9 @@ private fun InstagramLoginWebView(
                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                // Install Chromium's normal JS dialog/progress handling, rather
+                // than silently discarding window.alert/confirm from login pages.
+                webChromeClient = android.webkit.WebChromeClient()
                 // Retain Chromium's actual device UA; do not pretend this WebView is desktop Chrome 124.
                 // Cookies must be readable for the session capture.
                 CookieManager.getInstance().setAcceptCookie(true)

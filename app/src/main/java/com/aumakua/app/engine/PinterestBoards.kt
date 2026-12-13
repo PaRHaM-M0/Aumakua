@@ -34,7 +34,7 @@ object PinterestBoards {
             cursor?.let { options.put("bookmarks", JSONArray(listOf(it))) }
             val page = resource("BoardFeed", options)
             pages++
-            val pins = page.optJSONArray("data") ?: throw AppError.ExternalAccessBlocked("pinterest-board-feed-missing")
+            val pins = page.optJSONArray("data") ?: page.optJSONObject("data")?.optJSONArray("results") ?: throw AppError.ExternalAccessBlocked("pinterest-board-feed-missing")
             var added = 0
             for (i in 0 until pins.length()) {
                 currentCoroutineContext().ensureActive()
