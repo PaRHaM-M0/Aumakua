@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 import urllib.parse
+import urllib.error
 import urllib.request
 
 USERNAME = "realrudyreyes"
@@ -40,7 +41,8 @@ def media_probe(url):
             raise ValueError("redirect-stopped")
     opener = urllib.request.build_opener(NoRedirect())
     try:
-        with opener.open(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=25) as response:
+        with opener.open(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "*/*",
+            "Referer": "https://insta-stories-viewer.com/" if parsed.hostname == "cdn.iqsaved.com" else "https://www.instagram.com/"}), timeout=25) as response:
             mime = response.headers.get_content_type()
             if not mime.startswith(("image/", "video/")):
                 return "non-media-content-type"
@@ -54,8 +56,10 @@ def media_probe(url):
                 capture_output=True, text=True, timeout=20)
             valid = probe.returncode == 0 and any(x.get("width", 0) > 0 and x.get("height", 0) > 0 for x in json.loads(probe.stdout).get("streams", []))
         return {"validated": valid, "bytes": len(data), "content_type": mime}
-    except Exception:
-        return "media-transfer-failed"
+    except urllib.error.HTTPError as error:
+        return {"validated": False, "http": error.code, "reason": "media-http-refusal"}
+    except Exception as error:
+        return {"validated": False, "reason": "media-transfer-failed", "error_type": type(error).__name__}
 
 
 def main():
