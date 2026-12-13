@@ -217,7 +217,20 @@ def bootstrapped_board():
             time.sleep(1)
         widget = json.loads(read('bootstrap-widget', 'https://widgets.pinterest.com/v3/pidgets/boards/Parhamofficial/cool-crafts/pins/', headers)).get('data') or {}
         widget_pins = widget.get('pins') or []
-        missing = [p for p in widget_pins if str(p.get('id')) not in seen]
+        def cover_key(pin):
+            images = pin.get('images') or {}
+            for image in images.values():
+                url = image.get('url') if isinstance(image, dict) else None
+                if url:
+                    return urllib.parse.urlparse(url).path.rsplit('/', 1)[-1].rsplit('.', 1)[0]
+            return None
+        from collections import Counter
+        available = Counter(cover_key(p) for p in pins)
+        missing = []
+        for pin in widget_pins:
+            key = cover_key(pin)
+            if key and available[key] > 0: available[key] -= 1
+            else: missing.append(pin)
         print(json.dumps({'probe': 'bootstrap-widget-compare', 'widget_count': len(widget_pins), 'extra_count': len(missing),
                           'board_match': str((widget.get('board') or {}).get('id')) == board_id}))
         for index, pin in enumerate(missing[:3]):
@@ -232,6 +245,11 @@ def bootstrapped_board():
             detail = detail_response.get('data') or {}
             print(json.dumps({'probe': 'bootstrap-extra-shape', 'index': index, 'matches_id': str(detail.get('id')) == pin_id,
                               'has_images': bool(detail.get('images')), 'has_videos': bool(detail.get('videos')),
+                              'video_keys': sorted((detail.get('videos') or {}).keys()), 'is_video': detail.get('is_video'),
+                              'video_list_count': len((detail.get('videos') or {}).get('video_list') or {}),
+                              'story_keys': sorted((detail.get('story_pin_data') or {}).keys()),
+                              'embed_src_type': type((detail.get('embed') or {}).get('src')).__name__,
+                              'image_url_count': sum(bool(i.get('url')) for i in (detail.get('images') or {}).values() if isinstance(i, dict)),
                               'story_pages': len((detail.get('story_pin_data') or {}).get('pages') or []),
                               'deleted': bool(detail.get('is_deleted')), 'type': detail.get('type'),
                               'pages': [{'keys': sorted(page.keys()), 'video_keys': sorted((page.get('video') or {}).keys()),
