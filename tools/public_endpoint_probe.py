@@ -187,7 +187,11 @@ def bootstrapped_board():
             pins = feed.get('data') or []
             if not isinstance(pins, list):
                 raise ValueError('feed shape')
+            from collections import Counter
+            print(json.dumps({'probe': 'bootstrap-entry-types', 'types': dict(Counter(str(p.get('type')) for p in pins if isinstance(p, dict))),
+                              'non_pin_schemas': [schema(p) for p in pins if isinstance(p, dict) and p.get('type') != 'pin']}))
             pins = [p for p in pins if isinstance(p, dict) and p.get('type') == 'pin']
+            print(json.dumps({'probe': 'bootstrap-media-shapes', 'pins': [schema(p) for p in pins]}))
             seen.update(str(p.get('id')) for p in pins)
             bookmarks = feed.get('bookmarks') or root.get('resource', {}).get('options', {}).get('bookmarks') or []
             next_cursor = feed.get('bookmark') or (bookmarks[0] if len(bookmarks) == 1 else None)
