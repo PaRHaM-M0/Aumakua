@@ -63,6 +63,35 @@ class PublicInstagramClient(
     private var blockedUntil = 0L
     private var blockIsRateLimit = false
     private var context = ""
+    private var operationsScanned = false
+    private val operations = mutableMapOf<String, String>()
+    private val bundleClient by lazy { client.newBuilder().cookieJar(CookieJar.NO_COOKIES)
+        .authenticator(okhttp3.Authenticator.NONE).followRedirects(false).followSslRedirects(false)
+        .callTimeout(3, java.util.concurrent.TimeUnit.SECONDS).build() }
+
+    private fun operationId(friendly: String?, fallback: String): String {
+        if (friendly == null) return fallback
+        operations[friendly]?.let { return it }
+        if (!operationsScanned && context.isNotBlank()) {
+            operationsScanned = true
+            operations.putAll(InstagramOperations.ids(context))
+            // This is metadata discovery, not a retry after an API refusal. CDN calls
+            // carry neither session cookies nor page tokens; failed scans keep the pinned id.
+            for (url in InstagramOperations.bundles(context)) {
+                try {
+                    bundleClient.newCall(Request.Builder().url(url).header("User-Agent", Http.WEB_USER_AGENT).build())
+                        .execute().use { response ->
+                            if (!response.isSuccessful) return@use
+                            val source = response.body?.source() ?: return@use
+                            if (source.request(2L * 1024 * 1024 + 1)) return@use
+                            operations.putAll(InstagramOperations.ids(source.readUtf8()))
+                        }
+                } catch (_: java.io.IOException) { /* bounded optional metadata */ }
+                if (operations.containsKey(friendly)) break
+            }
+        }
+        return operations[friendly] ?: fallback
+    }
     private var referer = "$web/"
 
     private fun headers(mobileRequest: Boolean = false): Map<String, String> = buildMap {
@@ -147,6 +176,8 @@ class PublicInstagramClient(
         referer = web + path
         val html = request(path, "guest-bootstrap")
         context = html
+        operationsScanned = false
+        operations.clear()
         // Some guest cookies are delivered as bootstrap config rather than Set-Cookie.
         val config = module(html, "InstagramSecurityConfig")
         val site = module(html, "PolarisSiteData")
@@ -191,7 +222,7 @@ class PublicInstagramClient(
     }
     private fun graph(id: String, friendly: String?, variables: JSONObject, webApi: Boolean = false): JSONObject {
         if (account != null && context.isBlank()) prepare("/")
-        val values = mutableMapOf("doc_id" to id, "variables" to variables.toString(),
+        val values = mutableMapOf("doc_id" to operationId(friendly, id), "variables" to variables.toString(),
             "fb_api_caller_class" to "RelayModern",
             "server_timestamps" to "true")
         if (webApi) webActor(context)?.let { values["av"] = it }
