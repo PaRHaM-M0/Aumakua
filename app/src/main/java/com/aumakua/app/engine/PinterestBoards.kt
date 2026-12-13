@@ -27,6 +27,7 @@ object PinterestBoards {
         val seenCursors = mutableSetOf<String>()
         var cursor: String? = null
         var pages = 0
+        var emptyPages = 0
         while (true) {
             currentCoroutineContext().ensureActive()
             val options = JSONObject().put("board_id", id).put("board_url", "/${parts[0]}/${parts[1]}/")
@@ -59,7 +60,7 @@ object PinterestBoards {
                 output += media.map { it.copy(sourceUrl = source, collectionName = name,
                     collectionOwner = parts[0], collectionId = id) }
             }
-            val next = page.optString("bookmark").takeUnless { it.isBlank() || it == "null" || it == "-end-" }
+            val next = page.optString("bookmark").takeUnless { it.isBlank() || it == "null" || it == "-end-" || it.startsWith("Y2JOb25lO") }
             if (next == null) {
                 if (expected >= 0 && seenPins.size.toLong() < expected) {
                     // The widget is a separate public listing, capped at 50, NOT a paginated
@@ -72,7 +73,10 @@ object PinterestBoards {
                 }
                 break
             }
-            if (!seenCursors.add(next) || added == 0)
+            emptyPages = if (added == 0) emptyPages + 1 else 0
+            // Layout-only or overlapping pages can still carry a valid next cursor.
+            // Never stop on the first such page, nor spin forever on an empty feed.
+            if (!seenCursors.add(next) || emptyPages >= 3)
                 throw AppError.ExternalAccessBlocked("pinterest-board-pagination-stalled")
             cursor = next
         }

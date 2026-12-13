@@ -12,6 +12,30 @@ class PinterestBoardsTest {
     private fun pin(id: Int) = JSONObject().put("type", "pin").put("id", "$id").put("images",
         JSONObject().put("orig", JSONObject().put("url", "https://i.pinimg.com/originals/$id.jpg").put("width", 1500).put("height", 1000)))
 
+    @Test fun `encoded terminal bookmark does not request another page`() = runBlocking {
+        var feeds = 0
+        val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
+            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 1))
+            else { feeds++; JSONObject().put("data", JSONArray().put(pin(1))).put("bookmark", "Y2JOb25lOterminal") }
+        }, { error("Image must not use video extractor") })
+        assertEquals(1, result.size)
+        assertEquals(1, feeds)
+    }
+
+    @Test fun `layout only page with advancing cursor does not truncate board`() = runBlocking {
+        var feeds = 0
+        val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
+            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 1))
+            else {
+                feeds++
+                JSONObject().put("data", if (feeds == 1) JSONArray().put(JSONObject().put("type", "layout")) else JSONArray().put(pin(1)))
+                    .put("bookmark", if (feeds == 1) "advance" else "-end-")
+            }
+        }, { error("Image must not use video extractor") })
+        assertEquals(1, result.size)
+        assertEquals(2, feeds)
+    }
+
     @Test fun `BoardFeed results envelope is accepted`() = runBlocking {
         val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, resource = { name, _ ->
             if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 1))
