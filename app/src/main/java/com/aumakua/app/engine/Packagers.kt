@@ -213,6 +213,7 @@ object Packagers {
         fileNames: List<List<String>>,
         rootName: String,
         exportNotes: String? = null,
+        checkActive: () -> Unit = {},
     ) {
         require(posts.size == files.size && posts.size == fileNames.size)
         val numberedNames = fileNames.mapIndexed { pi, names ->
@@ -225,17 +226,27 @@ object Packagers {
                 paths.forEachIndexed { fi, path ->
                     val name = numberedNames[pi][fi]
                     zip.putNextEntry(ZipEntry("$rootName/$name"))
-                    java.io.File(path).inputStream().use { it.copyTo(zip) }
+                    java.io.File(path).inputStream().use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            checkActive()
+                            val size = input.read(buffer)
+                            if (size < 0) break
+                            zip.write(buffer, 0, size)
+                        }
+                    }
                     zip.closeEntry()
                 }
             }
             // Captions
             posts.forEachIndexed { i, p ->
+                checkActive()
                 zip.putNextEntry(ZipEntry("$rootName/${captionFileName(i, posts.size)}"))
                 zip.write(captionText(p).toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
             // Manifests
+            checkActive()
             zip.putNextEntry(ZipEntry("$rootName/manifest.csv"))
             zip.write(manifestCsv(posts, numberedNames).toByteArray(Charsets.UTF_8))
             zip.closeEntry()

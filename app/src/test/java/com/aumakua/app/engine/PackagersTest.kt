@@ -193,4 +193,19 @@ class PackagersTest {
         assertEquals("3_2.mp4", Packagers.zipMediaFileName(2, 1, 2, "old.mp4"))
         assertEquals("1001.jpg", Packagers.zipMediaFileName(1000, 0, 1, "old.jpg"))
     }
+    @Test fun `packing a large file checks cancellation within bounded chunks`() {
+        val media = java.io.File.createTempFile("zip-cancel", ".jpg")
+        try {
+            media.writeBytes(ByteArray(2 * 1024 * 1024) { (it % 251).toByte() })
+            var checks = 0
+            try {
+                Packagers.writeZip(java.io.ByteArrayOutputStream(), listOf(post()),
+                    listOf(listOf(media.path)), listOf(listOf("image.jpg")), "root", checkActive = {
+                        if (++checks == 4) throw kotlinx.coroutines.CancellationException("Paused")
+                    })
+                org.junit.Assert.fail("Packing ignored pause")
+            } catch (_: kotlinx.coroutines.CancellationException) { assertEquals(4, checks) }
+        } finally { media.delete() }
+    }
+
 }

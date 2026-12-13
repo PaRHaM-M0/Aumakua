@@ -114,7 +114,7 @@ object InstagramTransfer {
                         first.shortcode ?: first.mediaId, task.createdAt)
                 val (uri, out) = container.downloader.openOutput(Packagers.zipFileName(root), "application/zip", first.ownerUsername)
                 outputs.add(uri)
-                out.use { Packagers.writeZip(it, resolvedPosts, files, names, root) }
+                out.use { Packagers.writeZip(it, resolvedPosts, files, names, root, checkActive = ::check) }
                 check()
             } else {
                 resolvedPosts.forEachIndexed { pi, post ->

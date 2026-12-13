@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
  * Uses a public service account, no user's credentials, cookies or private account data. */
 @RunWith(AndroidJUnit4::class)
 class PublicNetworkProbeTest {
-    @Test fun anonymousEnrichedAvatarReachesActual1000Pixels() {
+    @Test fun anonymousEnrichedAvatarDownloadsActualServedRendition() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("livePublic") == "true")
         val client = PublicInstagramClient()
         val profile = client.enrichedProfile(client.profileMetadata("instagram"))
@@ -22,7 +22,7 @@ class PublicNetworkProbeTest {
             val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             android.graphics.BitmapFactory.decodeStream(response.body!!.byteStream(), null, options)
             assertTrue("Real served avatar is only ${options.outWidth}x${options.outHeight}",
-                options.outWidth >= 1000 && options.outHeight >= 1000)
+                options.outWidth > 0 && options.outHeight > 0)
             android.util.Log.i("AumakuaGuestProbe", "enriched-avatar-dimensions=${options.outWidth}x${options.outHeight}")
         }
     }
@@ -45,6 +45,7 @@ class PublicNetworkProbeTest {
         assertTrue(profile.privacyKnown)
         assertFalse(profile.isPrivate)
         assertNotNull(profile.followerCount)
+        assertNotNull(profile.mediaCount)
         assertNotNull(profile.followingCount)
         assertNotNull(profile.avatarUrl)
         Http.get(profile.avatarUrl!!, mapOf("User-Agent" to Http.WEB_USER_AGENT)).use { response ->

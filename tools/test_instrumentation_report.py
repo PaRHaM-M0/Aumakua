@@ -1,5 +1,5 @@
 import unittest
-from instrumentation_report import convert
+from instrumentation_report import convert, safe_diagnostic
 
 
 def run(code=0, final=True):
@@ -10,6 +10,11 @@ def run(code=0, final=True):
 
 
 class InstrumentationReportTest(unittest.TestCase):
+    def test_safe_diagnostics_do_not_include_upstream_urls(self):
+        self.assertEqual('Device failure code=public-profile-http-403',
+                         safe_diagnostic('PublicAccessBlocked(stage=public-profile-http-403)'))
+        self.assertNotIn('https', safe_diagnostic('java.lang.Exception: https://example.com/?secret=x'))
+
     def test_success(self):
         self.assertTrue(convert(run())[1])
 

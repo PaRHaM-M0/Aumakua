@@ -32,9 +32,13 @@ object ExternalTransfer {
         val exported = mutableListOf<Uri>()
         var success = false
         val job = currentCoroutineContext()
-        suspend fun checkOwnership() {
+        fun checkActive() {
             job.ensureActive()
-            if (worker.isStopped || !currentAttempt() || dao.getById(taskId)?.state == "CANCELED")
+            if (worker.isStopped || !currentAttempt()) throw CancellationException("Transfer stopped")
+        }
+        suspend fun checkOwnership() {
+            checkActive()
+            if (dao.getById(taskId)?.state == "CANCELED")
                 throw CancellationException("Canceled or superseded")
         }
         val notificationId = (taskId % 1_000_000).toInt() + 1_000_000
@@ -123,7 +127,7 @@ object ExternalTransfer {
                 exported.add(uri)
                 output.use { stream ->
                     if (first.collectionId == null) Packagers.writeZip(stream, listOf(post),
-                        listOf(files.map { f -> f.absolutePath }), listOf(outputNames), outputRoot)
+                        listOf(files.map { f -> f.absolutePath }), listOf(outputNames), outputRoot, checkActive = ::checkActive)
                     else {
                         val groups = media.indices.groupBy { media[it].sourceUrl ?: media[it].id }.values.toList()
                         val posts = groups.map { indexes ->
@@ -139,7 +143,7 @@ object ExternalTransfer {
                             exportNotes = first.unavailableSources.takeIf { it.isNotEmpty() }?.let { references ->
                                 "Board reported ${first.collectionExpected} pins; complete resolved collection matched that count.\n" +
                                     "Unavailable references from alternate listing (not downloaded):\n" + references.joinToString("\n")
-                            })
+                            }, checkActive = ::checkActive)
                     }
                 }
                 checkOwnership(); container.downloader.commit(uri)

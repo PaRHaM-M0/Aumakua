@@ -40,6 +40,22 @@ class LiveExternalSamplesTest {
         } finally { directory.deleteRecursively() }
     }
 
+    @Test fun pinterestRssPhotosAreDownloadable() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val link = ServiceLinks.parse("https://www.pinterest.com/Parhamofficial/cool-crafts/")!!
+        val media = ExternalEngine.metadata(context, link, rssPhotos = true)
+        assertTrue("RSS returned no downloadable images", media.isNotEmpty())
+        assertTrue(media.all { it.rssPhoto && !it.isVideo })
+        val directory = File(context.cacheDir, "live-rss-photo").apply { deleteRecursively(); mkdirs() }
+        try {
+            val file = ExternalEngine.download(context, link, media.first(), null, directory) { }
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+            assertTrue("RSS output is not an image", bounds.outWidth > 0 && bounds.outHeight > 0)
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun pinterestPublicSample() = probe("https://pin.it/3ri58b3kj", 1)
     @Test fun youtubePublicSampleWithAudio() = probe("https://youtu.be/8vpN5ILAK0Q?is=pPm68KEjfdng4ev0", 360)
     @Test fun pinterestFullAndShortBoardResolveSameCollection() = runBlocking {

@@ -70,8 +70,6 @@ import com.aumakua.app.ui.monitor.MonitorScreen
 import com.aumakua.app.ui.monitor.ScheduleEditScreen
 import com.aumakua.app.ui.preview.PreviewScreen
 import com.aumakua.app.ui.settings.SettingsScreen
-import java.net.URLDecoder
-import java.net.URLEncoder
 
 internal data class Tab(
     val route: String,
@@ -100,7 +98,7 @@ object Routes {
     const val SCHEDULE_EDIT = "schedule/{scheduleId}"
 
     fun preview(url: String): String =
-        "preview/" + URLEncoder.encode(url, "UTF-8")
+        "preview/" + android.net.Uri.encode(url)
 
     fun monitorDetail(pageId: Long): String = "monitor/$pageId"
 
@@ -182,7 +180,9 @@ fun AumakuaAppUi(
                 route = Routes.PREVIEW,
                 arguments = listOf(navArgument("url") { type = NavType.StringType }),
             ) { entry ->
-                val raw = URLDecoder.decode(entry.arguments?.getString("url") ?: "", "UTF-8")
+                // Navigation already decodes the path argument once. Decoding again
+                // corrupts literal + / % escapes and can throw on shared URLs.
+                val raw = entry.arguments?.getString("url").orEmpty()
                 if (com.aumakua.app.engine.ServiceLinks.parse(raw) != null) {
                     com.aumakua.app.ui.preview.ExternalPreviewScreen(container, raw,
                         onBack = { navController.popBackStack() }, onDownloads = { selectRoot(Routes.DOWNLOADS) }, onSearch = ::search)

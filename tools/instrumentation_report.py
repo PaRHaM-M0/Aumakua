@@ -8,6 +8,16 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
+def safe_diagnostic(stack):
+    # Allow only the app's generated stage codes, never arbitrary exception text,
+    # request URLs, cookie strings or upstream HTML.
+    match = re.search(r'(?:stage=|PublicAccessBlocked: |ExternalAccessBlocked: |code=)([a-z0-9:_=-]+)', stack)
+    if match:
+        return 'Device failure code=' + match[1][:160]
+    name = stack.split(':', 1)[0].split('(', 1)[0]
+    return name if re.fullmatch(r'[A-Za-z0-9_.$]+', name) else 'Device assertion failed; inspect instrumentation log'
+
+
 def convert(text):
     suite = ET.Element('testsuite', name='prebuilt-device-tests')
     status = {}
@@ -30,7 +40,7 @@ def convert(text):
                 if code in (-3, -4):
                     ET.SubElement(case, 'skipped')
                 elif code != 0:
-                    ET.SubElement(case, 'failure', message='Device assertion failed; inspect instrumentation log')
+                    ET.SubElement(case, 'failure', message=safe_diagnostic(status.get('stack', '')))
                 current = None
             status = {}
         elif line.startswith('INSTRUMENTATION_CODE:'):
