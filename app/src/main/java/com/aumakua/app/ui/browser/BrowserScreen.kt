@@ -203,6 +203,25 @@ fun BrowserScreen(
         }, enabled = !busy && profile?.avatarUrl != null) { Text(stringResource(R.string.profile_avatar_download_action)) } },
         dismissButton = { TextButton(onClick = { avatarOpen = false }) { Text(stringResource(R.string.quality_done)) } })
 
+    com.aumakua.app.ui.components.PageReloadEffect(busy) {
+        if (!busy) {
+            scope.launch {
+                withContext(Dispatchers.IO) { container.sessionApi.invalidateProfile(username) }
+                fetch(tab, if (retryAppend) retryCursor else collectionId, append = retryAppend)
+            }
+        }
+    }
+    var confirmLogout by remember { mutableStateOf(false) }
+    if (confirmLogout) AlertDialog(onDismissRequest = { confirmLogout = false },
+        title = { Text(stringResource(R.string.login_logout)) },
+        text = { Text(stringResource(R.string.login_logout_confirm)) },
+        confirmButton = { TextButton(onClick = {
+            fetchJob?.cancel(); fetchGeneration++; busy = false
+            container.logout(); loggedIn = false; profile = null; posts = emptyList(); highlights = emptyList(); collections = emptyList()
+            confirmLogout = false
+        }) { Text(stringResource(R.string.login_logout)) } },
+        dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text(stringResource(R.string.no)) } })
+
     LaunchedEffect(username, loggedIn) { fetch(if (username == null) "collections" else "profile") }
     if (qualityOpen) VideoQualityDialog(posts.flatMap { post -> post.items.filter { it.isVideo }.map { item ->
         QualityEntry(key(post, item.index), "${post.ownerUsername} · #${item.index}", item.videoVariants.map { v ->
@@ -211,6 +230,7 @@ fun BrowserScreen(
     } }, qualityChoices, { id, edge -> qualityChoices = qualityChoices + (id to edge) }, { qualityOpen = false })
     com.aumakua.app.ui.theme.GlassPage(
         title = username?.let { "@$it" } ?: stringResource(R.string.saved_collections), onBack = onBack,
+        onSearch = onPreview, searchQuery = username?.let { "@$it" }.orEmpty(),
         actions = {
             IconButton(onClick = { qualityOpen = true }, enabled = !busy && posts.any { post -> post.items.any { it.isVideo } }) {
                 Icon(Icons.Default.Settings, stringResource(R.string.video_quality))
@@ -218,6 +238,12 @@ fun BrowserScreen(
         },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (loggedIn) item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(container.session.username().orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    TextButton(onClick = { confirmLogout = true }) { Text(stringResource(R.string.login_logout)) }
+                }
+            }
             profile?.let { p -> item {
                 Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -281,9 +307,6 @@ fun BrowserScreen(
                     Text(stringResource(R.string.profile_download_entire))
                 }
             }
-            if (tab == "profile" && profile?.isPrivate == false && !busy) item {
-                Text(stringResource(R.string.profile_browse_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
             if (busy) item {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (fetchJob?.isActive == true) TextButton(onClick = {
@@ -293,7 +316,7 @@ fun BrowserScreen(
             error?.let { e -> item {
                 Text(errorMessage(e), color = MaterialTheme.colorScheme.error)
                 if (e is AppError.LoginRequired) TextButton(onClick = onLogin) { Text(stringResource(R.string.login_button)) }
-                TextButton(onClick = { fetch(tab, if (retryAppend) retryCursor else collectionId, append = retryAppend) }) { Text(stringResource(R.string.browser_retry)) }
+                com.aumakua.app.ui.components.ReloadButton(busy, { fetch(tab, if (retryAppend) retryCursor else collectionId, append = retryAppend) })
             } }
             if (!loggedIn && profile?.isPrivate == true) item {
                 Text(stringResource(R.string.browser_login_hint), style = MaterialTheme.typography.bodySmall)

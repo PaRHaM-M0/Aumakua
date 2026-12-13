@@ -91,6 +91,7 @@ fun PreviewScreen(
     onOpenLogin: () -> Unit,
     onOpenMonitorPrefilled: (String) -> Unit,
     onDownloadStarted: () -> Unit,
+    onSearch: (String) -> Unit = {},
 ) {
     val vm: PreviewViewModel = viewModel(factory = PreviewViewModel.factory(container, url))
     val state by vm.state.collectAsStateWithLifecycle()
@@ -109,6 +110,7 @@ fun PreviewScreen(
     var showQualityNote by remember { mutableStateOf(false) }
 
     LaunchedEffect(url) { vm.load() }
+    com.aumakua.app.ui.components.PageReloadEffect(state is PreviewViewModel.State.Loading) { vm.load() }
     LaunchedEffect(url, state is PreviewViewModel.State.Loaded) {
         val loaded = state as? PreviewViewModel.State.Loaded
         if (loaded != null) showDetails = loaded.post.type != com.aumakua.app.engine.PostType.HIGHLIGHT
@@ -131,7 +133,7 @@ fun PreviewScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.preview_title)) },
+                title = { com.aumakua.app.ui.components.SearchTitle(stringResource(R.string.preview_title), url, onSearch) },
                 actions = {
                     if (qualityItems.isNotEmpty()) IconButton(onClick = { qualityOpen = true }) {
                         Icon(Icons.Default.Settings, stringResource(R.string.video_quality))

@@ -49,6 +49,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
     var blockedUntil by remember(account) { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
 
+    com.aumakua.app.ui.components.PageReloadEffect(trayBusy || searchBusy) { refresh++; searchRetry++ }
     LaunchedEffect(account, refresh) {
         trayBusy = true
         trayError = null

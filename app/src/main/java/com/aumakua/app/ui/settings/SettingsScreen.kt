@@ -195,8 +195,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun logout() {
         viewModelScope.launch(Dispatchers.IO) {
-            container.settings.publicAccountUserId = null
-            container.session.clear()
+            container.logout()
             loggedInUsername.value = null
         }
     }

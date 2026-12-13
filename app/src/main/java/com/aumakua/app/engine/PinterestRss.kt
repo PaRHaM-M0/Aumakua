@@ -44,6 +44,13 @@ object PinterestRss {
         parsed.scheme == "https" && parsed.host == "i.pinimg.com" && parsed.userInfo == null && parsed.port == -1
     }.getOrDefault(false)
 
+    private fun text(node: org.w3c.dom.Node?): String {
+        if (node == null) return ""
+        if (node.nodeType == org.w3c.dom.Node.TEXT_NODE || node.nodeType == org.w3c.dom.Node.CDATA_SECTION_NODE)
+            return node.nodeValue.orEmpty()
+        return buildString { for (i in 0 until node.childNodes.length) append(text(node.childNodes.item(i))) }
+    }
+
     fun parse(xml: String): Feed {
         if (xml.length > 4 * 1024 * 1024 || Regex("<!\\s*(DOCTYPE|ENTITY)", RegexOption.IGNORE_CASE).containsMatchIn(xml))
             throw AppError.ExternalAccessBlocked("pinterest-rss-unsafe-xml")
@@ -58,17 +65,20 @@ object PinterestRss {
         val channels = document.getElementsByTagName("channel")
         if (channels.length != 1) throw AppError.ExternalAccessBlocked("pinterest-rss-channel")
         val channel = channels.item(0) as org.w3c.dom.Element
-        val title = unescape(channel.getElementsByTagName("title").item(0)?.textContent.orEmpty()).trim().ifBlank { "Pinterest" }
+        val title = unescape(text(channel.getElementsByTagName("title").item(0))).trim().ifBlank { "Pinterest" }
         val items = channel.getElementsByTagName("item")
         val entries = buildList {
             for (i in 0 until items.length) {
                 val item = items.item(i) as org.w3c.dom.Element
-                val pin = ServiceLinks.parse(unescape(item.getElementsByTagName("link").item(0)?.textContent.orEmpty()))
+                val pin = ServiceLinks.parse(unescape(text(item.getElementsByTagName("link").item(0))))
                     ?.takeIf { it.service == ServiceLinks.Service.PINTEREST && URI(it.url).path.matches(Regex("/pin/[0-9]+/?")) }
                     ?: continue
-                val description = unescape(item.getElementsByTagName("description").item(0)?.textContent.orEmpty())
+                val description = unescape(text(item.getElementsByTagName("description").item(0)))
                 val image = Regex("""<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-                    .findAll(description).map { it.groupValues[1] }.firstOrNull(::imageUrl) ?: continue
+                    .findAll(description).map { it.groupValues[1] }.firstOrNull(::imageUrl)
+                    ?: (0 until item.getElementsByTagName("img").length).asSequence().mapNotNull {
+                        (item.getElementsByTagName("img").item(it) as? org.w3c.dom.Element)?.getAttribute("src")
+                    }.firstOrNull(::imageUrl) ?: continue
                 add(Entry(pin.url, image))
             }
         }

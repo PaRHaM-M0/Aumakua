@@ -1,0 +1,33 @@
+package com.aumakua.app.ui.components
+
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun SearchTitle(title: String, query: String, onSearch: (String) -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    var value by remember(query) { mutableStateOf(TextFieldValue(query)) }
+    val focus = LocalFocusManager.current
+    BasicTextField(value = if (focused) value else TextFieldValue(title), onValueChange = { value = it },
+        singleLine = true, textStyle = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = {
+            val input = value.text.trim()
+            if (input.isNotEmpty()) { focus.clearFocus(); onSearch(input) }
+        }), modifier = modifier.fillMaxWidth().testTag("page-search").onFocusChanged {
+            if (it.isFocused && !focused) value = TextFieldValue(query, TextRange(0, query.length))
+            focused = it.isFocused
+        })
+}

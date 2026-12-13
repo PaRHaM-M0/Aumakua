@@ -128,6 +128,12 @@ fun AumakuaAppUi(
         }
     }
 
+    fun search(input: String) {
+        val profile = com.aumakua.app.engine.LinkParser.profileUsername(input.trim())
+        val destination = if (profile != null) "profile/$profile" else Routes.preview(input.trim())
+        navController.navigate(destination) { launchSingleTop = true }
+    }
+
     fun selectRoot(route: String) {
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) { inclusive = false }
@@ -145,6 +151,7 @@ fun AumakuaAppUi(
     var sourceOrigin by remember { mutableStateOf(Offset.Zero) }
     val glass = LocalLiquidGlass.current && android.os.Build.VERSION.SDK_INT >= 31 && tabs.any { it.route == currentRoute }
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+        com.aumakua.app.ui.components.PageReloadHost(backStackEntry?.id) {
         NavHost(
             navController = navController,
             startDestination = Routes.HOME,
@@ -178,7 +185,7 @@ fun AumakuaAppUi(
                 val raw = URLDecoder.decode(entry.arguments?.getString("url") ?: "", "UTF-8")
                 if (com.aumakua.app.engine.ServiceLinks.parse(raw) != null) {
                     com.aumakua.app.ui.preview.ExternalPreviewScreen(container, raw,
-                        onBack = { navController.popBackStack() }, onDownloads = { selectRoot(Routes.DOWNLOADS) })
+                        onBack = { navController.popBackStack() }, onDownloads = { selectRoot(Routes.DOWNLOADS) }, onSearch = ::search)
                 } else PreviewScreen(
                     container = container,
                     url = raw,
@@ -186,14 +193,14 @@ fun AumakuaAppUi(
                     onOpenMonitorPrefilled = { username ->
                         navController.navigate("profile/$username")
                     },
-                    onDownloadStarted = { selectRoot(Routes.DOWNLOADS) },
+                    onDownloadStarted = { selectRoot(Routes.DOWNLOADS) }, onSearch = ::search,
                 )
             }
             composable("profile/{username}", arguments = listOf(navArgument("username") { type = NavType.StringType })) { entry ->
                 BrowserScreen(container, entry.arguments?.getString("username"),
                     onBack = { navController.popBackStack() },
                     onLogin = { navController.navigate(Routes.LOGIN) },
-                    onPreview = { navController.navigate(Routes.preview(it)) },
+                    onPreview = ::search,
                     onMonitor = { MonitorPrefilledHolder.username.value = it; navController.navigate(Routes.MONITOR) },
                     onDownloads = { selectRoot(Routes.DOWNLOADS) })
             }
@@ -204,7 +211,7 @@ fun AumakuaAppUi(
             composable("collections") {
                 BrowserScreen(container, null, onBack = { navController.popBackStack() },
                     onLogin = { navController.navigate(Routes.LOGIN) },
-                    onPreview = { navController.navigate(Routes.preview(it)) },
+                    onPreview = ::search,
                     onMonitor = { MonitorPrefilledHolder.username.value = it; navController.navigate(Routes.MONITOR) },
                     onDownloads = { selectRoot(Routes.DOWNLOADS) })
             }
@@ -257,6 +264,7 @@ fun AumakuaAppUi(
                     onDone = { navController.popBackStack() },
                 )
             }
+        }
         }
         if (tabs.any { it.route == currentRoute }) {
             MusicNavigation(tabs, currentRoute, backdrop, sourceOrigin,

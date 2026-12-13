@@ -240,6 +240,7 @@ fun MonitorDetailScreen(
     var highlightDialog by remember { mutableStateOf<SessionApi.Highlight?>(null) }
 
     LaunchedEffect(pageId) { vm.load() }
+    com.aumakua.app.ui.components.PageReloadEffect(state is MonitorDetailViewModel.State.Loading) { vm.load() }
     LaunchedEffect(started) {
         if (started) onDownloadStarted()
     }

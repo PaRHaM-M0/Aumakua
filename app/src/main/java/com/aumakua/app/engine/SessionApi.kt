@@ -154,6 +154,11 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     private val highlightOwners = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** Profile identity/privacy is always fetched with the independent guest context. */
+    fun invalidateProfile(username: String?) {
+        publicClient.invalidateProfile(username)
+        accountWeb?.second?.invalidateProfile(username)
+    }
+
     fun profileByUsername(username: String): Profile {
         val clean = LinkParser.profileUsername(username)?.lowercase() ?: throw AppError.InvalidLink(username)
         return webClient().profileMetadata(clean)

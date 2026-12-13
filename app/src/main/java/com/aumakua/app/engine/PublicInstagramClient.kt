@@ -57,6 +57,9 @@ class PublicInstagramClient(
             return null
         }
     }
+    private val refused = mutableMapOf<String, Long>()
+    private fun requestKey(path: String, stage: String, values: Map<String, String>?): String =
+        "$stage:$path:${values?.toSortedMap()}"
     private var blockedUntil = 0L
     private var blockIsRateLimit = false
     private var context = ""
@@ -90,6 +93,9 @@ class PublicInstagramClient(
             if (blockIsRateLimit) throw AppError.RateLimited
             throw AppError.PublicAccessBlocked("guest-local-cooldown")
         }
+        val key = requestKey(path, stage, values)
+        if (System.currentTimeMillis() < (refused[key] ?: 0L))
+            throw AppError.PublicAccessBlocked("$stage-endpoint-cooldown")
         val url = (if (isMobile) mobile else web) + path
         val request = Request.Builder().url(url)
         headers(isMobile).forEach { (key, value) -> request.header(key, value) }
@@ -117,10 +123,9 @@ class PublicInstagramClient(
                 throw AppError.RateLimited
             }
             if (response.code == 401 || response.code == 403 || response.request.url.encodedPath.startsWith("/accounts/login")) {
-                blockIsRateLimit = false
-                // A denied HTML navigation is not evidence that the JSON endpoint is denied.
-                // Allow one independent profile API attempt; API denials still open the cooldown.
-                if (stage != "guest-bootstrap") blockedUntil = System.currentTimeMillis() + 60_000
+                refused[key] = System.currentTimeMillis() + 60_000
+                // Scope refusals to the exact endpoint and variables, not the whole client.
+                // Keep an earlier real 429 cooldown intact.
                 throw AppError.PublicAccessBlocked("$stage-http-${response.code}")
             }
             val path = response.request.url.encodedPath
@@ -179,8 +184,7 @@ class PublicInstagramClient(
                 }
                 if (refusal != null) { account.recordRefusal(refusal); throw refusal }
             }
-            blockIsRateLimit = false
-            blockedUntil = System.currentTimeMillis() + 60_000
+            refused[requestKey(path, stage, values)] = System.currentTimeMillis() + 60_000
             throw AppError.PublicAccessBlocked(stage)
         }
         return root
@@ -212,6 +216,13 @@ class PublicInstagramClient(
     private val pageFeeds = object : LinkedHashMap<String, PageFeed>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PageFeed>): Boolean = size > 32
     }
+    @Synchronized fun invalidateProfile(username: String?) {
+        refused.clear()
+        if (username == null) { profileCache.clear(); pageFeeds.clear() }
+        else { profileCache.remove(username.lowercase()); pageFeeds.clear() }
+        // Do not reset an actual 429 or account challenge on refresh.
+    }
+
     private val profileCache = object : LinkedHashMap<String, Pair<Long, SessionApi.Profile>>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, SessionApi.Profile>>): Boolean = size > 32
     }

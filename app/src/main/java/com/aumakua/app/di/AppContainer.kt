@@ -23,6 +23,12 @@ class AppContainer(context: Context) {
     fun publicAccountMode(): Boolean = settings.publicAccountUserId != null &&
         settings.publicAccountUserId == session.userId() && session.isLoggedIn()
     val sessionApi = SessionApi(session, publicClient, publicAccountEnabled = { publicAccountMode() })
+    fun logout() {
+        settings.publicAccountUserId = null
+        session.clear()
+        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+        android.webkit.CookieManager.getInstance().flush()
+    }
     val embed = EmbedResolver(publicClient)
     val downloader = MediaDownloader(appContext)
 

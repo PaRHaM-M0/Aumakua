@@ -315,7 +315,7 @@
     <string name="external_invalid_link">این لینکِ پست یا ویدیو پشتیبانی نمی‌شود، یا تغییرمسیر آن به صفحهٔ محتوای قابل‌شناسایی نرسید.</string>
     <string name="video_quality">کیفیت ویدیو</string>
     <string name="quality_done">تأیید</string>
-    <string name="login_risk_warning">دسترسی خودکار غیررسمی می‌تواند باعث بررسی امنیتی، محدودیت موقت یا تعلیق حساب اینستاگرام شود. رمزنگاری کوکی این خطر را از بین نمی‌برد. از حسابی که از دست‌دادنش برایتان مهم است استفاده نکنید.</string>
+    <string name="login_risk_warning">ورود رسمی اینستاگرام · احتمال محدودیت حساب وجود دارد.</string>
     <string name="pinterest_board_title">برد پینترست: %1$s</string>
     <string name="batch_scan_preview">پیداکردن پست‌ها و پیش‌نمایش همه</string>
     <string name="batch_stop_scan">توقف جست‌وجو</string>
@@ -329,7 +329,7 @@
     <string name="downloads_processing">آماده‌سازی یا پردازش رسانه…</string>
     <string name="profile_guest_route">محتوای عمومی · اتصال مهمان</string>
     <string name="profile_private_route">حساب خصوصی · دریافت محتوا پس از تأیید فالو</string>
-    <string name="profile_avatar_preview">عکس پروفایل · بالاترین نسخهٔ دریافت‌شده</string>
+    <string name="profile_avatar_preview">Profile picture</string>
     <string name="private_owner_hint">اگر پست خصوصی است و نام صاحب آن پنهان است، نام کاربری پیج را وارد کنید. فقط پس از تأیید خصوصی‌بودن و فالو، از حساب استفاده می‌شود. پیج عمومی همچنان با اتصال مهمان بررسی می‌شود.</string>
     <string name="private_owner_label">نام کاربری پیج خصوصی</string>
     <string name="private_owner_verify">تأیید دسترسی و پیداکردن پست</string>
@@ -349,7 +349,7 @@
     <string name="storage_explanation">آرشیو فقط مشخصات و مسیر خروجی را نگه می‌دارد، نه کپی دوم رسانه. موتور دانلود یک‌بار آماده می‌شود. فایل موقتِ دانلود کامل پاک می‌شود؛ فایل دانلود متوقف‌شده برای ادامه باقی می‌ماند. فایل تلاش ناموفق پس از ۲۴ ساعت پاک می‌شود. پاک‌سازی به خروجی‌ها، ورود حساب و دانلودهای متوقف‌شده دست نمی‌زند.</string>
     <string name="storage_clean">پاک‌سازی کش و فایل تلاش‌های ناموفق</string>
     <string name="pinterest_board_not_complete">برد پیدا شد، اما پینترست رسانهٔ همهٔ مواردش را ارائه نکرد. ZIP ناقص ذخیره نشده است.</string>
-    <string name="profile_download_entire">دانلود تمام پست‌ها · ZIPهای ۵۰۰پستی</string>
+    <string name="profile_download_entire">Download all posts</string>
     <string name="profile_archive_scan">دریافت فهرست تمام پست‌ها · @%1$s</string>
     <string name="account_public_access_title">دریافت محتوای عمومی اینستاگرام با حساب من</string>
     <string name="account_public_access_summary">پیش‌فرض خاموش؛ فقط برای حسابی که صریحاً تأیید می‌کنی. حالت مهمان مستقل می‌ماند.</string>

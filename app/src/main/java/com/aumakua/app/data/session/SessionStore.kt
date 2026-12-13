@@ -103,7 +103,8 @@ class SessionStore(context: Context) {
     fun cookieHeader(): String? = get()?.cookies?.entries?.joinToString("; ") { "${it.key}=${it.value}" }
 
     fun clear() {
-        prefs?.edit()?.remove(KEY_USER)?.remove(KEY_UID)?.remove(KEY_COOKIES)?.apply()
+        prefs?.edit()?.remove(KEY_USER)?.remove(KEY_UID)?.remove(KEY_COOKIES)
+            ?.remove("request_pause_until")?.remove("request_pause_reason")?.apply()
     }
 
     companion object {

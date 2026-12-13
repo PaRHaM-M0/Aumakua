@@ -119,6 +119,8 @@ object ExternalEngine {
     private val metadataCache = object : LinkedHashMap<String, Pair<Long, List<ExternalMedia>>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, List<ExternalMedia>>>): Boolean = size > 16
     }
+    fun invalidateMetadata() { synchronized(metadataCache) { metadataCache.clear() } }
+
     suspend fun resolveLink(link: ServiceLinks.Link): ServiceLinks.Link = withContext(Dispatchers.IO) {
         ServiceLinks.parse(normalize(link)) ?: throw AppError.InvalidLink("resolved-content-link")
     }

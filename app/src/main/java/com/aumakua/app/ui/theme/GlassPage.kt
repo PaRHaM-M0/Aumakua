@@ -27,6 +27,7 @@ import com.aumakua.app.R
 @Composable
 fun GlassPage(title: String, onBack: () -> Unit, backTag: String = "page-back",
               actions: (@Composable () -> Unit)? = null,
+              onSearch: ((String) -> Unit)? = null, searchQuery: String = title,
               content: @Composable (PaddingValues) -> Unit) {
     val backdrop = rememberGraphicsLayer()
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -47,7 +48,9 @@ fun GlassPage(title: String, onBack: () -> Unit, backTag: String = "page-back",
                 }
             }
             GlassBackdrop(backdrop, origin, Modifier.weight(1f).height(52.dp)) {
-                Text(title, Modifier.align(Alignment.CenterStart).padding(horizontal = 20.dp),
+                if (onSearch != null) com.aumakua.app.ui.components.SearchTitle(title, searchQuery, onSearch,
+                    Modifier.align(Alignment.CenterStart).padding(horizontal = 20.dp))
+                else Text(title, Modifier.align(Alignment.CenterStart).padding(horizontal = 20.dp),
                     style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

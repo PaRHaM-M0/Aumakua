@@ -158,6 +158,11 @@ fun LoginScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var loginView by remember { mutableStateOf<WebView?>(null) }
+    var pageBusy by remember { mutableStateOf(false) }
+    var pageError by remember { mutableStateOf(false) }
+    com.aumakua.app.ui.components.PageReloadEffect(pageBusy || state is LoginViewModel.State.Verifying) {
+        pageError = false; loginView?.reload()
+    }
 
     LaunchedEffect(state) {
         if (state is LoginViewModel.State.Success) {
@@ -189,16 +194,8 @@ fun LoginScreen(
                 .padding(padding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                stringResource(R.string.login_explanation),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(16.dp),
-            )
-
-            Text(stringResource(R.string.login_risk_warning), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
+            Text(stringResource(R.string.login_risk_warning), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             when (val s = state) {
                 is LoginViewModel.State.Failed -> {
                     Text(
@@ -214,7 +211,9 @@ fun LoginScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                    Button(onClick = { loginView?.let { vm.onCookiesDetected(it, retry = true) } }) { Text(stringResource(R.string.retry)) }
+                    com.aumakua.app.ui.components.ReloadButton(onClick = {
+                        loginView?.let { it.reload(); vm.onCookiesDetected(it, retry = true) }
+                    })
                     Spacer(Modifier.height(8.dp))
                 }
                 LoginViewModel.State.Verifying -> {
@@ -227,7 +226,11 @@ fun LoginScreen(
                 else -> Unit
             }
 
+            if (pageError) Text(stringResource(R.string.error_network), color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(8.dp))
             InstagramLoginWebView(
+                onLoading = { pageBusy = it; if (it) pageError = false },
+                onError = { pageError = true; pageBusy = false },
                 onSessionDetected = { vm.onCookiesDetected(it) },
                 onViewCreated = { loginView = it },
                 modifier = Modifier
@@ -241,12 +244,16 @@ fun LoginScreen(
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun InstagramLoginWebView(
+    onLoading: (Boolean) -> Unit,
+    onError: () -> Unit,
     onSessionDetected: (WebView) -> Unit,
     onViewCreated: (WebView?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val currentOnDetected by androidx.compose.runtime.rememberUpdatedState(onSessionDetected)
     var webView by remember { mutableStateOf<WebView?>(null) }
+    val loadingCallback by androidx.compose.runtime.rememberUpdatedState(onLoading)
+    val errorCallback by androidx.compose.runtime.rememberUpdatedState(onError)
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(webView, lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
@@ -271,8 +278,18 @@ private fun InstagramLoginWebView(
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webViewClient = object : WebViewClient() {
+                    override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                        loadingCallback(true)
+                    }
+                    override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                        if (request?.isForMainFrame == true) errorCallback()
+                    }
+                    override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: android.webkit.WebResourceResponse?) {
+                        if (request?.isForMainFrame == true) errorCallback()
+                    }
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
+                        loadingCallback(false)
                         val cookies = CookieManager.getInstance()
                             .getCookie("https://www.instagram.com/") ?: ""
                         val originAllowed = url?.toHttpUrlOrNull()?.let(com.aumakua.app.engine.Http::canSendSessionCookies) == true

@@ -14,7 +14,9 @@ object PublicProfileHtml {
         if (node != null) {
             val identity = ProfileParser.identity(node)
             if (identity.all { it.isDigit() } && identity.isNotBlank() && node.opt("is_private") is Boolean)
-                return ProfileParser.parse(node, username)
+                return ProfileParser.parse(node, username).let { profile ->
+                    profile.copy(mediaCount = profile.mediaCount ?: exactPostCount(html, username))
+                }
         }
         // A logged-out page may expose photo and counts but omit privacy/identity.
         // Preserve those public fields, with browsing disabled until privacy is known.
@@ -30,10 +32,17 @@ object PublicProfileHtml {
             fullName = node?.optString("full_name")?.takeIf { it.isNotBlank() }, avatarUrl = avatar,
             isPrivate = true, privacyKnown = false,
             mediaCount = count("media_count", "edge_owner_to_timeline_media")
-                ?: count("all_media_count", "edge_owner_to_timeline_media"),
+                ?: count("all_media_count", "edge_owner_to_timeline_media") ?: exactPostCount(html, username),
             biography = node?.optString("biography").orEmpty(),
             followerCount = count("follower_count", "edge_followed_by"), followingCount = count("following_count", "edge_follow"))
     }
+    internal fun exactPostCount(html: String, username: String): Long? {
+        if (meta(html, "og:url")?.let(LinkParser::profileUsername)?.equals(username, true) != true) return null
+        val description = meta(html, "og:description") ?: meta(html, "description") ?: return null
+        return Regex("""(?:^|[·,\s])([0-9]+(?:,[0-9]{3})*)\s+[Pp]osts?\b""")
+            .find(description)?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull()
+    }
+
     /** The page's Relay ID is distinct from pk and is required ONLY for guest pagination. */
     internal fun pageFeed(html: String, username: String): Pair<String, JSONObject>? {
         val user = findUser(html, username) ?: return null

@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 
 /** Choices come only from this extraction, with per-item semantic resolutions and no 8K cap. */
 @Composable
-fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Unit, onDownloads: () -> Unit) {
+fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Unit, onDownloads: () -> Unit, onSearch: (String) -> Unit = {}) {
     val link = remember(url) { ServiceLinks.parse(url) }
     var activeLink by remember(url) { mutableStateOf(link) }
     var ready by remember(url) { mutableStateOf(link?.service != ServiceLinks.Service.PINTEREST || java.net.URI(link.url).host != "pin.it") }
@@ -61,10 +61,13 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
         catch (e: Exception) { error = AppError.fromThrowable(e) }
         finally { busy = false }
     }
+    com.aumakua.app.ui.components.PageReloadEffect(busy) {
+        if (!busy) { ExternalEngine.invalidateMetadata(); retry++ }
+    }
     if (qualityOpen) VideoQualityDialog(media.filter { it.isVideo }.map {
         QualityEntry(it.id, it.title, it.resolutions(if (link?.service == ServiceLinks.Service.YOUTUBE) 360 else 1))
     }, choices, { id, edge -> choices = choices + (id to edge) }, { qualityOpen = false })
-    GlassPage(link?.service?.name ?: stringResource(R.string.preview_title), onBack, actions = {
+    GlassPage(link?.service?.name ?: stringResource(R.string.preview_title), onBack, onSearch = onSearch, searchQuery = activeLink?.url ?: url, actions = {
         IconButton(onClick = { qualityOpen = true }, enabled = !busy && media.any { it.isVideo }) {
             Icon(Icons.Default.Settings, stringResource(R.string.video_quality))
         }
@@ -97,7 +100,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                     is AppError.InvalidLink -> stringResource(R.string.external_invalid_link)
                     else -> errorMessage(e)
                 }, color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = { retry++ }, enabled = !busy) { Text(stringResource(R.string.browser_retry)) }
+                com.aumakua.app.ui.components.ReloadButton(busy, { ExternalEngine.invalidateMetadata(); retry++ })
             } }
             if (media.isNotEmpty()) item {
                 Row {
