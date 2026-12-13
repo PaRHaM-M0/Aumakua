@@ -1,3 +1,23 @@
+# 1.2.0-beta.20 (code 22) — experimental anonymous stories; live Android CI passed, phone acceptance pending
+
+- Review no-user-login OSS at source level; identify the public viewer Socket.IO protocol rather than assuming that stories require the user's Instagram login. Bounded live requests transferred and ffprobe-validated a 3,999,128-byte MP4 and 47,370-byte JPEG for the supplied username.
+- Add a cookie-free anonymous stories client and correct the logged-out preview/browser login gates. Disclose the third-party service, allow username story browsing when the unrelated Instagram profile lookup failed, and set the reviewed media proxy referer in grid/download requests.
+- Treat service labels as provider identities, not Instagram IDs. Preserve stable local content selection without fake canonical media links. Explain exact linked-ID limitations and never silently substitute unrelated content in previews/batches.
+- Add real opt-in Android media acceptance: fetch the public story video and verify Android MediaExtractor video tracks. The initial gate correctly caught an opaque-ID parser error that mocked fixtures missed; final run49179326814 passed the full API29/API33 suites, including the live gate on both devices and two critical-class repetitions per API. Add bounded schema/credential-origin/protocol regressions.
+- Detect blank login DOM with bounded aggregate inspection and offer safe mobile/desktop WebView recreation. Do not claim this fixes the phone login or original profile-grid image failure; device rendering is still not phone acceptance.
+- No verified anonymous highlight transfer yet. Preserve the existing explicitly authorized account route; no default broken highlight endpoint, copied signing keys, TLS bypass or fabricated empty success.
+- Build source0b8a830; isolated trial package `com.aumakua.app.trial.b22`. Exact artifact identity/limitations: `research/beta20-delivery.fa.md`; source audit: `research/anonymous-story-oss-audit.md`.
+
+# 1.2.0-beta.19 (code 21) — experimental; rejected by phone acceptance
+
+- Subsequent phone feedback reports blank login, missing grid thumbnails and failing stories/highlights. Offline success below does not establish a working phone fix.
+- Keep account media GraphQL in the login browser's Chromium cookie store and UA; use current runtime operation IDs/providers when available and keep native identity/media fallback out of this path.
+- Resolve canonical ownerless highlights safely; complete search hits missing privacy metadata; check followed-private permission through browser profile data; retain the full highlight when a linked item is missing.
+- Correct simple/composite story-ID matching, media rendition validation, grid image fallbacks and completion feedback; use a shared glass header and a single-row details action layout.
+- Test browser-to-file story/highlight image and H264 video pipelines through media validation and MediaStore using intercepted responses. These are not live Instagram account tests.
+- CI 49171100568 passed unit tests, ARM64 APK/signature audit and API29/API33 device suites, with two extra passes of critical browser/media/navigation tests per device.
+- Isolated trial package `com.aumakua.app.trial.b21`; sign in within this build and explicitly approve account media access. Exact APK identity, artifact and evidence boundaries: `research/beta19-delivery.fa.md`.
+
 # 1.2.0-beta.18 (code 20) — experimental; authenticated phone acceptance pending
 
 - Preserve semantic Instagram highlight/story-media and carousel slide parameters; reject malformed reserved routes and validate shared-highlight owner hints.

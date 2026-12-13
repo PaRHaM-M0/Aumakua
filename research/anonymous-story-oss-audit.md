@@ -1,0 +1,122 @@
+# Anonymous Instagram story tools: source audit and live acceptance gates
+
+## Acceptance baseline
+
+The user's beta19 phone report takes precedence over the earlier green offline CI: the login form is blank, profile grid images are missing, and stories/highlights do not work. beta19 is **not an accepted fix**. A successful synthetic Chromium/media pipeline is not evidence that Instagram or an anonymous provider accepts the phone's real requests.
+
+The request is specifically to investigate public stories/highlights **without requiring the user's Instagram login**. That is a legitimate architecture to investigate. It must not be confused with the stronger, unproven assertion that every such service accesses Instagram without any server-side account, paid upstream or cache.
+
+## New live result: actual anonymous original video download
+
+The source-reviewed Socket.IO provider produced a real transfer in [run49175457559](https://github.com/PaRHaM-M0/Aumakua/actions/runs/49175457559), check `151275814349`:
+
+- No Instagram username/password, Instagram cookies, account session or copied signing keys were supplied.
+- Public lookup `realrudyreyes` returned **2 video story records**, each with image and video handles.
+- One original rendition transferred as **video/mp4, 3,999,128 bytes**, then passed `ffprobe` video-stream/dimension validation.
+- Its poster transferred as **image/jpeg, 47,370 bytes**, also passed `ffprobe` dimension validation.
+- Returned values are opaque service media handles, **not direct URLs**. The normal public download contract wraps them as a URL-encoded `url` parameter at `https://cdn.iqsaved.com/img2.php`. It serves both video and image despite the endpoint name.
+- The first protocol-only probe returned records but refused to fetch unreviewed/opaque values. A subsequent transfer attempt exposed a missing local ffprobe binary; that was an environment/validator error, **not a provider failure**. Installing ffmpeg explicitly yielded the result above. Earlier tentative transfer failures are superseded by this actual evidence.
+- This verifies current active stories for the supplied username in the CI environment. It does **not** prove retrieval of the historical, possibly expired story ID, Android phone acceptance, highlights, every account, or indefinite third-party availability.
+
+`AnonymousStories.kt` now independently implements the bounded public handshake/search flow and opaque handle resolution. The logged-out `SessionApi.activeStories` path no longer first depends on Instagram profile GraphQL. Signed-in/private paths remain unchanged, and refusal of an authenticated request never falls back to a third-party provider. `SessionStore` is never provided to this new client. Its requests disable redirects, automatic connection retries and credential forwarding, cap responses at2MB, limit polling and validate IDs/media origins. No empty list is accepted without explicit successful `user.reels` schema. Image/video missing renditions are errors, not falsely downloadable rows. Grid/download referers recognize only the exact reviewed proxy path.
+
+The profile browser now exposes a public-stories action even if the unrelated Instagram profile lookup failed, with a localized third-party disclosure. Highlights remain clearly unsupported by this new route; no endpoint is invented.
+
+Android compile/unit CI for source commit `baf07c5` succeeded in run49175689497. API29 device tests passed; API33 had one settings-navigation timing failure in `DeviceSmokeTest`, not a media/network success. The test now waits explicitly for the destination semantics rather than using a sleep. Seven new JVM tests cover anonymous handshake/ping, no credentials, refusals/redirects, private/missing renditions, unverified emptiness and safe proxy origins. An opt-in Android `AnonymousStoriesLiveTest` has been added locally and still needs its compiled/live-device check. It downloads bounded actual video bytes and checks Android `MediaExtractor` video tracks, not a mock.
+
+## Source-reviewed candidates
+
+Only source was read. Downloaded repositories were not installed or executed. Source snapshots are local-only under `.local/story-research/`. A repository description or recently updated metadata is not a working-network test.
+
+| Project / pinned revision | Actual implementation | Assessment |
+|---|---|---|
+| [CodeDotJS/instory](https://github.com/CodeDotJS/instory/blob/4e69b32d7bc544da42fb30a8a6886193584b8cb8/index.js) | GET `api.storiesig.com/stories/<username>`; reads `items[].image_versions2` / `video_versions` | MIT client, no end-user login. Depends entirely on an external StoriesIG backend; not an independent Instagram extractor. Source last pushed in 2018. |
+| [InvertedX/instory](https://github.com/InvertedX/instory/blob/f3e8aa410bddb5cc64ee6dc2e823c041cddfe733/lib/utils/api.dart) | Same backend, `/stories/<username>`, `/highlights/<username>`, `/highlight/<id>` | Actual source for a no-login user-facing stories/highlights app, but same unverified external dependency. |
+| [CodeDotJS/instories](https://github.com/CodeDotJS/instories/blob/778d481cb7ac598552e2325eed2763e36c7a60d1/cli.js) | CLI delegates to npm `instory` | Not an independent second extraction technique. |
+| [noohgnas-dev/storiesig](https://github.com/noohgnas-dev/storiesig/blob/7b655f5daaf741d912c4726816f62768f7fd93f8/storiesig.py) | `storiesig.info/api/ig/userInfoByUsername/...`, then `/stories/<pk>`; highlight HTML parsing | No end-user login, but external proxy dependency and unsafe `verify=False`; do not copy its TLS weakening. |
+| [gkfeed/parser](https://github.com/gkfeed/parser/blob/e6f41f97bcf68fe343121b0463e2f79278e773a3/app/parsers/stories/selenium.py), [page controller](https://github.com/gkfeed/parser/blob/e6f41f97bcf68fe343121b0463e2f79278e773a3/app/parsers/stories/page.py) | Normal Selenium browser loads `anonyig.com/en/iganony/`, fills public username, selects Stories, waits for visible `.profile-media-list__item a.download-btn[href]` | MIT, strongest source-level model found for a browser-mediated no-user-login provider. Correctly distinguishes `empty_unverified`, disabled tab, loader, service errors and media links. Backend is still AnonyIG, not open-sourced Instagram access. No live media success established here. |
+| [noaribote/Instagram-Data-Viewer](https://github.com/noaribote/Instagram-Data-Viewer/blob/e68e027d60d4f254acaad3644ff9b7b83bbcfebb/services/save--storiesig.py) | Playwright opens StoriesIG; fills search, switches tabs and extracts download anchors | Another browser-mediated approach, not an independent backend. License metadata is `NOASSERTION`; audit exact license before reuse. |
+| [Ivenaccip/Instanavigation](https://github.com/Ivenaccip/Instanavigation/blob/4c8a2696df9ae0c980b5663cd61c9335c60bbcbc/stories.py) | Selenium opens `instanavigation.com/user-profile/<username>/`; GUI automation saves media | No user IG login in this path, but brittle third-party UI/desktop mouse automation; no declared license in API metadata. Do not port the GUI automation as an Android extraction engine. |
+| [worknaw/storiesig](https://github.com/worknaw/storiesig/blob/6b6ffbcaeec6b0cc06ab4e58f3f9c757ed4f0b65/server.js) | Express wrapper sends server-side `process.env.IG_COOKIE` to Instagram | Demonstrates precisely how a site can be login-free for the visitor while its server uses a logged-in account. Not a cookie-free/self-contained Android solution. |
+| [kaex/insta-story](https://github.com/kaex/insta-story/blob/766b73af602155df8fc932a8eef52e878834103f/class.instagram.php), [README](https://github.com/kaex/insta-story/blob/766b73af602155df8fc932a8eef52e878834103f/README.md) | Reads `cookie.txt`; README explicitly requires logging in and exporting cookies | The description says anonymous, but the source/instructions require a session. Not a no-login replacement. |
+| [Instaloader](https://github.com/instaloader/instaloader/blob/1edcfb49130506d222d53ea283ae94334f99252c/instaloader/instaloader.py) | `get_stories` and `get_highlights` have `_requires_login` | Strong maintained extractor, but not an answer to the no-login requirement for these surfaces. |
+| [instagram-php-scraper](https://github.com/postaddictme/instagram-php-scraper/blob/e7a77e13a82a78f504d000a0131b324153f4aea4/examples/getStories.php), [highlights example](https://github.com/postaddictme/instagram-php-scraper/blob/e7a77e13a82a78f504d000a0131b324153f4aea4/examples/getHighlights.php) | Both examples explicitly call `login()` | Not a no-login stories/highlights solution. |
+| [guapier/AnonyIG](https://github.com/guapier/AnonyIG/tree/5c2161f56d5eb0d4066a4fbe6077a9e72363e970) | External AnonyIG API client and dynamic signature-key extraction; documented features are user info/posts/post detail | No declared license; no demonstrated stories/highlights support in its API module. No copied keys, signature extraction or TLS impersonation was executed/integrated. Not accepted as a solution based on its name. |
+
+Other candidate README/code checks included `naer2/instagramStoryDownloader` (configured login), `dvingerh/PyInstaStories` (username/password or existing session), and `drawrowfly/instagram-scraper` (no-login post/profile marketing does not establish anonymous story support).
+
+## Live checks, not repository claims
+
+Scripts are original, bounded diagnostics in this repository:
+
+- `tools/anonymous_story_probe.py`: fixed public samples, no Instagram account, no copied service secrets, no certificate disabling, no proxy rotation, no arbitrary input, same-origin redirects only, aggregate schema/status output only.
+- `tools/anonymous_story_browser_probe.py`: ordinary Chromium, no stealth patches, credentials, CAPTCHA interaction or signature reverse engineering. Uses reviewed public page selectors. HTTP 401/403/429 or a displayed challenge stops that service. A media success requires actual bytes plus ffprobe validation, not just an HTTP200 page or an anchor.
+
+First HTTP run [49174026280](https://github.com/PaRHaM-M0/Aumakua/actions/runs/49174026280), diagnostic job `151271243055`:
+
+- Legacy `api.storiesig.com` story request: transport failure.
+- Legacy `storiesig.info/api/ig/...` profile request: HTTP403.
+- `anonyig.com/` entry: stopped on redirect/challenge boundary; not evidence of media access.
+- Official Instagram login/profile HTML: HTTP429 from this CI environment. This does **not** prove the user's phone has the same cause, and does not prove Instagram always requires login.
+
+First browser run [49174406190](https://github.com/PaRHaM-M0/Aumakua/actions/runs/49174406190), job `151272459003`:
+
+- AnonyIG and StoriesIG: no search field/media links found at inspection time.
+- Instanavigation: browser timeout.
+- None produced a validated media download. The initial browser probe inspected immediately after navigation; a follow-up adds bounded hydration waiting and main-document HTTP statuses before drawing a conclusion.
+
+Follow-up [49174532588](https://github.com/PaRHaM-M0/Aumakua/actions/runs/49174532588), job `151272859771`:
+
+- AnonyIG ordinary Chromium main document returned **HTTP451**; no search form/media proof. This is a refusal, not a reason to introduce proxies or stealth.
+- StoriesIG main document returned HTTP200, but the bounded wait did not find the reviewed public search/download UI.
+- Instanavigation navigation timed out.
+- Instagram login/profile HTTP fetches returned HTTP200 with a password input in the HTML. This supersedes the earlier CI429 as a description of this particular later request, but still says nothing about successful rendering or authentication on the user's phone. The broad `has_challenge` string scan includes script text and is not a confirmed visible CAPTCHA.
+- **That follow-up produced no validated media file.** Later Socket.IO checks did, as recorded at the top. Operational CI success for the diagnostic script alone is not extraction success.
+
+A later source review found [skyhong2002/chumei](https://github.com/skyhong2002/chumei/blob/ab228487cb941a1ae71d867714f563ded72a27c2/scripts/story_viewers.py), MIT. Its `InstaStoriesViewer` client uses a normal anonymous `/connect/` token and Engine.IO/Socket.IO polling to request `serverType: stories` from `insta-stories-viewer.com`. This is distinct from both Instagram account GraphQL and the old StoriesIG endpoints. Its normalized output is an image/thumbnail story feed: that code alone is **not proof of original video downloads or highlight support**. Its other provider's dynamic signature-key extraction was not run or integrated.
+
+`tools/anonymous_story_socket_probe.py` independently checks the public handshake/search flow once, with bounded polling, in-memory service-only cookies, no copied keys, no tokens/URLs in logs and actual media validation if a served rendition is returned. Run `49174886591` returned 2 video records with opaque handles. Follow-up metadata run49175156785 confirmed image/video fields. Run49175300679's transfer was inconclusive;49175388167 exposed missing ffprobe. Actual validated transfer is recorded at the top of this report.
+
+## Implementation conclusion
+
+The research does find real no-Instagram-login client approaches. The viable **architecture** is a clearly disclosed public-provider adapter using its ordinary public protocol (browser UI where needed, or the now-validated public Socket.IO flow), not another account-required Instagram GraphQL call labeled anonymous.
+
+Acceptance requirements for integrating such a provider:
+
+1. Show which external service receives the public username/link. Keep anonymous provider mode separate from account mode; do not silently transmit saved Instagram cookies, account IDs, tokens or account-only content.
+2. Use the provider's ordinary public UI/session flow. Do not copy exposed keys, disable TLS validation, solve CAPTCHAs, rotate proxies or hide a refusal with retries.
+3. Verify the requested profile and the active Stories/Highlights surface before consuming download links. A cover, post grid, empty loader or subscription/error page is not a story result.
+4. Keep the complete collection and media identity; reject unverified empty results. Expired stories are not evidence of an extraction regression or success.
+5. Allow only reviewed HTTPS media/download hosts, preserve served signed URLs, validate bytes and decoded image/video content, and keep source provenance in the result.
+6. Require at least one **live**, public image story and video story transfer, highlight discovery plus a multi-item highlight, and a phone rendering/transfer test before calling this a working replacement.
+
+No broken legacy endpoint was integrated as a new default, and no new release should be represented as fixing anonymous downloads without that live acceptance evidence.
+
+## Additional highlight-specific source research
+
+- [Mohammad-Momeni/InstaStore@114b4b8c2980ec0d0e48f51e90150af2ec53a57a](https://github.com/Mohammad-Momeni/InstaStore/blob/114b4b8c2980ec0d0e48f51e90150af2ec53a57a/main.py), AGPL-3.0: issues an ordinary public Stealthgram session at `/`, then sends `highlight/get_stories` (IDs) or `user/get_highlights` (owner ID) in JSON to `/api/apiData`. This is a meaningful no-end-user-login highlight mechanism, not an Instagram session. No source code was reused. Independent, bounded `tools/anonymous_highlight_probe.py` was run against the supplied highlight in49175777919; the public origin failed transport (`URLError`) before a verified highlight response or bytes. No cookies, response bodies or full media URLs were logged. This cannot be reported as working highlight support.
+- [mpython77/instaharvest_v2@244ef12a26d61be6407a9f3edc149e2bd7241387](https://github.com/mpython77/instaharvest_v2/blob/244ef12a26d61be6407a9f3edc149e2bd7241387/instaharvest_v2/anon_client.py), MIT: `public.get_highlights` delegates to anonymous mobile `/highlights/{id}/highlights_tray/`. It returns highlight covers/count metadata, not demonstrated original highlight media bytes. No package executed or protection-impersonation code adopted.
+- `yannklein/bicycle-map/utils/getInstaHighlights.js` delegates to a paid RapidAPI/RocketAPI endpoint and embeds an API credential. That credential was not used, copied into tracked files or sent in any request. Not a freely usable no-login backend.
+- [zanegiluyy-maker/Scraper-By-Zane](https://github.com/zanegiluyy-maker/Scraper-By-Zane/blob/main/igstalkScraper.js) independently corroborates the public Socket.IO service and `/img2.php` proxy for both opaque video and image handles; no code reused.
+
+## Real Android gate found a material provider-identity difference
+
+Run49176559458 built beta20/code22 but **failed both Android live gates** with `viewer-id`. This was deliberately not released as a successful fix. All74 methods ran; the only failure was the real public-service identity parser. Diagnostics49177256502 and49177356210 established that the provider returns random seven-character opaque labels for records, not Instagram decimal IDs. Those labels must **not** be base64-converted into fake Instagram story IDs.
+
+The implementation now keeps a namespaced provider identity. It uses a SHA256 of the served stable rendition filename where available (otherwise the opaque media handle) for local selection/deduplication, never for claiming an original Instagram identity. The underlying source permalink is the real username story-tray URL; an explicitly app-local `aumakua_public_story` fragment carries only the local content key. The parser validates this fragment's syntax and only preserves it for that tray path. Other tracker/fragment stripping, supplied numeric story IDs, highlight selection/owner and slide5 remain unchanged.
+
+A pasted numeric story link cannot be matched to this provider's opaque records. The UI explains this and offers current provider-served stories as a **separate explicit action**, never silently downloads a different item or calls an unverified identity expired. Batch resolution also fails closed instead of substituting unrelated records. Highlight extraction is still not provided by this route.
+
+Source96b4e92 is under live Android test in run49177644784. Compilation/device outcomes remain pending at the time this section was written; the earlier APKs are not final verified artifacts.
+
+Additional attribution diagnostic49177683689 verified that public `user-info` returns the exact requested `realrudyreyes` username and explicit `is_private=false`. Its account `id` also differs from the supplied original numeric owner ID, so it too must be treated as provider-scoped, not used as an Instagram owner hint. The probe did not log the account ID, cookies, tokens or full media URLs. This verifies the provider's own attribution, not an independent Instagram account validation or the recency of records (no `taken_at` was supplied).
+
+Attribution follow-up49177817694 additionally confirmed that the **story response itself** contains the exact username, explicit Boolean `is_private=false`, and the same stable rendition filenames despite changing seven-character labels. The runtime parser now requires those owner/privacy fields to match, not just a successful `reels` array. Source746e33f is the final candidate scheduled for a fresh complete live Android run; no success is presumed.
+
+## Final verified candidate, not complete task acceptance
+
+[Run49179326814](https://github.com/PaRHaM-M0/Aumakua/actions/runs/49179326814), source **0b8a83046b385e7054ba742ed776a702574ac3dc**, passed unit tests, ARM64 build/audit, complete API29/API33 suites and two repeated critical-class suites per API. `AnonymousStoriesLiveTest` executed without skipping on **both** APIs and transferred the public video through the actual Kotlin client, then validated Android MediaExtractor video tracks. This is materially stronger than the earlier Python-only/fixture evidence, but it is not a user's phone, not full frame decoding, not an original numeric-ID match and not anonymous highlight acceptance.
+
+Run49178244655 had already passed the real live transfer on both APIs, but API33 failed the settings UI test; the final run waits for removal of the outgoing batch destination before selecting a root tab, uses unmerged quality semantics and asserts the selected tab/quality dimensions. It did not suppress the failing test or remove assertions. API29/API33 are now both green.
+
+Beta20/code22 is available as an explicitly limited experimental public-stories build. Exact source/APK/signature/artifact identity and user instructions are in `beta20-delivery.fa.md`. **Anonymous highlights, the original numeric story target, phone login and original post-grid images remain unverified/unresolved. Do not describe the whole task as done or assert90% confidence in those surfaces.**
