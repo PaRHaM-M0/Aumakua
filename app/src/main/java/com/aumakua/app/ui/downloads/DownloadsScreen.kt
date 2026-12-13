@@ -318,7 +318,7 @@ private fun TaskCard(
                 }
             }
             if (task.transferredBytes > 0) Text(
-                size(task.transferredBytes) + if (task.state == "RUNNING" && task.kind != "EXTERNAL" && task.transferTotalBytes > 0)
+                size(task.transferredBytes) + if (task.state == "RUNNING" && task.transferTotalBytes >= task.transferredBytes && task.transferTotalBytes > 0)
                     " / ${size(task.transferTotalBytes)}" else "",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 

@@ -70,7 +70,9 @@ fun HomeScreen(
     onOpenDownloads: () -> Unit,
 ) {
     val context = LocalContext.current
-    var linkValue by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue("")) }
+    var linkValue by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = androidx.compose.ui.text.input.TextFieldValue.Saver) {
+        mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(""))
+    }
     var linkFocused by remember { mutableStateOf(false) }
     val link = linkValue.text
     fun replaceLink(value: String) {
@@ -122,7 +124,7 @@ fun HomeScreen(
             .padding(bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(stringResource(R.string.nav_home), style = MaterialTheme.typography.headlineLarge,
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.testTag("home-title"))
         InstagramDiscoverySection(container, onPreview, onOpenDownloads)

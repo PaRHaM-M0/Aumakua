@@ -22,7 +22,10 @@ fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle
     Box(Modifier.fillMaxWidth().aspectRatio(1f).testTag("profile-post-tile")
         .background(MaterialTheme.colorScheme.surfaceVariant)
         .combinedClickable(onClick = onOpen, onLongClick = onToggle)) {
-        AsyncImage(post.thumbUrl ?: post.items.firstOrNull { it.imageUrl != null }?.imageUrl,
+        AsyncImage(coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+            .data(post.thumbUrl ?: post.items.firstOrNull { it.imageUrl != null }?.imageUrl)
+            .addHeader("User-Agent", com.aumakua.app.engine.Http.WEB_USER_AGENT)
+            .addHeader("Referer", "https://www.instagram.com/").build(),
             post.caption?.take(80) ?: post.ownerUsername, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Checkbox(selected, { onToggle() }, Modifier.align(Alignment.TopStart).size(36.dp).testTag("profile-post-select"))
         val icon = when {

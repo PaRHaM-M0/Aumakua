@@ -62,6 +62,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -110,13 +112,13 @@ fun PreviewScreen(
     var showQualityNote by remember { mutableStateOf(false) }
 
     LaunchedEffect(url) { vm.load() }
-    com.aumakua.app.ui.components.PageReloadEffect(state is PreviewViewModel.State.Loading) { vm.load() }
+    com.aumakua.app.ui.components.PageReloadEffect(state is PreviewViewModel.State.Loading) { vm.load(force = true) }
     LaunchedEffect(url, state is PreviewViewModel.State.Loaded) {
         val loaded = state as? PreviewViewModel.State.Loaded
         if (loaded != null) showDetails = loaded.post.type != com.aumakua.app.engine.PostType.HIGHLIGHT
     }
     LaunchedEffect(started) {
-        if (started) onDownloadStarted()
+        if (started) { vm.acknowledgeStarted(); onDownloadStarted() }
     }
 
     val copyCaptionLabel = stringResource(R.string.preview_copy_caption)
@@ -209,6 +211,7 @@ fun PreviewScreen(
 
                 is PreviewViewModel.State.Loaded -> LoadedContent(
                     post = s.post,
+                    initialItem = com.aumakua.app.engine.LinkParser.initialItem(url, s.post.items),
                     container = container,
                     selectionMode = selectionMode,
                     selected = selected,
@@ -258,6 +261,7 @@ fun PreviewScreen(
 @Composable
 private fun LoadedContent(
     post: PostInfo,
+    initialItem: Int?,
     container: AppContainer,
     selectionMode: Boolean,
     selected: Set<Int>,
@@ -282,8 +286,6 @@ private fun LoadedContent(
                 .padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
-                com.aumakua.app.engine.ThumbnailMedia.from(post))
             if (selectionMode) {
                 Text(
                     stringResource(R.string.preview_selected_count, selected.size),
@@ -313,10 +315,18 @@ private fun LoadedContent(
             ) {
                 items(post.items, key = { it.index }) { item ->
                     val isSelected = item.index in selected
+                    val bringIntoView = remember { BringIntoViewRequester() }
+                    LaunchedEffect(initialItem) {
+                        if (item.index == initialItem) {
+                            androidx.compose.runtime.withFrameNanos { }
+                            bringIntoView.bringIntoView()
+                        }
+                    }
                     Box(
                         Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
+                            .bringIntoViewRequester(bringIntoView)
                             .clip(RoundedCornerShape(10.dp))
                             .combinedClickable(
                                 onClick = { onTap(item.index) },
@@ -417,6 +427,8 @@ private fun LoadedContent(
                             locale = locale,
                             onCopyCaption = onCopyCaption,
                             onOpenUrl = onOpenUrl,
+                            extraActions = { com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
+                                com.aumakua.app.engine.ThumbnailMedia.from(post)) },
                         )
                     }
                 }
@@ -460,6 +472,7 @@ private fun LoadedContent(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun DetailsContent(
     post: PostInfo,
@@ -467,6 +480,7 @@ internal fun DetailsContent(
     locale: Locale,
     onCopyCaption: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
+    extraActions: @Composable () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -509,7 +523,8 @@ internal fun DetailsContent(
         post.mediaId?.let { DetailRow(stringResource(R.string.preview_post_id, it)) }
 
         if (post.ownerUsername.isNotBlank()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { onOpenUrl(post.ownerUrl) }) {
                     Text("@${post.ownerUsername}")
                 }
@@ -518,7 +533,10 @@ internal fun DetailsContent(
                         Text(stringResource(R.string.preview_open_post))
                     }
                 }
+                extraActions()
             }
+        } else {
+            extraActions()
         }
 
         if (settings.showStats) {

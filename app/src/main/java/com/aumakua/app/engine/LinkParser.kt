@@ -7,85 +7,84 @@ package com.aumakua.app.engine
 object LinkParser {
 
     sealed class Parsed {
-        data class Post(val code: String, val kind: Kind) : Parsed() {
+        data class Post(val code: String, val kind: Kind, val initialItem: Int? = null) : Parsed() {
             enum class Kind { P, REEL, TV }
         }
 
         data class Story(val username: String, val mediaId: String?) : Parsed()
-        data class Highlight(val highlightId: String, val username: String?) : Parsed()
+        data class Highlight(val highlightId: String, val username: String?, val mediaId: String? = null, val ownerId: String? = null) : Parsed()
         data class Profile(val username: String) : Parsed()
         data class Share(val token: String) : Parsed()
         data object Invalid : Parsed()
     }
 
-    private val URL_REGEX = Regex(
-        """https?://(?:www\.)?(?:instagram\.com|instagr\.am)/[^\s<>"']+""",
-        RegexOption.IGNORE_CASE,
-    )
-
-    private val POST_REGEX = Regex(
-        """instagram\.com/(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val STORY_REGEX = Regex(
-        """instagram\.com/stories/([A-Za-z0-9_.]+)/(\d+)""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val HIGHLIGHT_REGEX = Regex(
-        """instagram\.com/stories/highlights/(\d+)""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val PROFILE_REGEX = Regex(
-        """instagram\.com/([A-Za-z0-9_.]+)/?(?:\?.*)?$""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val SHARE_REGEX = Regex(
-        """instagram\.com/share/([A-Za-z0-9_-]+)""",
-        RegexOption.IGNORE_CASE,
-    )
+    private val URL_REGEX = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
     private val USERNAME_BARE_REGEX = Regex("""^@?([A-Za-z0-9_.]{1,30})$""")
+    private val hosts = setOf("instagram.com", "www.instagram.com", "instagr.am", "www.instagr.am")
+    private val reserved = setOf("p", "reel", "reels", "tv", "stories", "s", "share", "explore", "direct", "about", "accounts", "graphql", "api")
 
-    /** Extracts the first Instagram URL from arbitrary pasted text. */
-    fun extractUrl(text: String): String? =
-        ServiceLinks.parse(text)?.url ?: URL_REGEX.find(text)?.value?.trim()?.trimEnd(',', '.', ';', ')')
-            ?.substringBefore('?')?.substringBefore('#')?.trimEnd('/')
-            ?.replaceFirst(Regex("https?://(?:www\\.)?(?:instagram\\.com|instagr\\.am)/", RegexOption.IGNORE_CASE),
-                "https://www.instagram.com/")
+    /** Keep only semantic selection parameters; never discard them with tracking data. */
+    fun extractUrl(text: String): String? {
+        ServiceLinks.parse(text)?.let { return it.url }
+        val candidate = URL_REGEX.find(text)?.value?.trimEnd(',', '.', ';', ')', ']') ?: return null
+        val uri = runCatching { java.net.URI(candidate) }.getOrNull() ?: return null
+        if (uri.host?.lowercase() !in hosts || uri.userInfo != null || uri.port != -1) return null
+        val path = uri.rawPath.orEmpty().trimEnd('/')
+        val query = query(uri)
+        val semantic = buildList {
+            query["img_index"]?.toIntOrNull()?.takeIf { it > 0 }?.let { add("img_index=$it") }
+            query["story_media_id"]?.takeIf { it.matches(Regex("[0-9]{1,24}(?:_[0-9]{1,24})?")) }
+                ?.let { add("story_media_id=$it") }
+        }.joinToString("&")
+        return "https://www.instagram.com$path" + if (semantic.isEmpty()) "" else "?$semantic"
+    }
+
+    private fun query(uri: java.net.URI): Map<String, String> = uri.rawQuery.orEmpty().split('&').mapNotNull {
+        if ('=' !in it) null else runCatching {
+            java.net.URLDecoder.decode(it.substringBefore('='), "UTF-8") to
+                java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8")
+        }.getOrNull()
+    }.toMap()
 
     fun parse(input: String): Parsed {
-        if (ServiceLinks.parse(input) != null) return Parsed.Invalid // separate provider dispatch
-        val url = extractUrl(input) ?: run {
-            // Bare username is handled by the caller (username browse flow).
-            return Parsed.Invalid
-        }
-        // Order matters: highlights before stories (both live under /stories/).
-        HIGHLIGHT_REGEX.find(url)?.let { m ->
-            return Parsed.Highlight(m.groupValues[1], null)
-        }
-        STORY_REGEX.find(url)?.let { m ->
-            return Parsed.Story(m.groupValues[1], m.groupValues[2])
-        }
-        POST_REGEX.find(url)?.let { m ->
-            val code = m.groupValues[1]
-            val kind = when (m.groupValues[0].substringAfter("instagram.com/").substringBefore('/').lowercase()) {
-                "reel", "reels" -> Parsed.Post.Kind.REEL
-                "tv" -> Parsed.Post.Kind.TV
-                else -> Parsed.Post.Kind.P
+        if (ServiceLinks.parse(input) != null) return Parsed.Invalid
+        val uri = extractUrl(input)?.let { runCatching { java.net.URI(it) }.getOrNull() } ?: return Parsed.Invalid
+        val parts = uri.path.trim('/').split('/')
+        val query = query(uri)
+        val media = query["story_media_id"]?.split('_')
+        val numeric = Regex("[0-9]{1,24}")
+        fun highlight(id: String): Parsed = if (numeric.matches(id))
+            Parsed.Highlight(id, null, media?.firstOrNull(), media?.getOrNull(1)) else Parsed.Invalid
+        return when {
+            parts.size == 2 && parts[0] == "s" -> {
+                val token = parts[1]
+                if (token.length !in 1..512 || !token.matches(Regex("[A-Za-z0-9_-]+={0,2}"))) return Parsed.Invalid
+                val decoded = runCatching { String(java.util.Base64.getUrlDecoder().decode(token), Charsets.UTF_8) }.getOrNull()
+                    ?: return Parsed.Invalid
+                if (!decoded.startsWith("highlight:")) Parsed.Invalid else highlight(decoded.removePrefix("highlight:"))
             }
-            return Parsed.Post(code, kind)
-        }
-        SHARE_REGEX.find(url)?.let { m ->
-            return Parsed.Share(m.groupValues[1])
-        }
-        PROFILE_REGEX.find(url)?.let { m ->
-            val username = m.groupValues[1].substringBefore('?')
-            if (username.isNotBlank() &&
-                username.lowercase() !in setOf("p", "reel", "reels", "tv", "stories", "share", "explore", "direct", "about")
-            ) {
-                return Parsed.Profile(username)
+            parts.size == 3 && parts[0] == "stories" && parts[1] == "highlights" -> highlight(parts[2])
+            parts.size == 3 && parts[0] == "stories" && looksLikeUsername(parts[1]) != null && numeric.matches(parts[2]) ->
+                Parsed.Story(parts[1], parts[2])
+            parts.size == 2 && parts[0].lowercase() in setOf("p", "reel", "reels", "tv") && parts[1].matches(Regex("[A-Za-z0-9_-]+")) -> {
+                val kind = when (parts[0].lowercase()) {
+                    "reel", "reels" -> Parsed.Post.Kind.REEL
+                    "tv" -> Parsed.Post.Kind.TV
+                    else -> Parsed.Post.Kind.P
+                }
+                Parsed.Post(parts[1], kind, query["img_index"]?.toIntOrNull()?.takeIf { it > 0 })
             }
+            parts.size == 2 && parts[0] == "share" && parts[1].matches(Regex("[A-Za-z0-9_-]+")) -> Parsed.Share(parts[1])
+            parts.size == 1 && looksLikeUsername(parts[0]) != null && parts[0].lowercase() !in reserved -> Parsed.Profile(parts[0])
+            else -> Parsed.Invalid
         }
-        return Parsed.Invalid
+    }
+
+    /** Initial visible item only; never a download-selection filter. */
+    fun initialItem(input: String, items: List<MediaItem>): Int? = when (val parsed = parse(input)) {
+        is Parsed.Post -> parsed.initialItem?.takeIf { requested -> items.any { it.index == requested } }
+        is Parsed.Highlight -> parsed.mediaId?.let { id -> items.firstOrNull { it.mediaId?.substringBefore('_') == id }?.index }
+        else -> null
     }
 
     fun looksLikeUsername(text: String): String? =

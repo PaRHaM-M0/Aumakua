@@ -134,7 +134,7 @@ fun AumakuaAppUi(
 
     fun selectRoot(route: String) {
         navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) { inclusive = false }
+            popUpTo(navController.graph.findStartDestination().id) { inclusive = route == Routes.HOME }
             launchSingleTop = true
             // Never restore a nested preview/download stack as the Home destination.
             restoreState = false
@@ -185,7 +185,7 @@ fun AumakuaAppUi(
                 val raw = entry.arguments?.getString("url").orEmpty()
                 if (com.aumakua.app.engine.ServiceLinks.parse(raw) != null) {
                     com.aumakua.app.ui.preview.ExternalPreviewScreen(container, raw,
-                        onBack = { navController.popBackStack() }, onDownloads = { selectRoot(Routes.DOWNLOADS) }, onSearch = ::search)
+                        onBack = { navController.popBackStack() }, onDownloads = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } }, onSearch = ::search)
                 } else PreviewScreen(
                     container = container,
                     url = raw,
@@ -193,7 +193,7 @@ fun AumakuaAppUi(
                     onOpenMonitorPrefilled = { username ->
                         navController.navigate("profile/$username")
                     },
-                    onDownloadStarted = { selectRoot(Routes.DOWNLOADS) }, onSearch = ::search,
+                    onDownloadStarted = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } }, onSearch = ::search,
                 )
             }
             composable("profile/{username}", arguments = listOf(navArgument("username") { type = NavType.StringType })) { entry ->
@@ -202,18 +202,18 @@ fun AumakuaAppUi(
                     onLogin = { navController.navigate(Routes.LOGIN) },
                     onPreview = ::search,
                     onMonitor = { MonitorPrefilledHolder.username.value = it; navController.navigate(Routes.MONITOR) },
-                    onDownloads = { selectRoot(Routes.DOWNLOADS) })
+                    onDownloads = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } })
             }
             composable("batch") {
                 com.aumakua.app.ui.batch.BatchScreen(container, onBack = { navController.popBackStack() },
-                    onQueued = { selectRoot(Routes.DOWNLOADS) })
+                    onQueued = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } })
             }
             composable("collections") {
                 BrowserScreen(container, null, onBack = { navController.popBackStack() },
                     onLogin = { navController.navigate(Routes.LOGIN) },
                     onPreview = ::search,
                     onMonitor = { MonitorPrefilledHolder.username.value = it; navController.navigate(Routes.MONITOR) },
-                    onDownloads = { selectRoot(Routes.DOWNLOADS) })
+                    onDownloads = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } })
             }
             composable(Routes.DOWNLOADS) {
                 DownloadsScreen(container = container)
@@ -235,7 +235,7 @@ fun AumakuaAppUi(
                     pageId = entry.arguments?.getLong("pageId") ?: -1L,
                     onBack = { navController.popBackStack() },
                     onOpenLogin = { navController.navigate(Routes.LOGIN) },
-                    onDownloadStarted = { selectRoot(Routes.DOWNLOADS) },
+                    onDownloadStarted = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } },
                 )
             }
             composable(
@@ -275,7 +275,7 @@ fun AumakuaAppUi(
     }
     // Register after NavHost so root Back policy takes priority over its saved stack.
     BackHandler(enabled = currentRoute != Routes.HOME && tabs.any { it.route == currentRoute }) {
-        selectRoot(Routes.HOME)
+        if (!navController.popBackStack()) selectRoot(Routes.HOME)
     }
 
 }

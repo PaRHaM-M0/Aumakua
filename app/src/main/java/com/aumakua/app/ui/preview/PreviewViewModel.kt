@@ -40,8 +40,10 @@ class PreviewViewModel(
 
     private var loadJob: kotlinx.coroutines.Job? = null
 
-    fun load() {
-        if (loadJob?.isActive == true) return
+    fun acknowledgeStarted() { _started.value = false }
+
+    fun load(force: Boolean = false) {
+        if (loadJob?.isActive == true || !force && _state.value is State.Loaded) return
         _state.value = State.Loading
         loadJob = viewModelScope.launch {
             _state.value = withContext(Dispatchers.IO) { resolve() }
@@ -120,6 +122,8 @@ class PreviewViewModel(
         // Show the whole highlight as one collection so the user can pick items.
         val items = media.flatMap { p -> p.items.map { it.copy(mediaId = it.mediaId ?: p.mediaId) } }
             .mapIndexed { i, item -> item.copy(index = i + 1) }
+        if (parsed.mediaId != null && items.none { it.mediaId?.substringBefore('_') == parsed.mediaId })
+            return State.Failed(AppError.NotFound)
         val first = media.first()
         return State.Loaded(
             first.copy(

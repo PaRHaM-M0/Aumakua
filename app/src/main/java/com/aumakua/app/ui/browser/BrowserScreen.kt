@@ -28,9 +28,35 @@ import com.aumakua.app.engine.SessionApi
 import com.aumakua.app.ui.components.errorMessage
 import com.aumakua.app.work.DownloadLauncher
 import com.aumakua.app.work.DownloadWorker
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+internal class BrowserRetainedState : androidx.lifecycle.ViewModel() {
+    var profile by mutableStateOf<SessionApi.Profile?>(null)
+    var posts by mutableStateOf(emptyList<PostInfo>())
+    var highlights by mutableStateOf(emptyList<SessionApi.Highlight>())
+    var collections by mutableStateOf(emptyList<SessionApi.SavedCollection>())
+    var selected by mutableStateOf(emptySet<Int>())
+    var busy by mutableStateOf(false)
+    var fetchGeneration by mutableIntStateOf(0)
+    var retryAppend by mutableStateOf(false)
+    var retryCursor by mutableStateOf<String?>(null)
+    var nextPostsCursor by mutableStateOf<String?>(null)
+    val visitedPostCursors = mutableSetOf<String>()
+    var fetchJob by mutableStateOf<kotlinx.coroutines.Job?>(null)
+    var error by mutableStateOf<AppError?>(null)
+    var tab by mutableStateOf("posts")
+    var collectionId by mutableStateOf<String?>(null)
+    var collectionName by mutableStateOf("")
+    var avatarOpen by mutableStateOf(false)
+    var qualityOpen by mutableStateOf(false)
+    var qualityChoices by mutableStateOf(emptyMap<String, Int>())
+    var loggedIn by mutableStateOf(false)
+    var initialized = false
+    var viewerId: String? = null
+}
 
 /** Profile and saved-collection browser. Public profile/posts are attempted without login;
  * protected endpoints are only requested after the user chooses that content type. */
@@ -45,28 +71,29 @@ fun BrowserScreen(
     onMonitor: (String) -> Unit,
     onDownloads: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var profile by remember(username) { mutableStateOf<SessionApi.Profile?>(null) }
-    var posts by remember(username) { mutableStateOf(emptyList<PostInfo>()) }
-    var highlights by remember(username) { mutableStateOf(emptyList<SessionApi.Highlight>()) }
-    var collections by remember { mutableStateOf(emptyList<SessionApi.SavedCollection>()) }
-    var selected by remember(username) { mutableStateOf(emptySet<Int>()) }
-    var busy by remember(username) { mutableStateOf(false) }
-    var fetchGeneration by remember(username) { mutableIntStateOf(0) }
-    var retryAppend by remember(username) { mutableStateOf(false) }
-    var retryCursor by remember(username) { mutableStateOf<String?>(null) }
-    var nextPostsCursor by remember(username) { mutableStateOf<String?>(null) }
-    val visitedPostCursors = remember(username) { mutableSetOf<String>() }
-    var fetchJob by remember(username) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var error by remember { mutableStateOf<AppError?>(null) }
-    var tab by remember { mutableStateOf("posts") }
-    var collectionId by remember { mutableStateOf<String?>(null) }
-    var collectionName by remember { mutableStateOf("") }
-    var avatarOpen by remember(username) { mutableStateOf(false) }
-    var qualityOpen by remember(username) { mutableStateOf(false) }
-    var qualityChoices by remember(username) { mutableStateOf(emptyMap<String, Int>()) }
+    val retained: BrowserRetainedState = androidx.lifecycle.viewmodel.compose.viewModel()
+    val scope = retained.viewModelScope
+    var profile by retained::profile
+    var posts by retained::posts
+    var highlights by retained::highlights
+    var collections by retained::collections
+    var selected by retained::selected
+    var busy by retained::busy
+    var fetchGeneration by retained::fetchGeneration
+    var retryAppend by retained::retryAppend
+    var retryCursor by retained::retryCursor
+    var nextPostsCursor by retained::nextPostsCursor
+    val visitedPostCursors = retained.visitedPostCursors
+    var fetchJob by retained::fetchJob
+    var error by retained::error
+    var tab by retained::tab
+    var collectionId by retained::collectionId
+    var collectionName by retained::collectionName
+    var avatarOpen by retained::avatarOpen
+    var qualityOpen by retained::qualityOpen
+    var qualityChoices by retained::qualityChoices
     fun key(post: PostInfo, index: Int) = "${post.mediaId ?: post.permalink}:$index"
-    var loggedIn by remember { mutableStateOf(container.session.isLoggedIn()) }
+    var loggedIn by retained::loggedIn
     val sessionLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(sessionLifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -195,7 +222,6 @@ fun BrowserScreen(
         }
     }
 
-    DisposableEffect(username) { onDispose { fetchJob?.cancel() } }
 
     if (avatarOpen) AlertDialog(onDismissRequest = { avatarOpen = false },
         title = { Text(stringResource(R.string.profile_avatar_preview)) },
@@ -225,7 +251,17 @@ fun BrowserScreen(
         }) { Text(stringResource(R.string.login_logout)) } },
         dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text(stringResource(R.string.no)) } })
 
-    LaunchedEffect(username, loggedIn) { fetch(if (username == null) "collections" else "profile") }
+    LaunchedEffect(username, loggedIn) {
+        val viewer = container.session.userId()
+        if (!retained.initialized || retained.viewerId != viewer) {
+            if (retained.initialized) {
+                fetchJob?.cancel(); fetchGeneration++; busy = false
+                profile = null; posts = emptyList(); highlights = emptyList(); collections = emptyList()
+            }
+            retained.initialized = true; retained.viewerId = viewer
+            fetch(if (username == null) "collections" else "profile")
+        }
+    }
     if (qualityOpen) VideoQualityDialog(posts.flatMap { post -> post.items.filter { it.isVideo }.map { item ->
         QualityEntry(key(post, item.index), "${post.ownerUsername} · #${item.index}", item.videoVariants.map { v ->
             if (v.width > 0 && v.height > 0) minOf(v.width, v.height) else maxOf(v.width, v.height)
@@ -244,12 +280,18 @@ fun BrowserScreen(
             contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (loggedIn) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(container.session.username().orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
                     TextButton(onClick = { confirmLogout = true }) { Text(stringResource(R.string.login_logout)) }
                 }
-            }
+
+                }
+}
             profile?.let { p -> item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
                 Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -290,8 +332,12 @@ fun BrowserScreen(
                         if (!p.isPrivate) Button(onClick = { onMonitor(p.username) }) { Text(stringResource(R.string.watch_start)) }
                     }
                 }
-            } }
+
+                }
+} }
             if (username != null && profile?.privacyKnown == true && (profile?.isPrivate == false || loggedIn)) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("posts" to R.string.watch_posts, "stories" to R.string.watch_stories,
                         "highlights" to R.string.watch_highlights).forEach { (key, label) ->
@@ -299,8 +345,12 @@ fun BrowserScreen(
                             label = { Text(stringResource(label)) })
                     }
                 }
-            }
+
+                }
+}
             if (username != null && profile?.privacyKnown == true && (profile?.isPrivate == false || loggedIn)) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
                 Button(onClick = {
                     scope.launch {
                         busy = true
@@ -311,22 +361,36 @@ fun BrowserScreen(
                 }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.profile_download_entire))
                 }
-            }
+
+                }
+}
             if (busy) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (fetchJob?.isActive == true) TextButton(onClick = {
                     fetchGeneration++; fetchJob?.cancel(); busy = false
                 }) { Text(stringResource(R.string.downloads_cancel)) }
-            }
+
+                }
+}
             error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
                 Text(errorMessage(e), color = MaterialTheme.colorScheme.error)
                 if (e is AppError.LoginRequired) TextButton(onClick = onLogin) { Text(stringResource(R.string.login_button)) }
                 com.aumakua.app.ui.components.ReloadButton(busy, { fetch(tab, if (retryAppend) retryCursor else collectionId, append = retryAppend) })
-            } }
+
+                }
+} }
             if (!loggedIn && profile?.isPrivate == true) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
                 Text(stringResource(R.string.browser_login_hint), style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = onLogin) { Text(stringResource(R.string.browser_login)) }
-            }
+
+                }
+}
             if (username == null && tab == "collections") {
                 itemsIndexed(collections, key = { _, c -> c.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { _, collection ->
                     Card(Modifier.fillMaxWidth().clickable(enabled = !busy) {
@@ -338,9 +402,13 @@ fun BrowserScreen(
                 }
             }
             if (username == null && tab == "collection") item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
                 Text(collectionName, style = MaterialTheme.typography.titleLarge)
                 TextButton(onClick = { fetch("collections") }, enabled = !busy) { Text(stringResource(R.string.saved_collections)) }
-            }
+
+                }
+}
             itemsIndexed(highlights, key = { _, h -> h.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { _, highlight ->
                 Card(Modifier.fillMaxWidth().clickable(enabled = !busy) {
                     collectionId = highlight.id; fetch("highlight", highlight.id)
@@ -352,6 +420,9 @@ fun BrowserScreen(
                 }
             }
             if (posts.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.browser_count, posts.size), style = MaterialTheme.typography.titleMedium)
                 TextButton(onClick = { selected = if (selected.size == posts.size) emptySet() else posts.indices.toSet() }) {
                     Text(stringResource(R.string.browser_select_all))
@@ -362,19 +433,30 @@ fun BrowserScreen(
                     OutlinedButton(onClick = { download(posts.filterIndexed { i, _ -> selected.isEmpty() || i in selected }, false) },
                         enabled = posts.isNotEmpty() && !busy) { Text(stringResource(R.string.browser_files)) }
                 }
-            }
+                }
+
+                }
+}
             itemsIndexed(posts, key = { index, post -> "${post.mediaId}:$index" }) { index, post ->
                 com.aumakua.app.ui.components.PostGridTile(post, index in selected,
                     onOpen = { onPreview(post.permalink) },
                     onToggle = { selected = if (index in selected) selected - index else selected + index })
             }
             if (tab == "posts" && nextPostsCursor != null) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
                 OutlinedButton(onClick = { fetch("posts", nextPostsCursor, append = true) }, enabled = !busy,
                     modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.browser_load_more)) }
-            }
+
+                }
+}
             if (tab != "profile" && profile?.isPrivate != true && !busy && error == null && posts.isEmpty() && highlights.isEmpty() && tab != "collections") item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+
                 Text(stringResource(R.string.browser_empty))
-            }
+
+                }
+}
         }
     }
 }

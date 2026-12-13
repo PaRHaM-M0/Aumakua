@@ -7,6 +7,32 @@ import org.junit.Test
 
 class LinkParserTest {
 
+    @Test fun `encoded highlight share preserves target item and owner hint`() {
+        val input = "https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MDQ1NzExNzEzNjY2NTQy?story_media_id=3740382616776383598_234496522&cnvx=MWxucGp4eThjazRoNQ=="
+        val parsed = LinkParser.parse(input) as LinkParser.Parsed.Highlight
+        assertEquals("18045711713666542", parsed.highlightId)
+        assertEquals("3740382616776383598", parsed.mediaId)
+        assertEquals("234496522", parsed.ownerId)
+        assertFalse(LinkParser.extractUrl(input)!!.contains("cnvx"))
+    }
+    @Test fun `carousel keeps fifth item but drops tracking`() {
+        val input = "https://www.instagram.com/p/DY13c0zgAM2/?img_index=5&fqnt=aWdidjFrem94N3N1"
+        val parsed = LinkParser.parse(input) as LinkParser.Parsed.Post
+        assertEquals("DY13c0zgAM2", parsed.code)
+        assertEquals(5, parsed.initialItem)
+        assertEquals("https://www.instagram.com/p/DY13c0zgAM2?img_index=5", LinkParser.extractUrl(input))
+        val items = (1..6).map { MediaItem(it, false, "https://example.invalid/$it.jpg", emptyList(), null) }
+        assertEquals(5, LinkParser.initialItem(input, items))
+        assertNull(LinkParser.initialItem(input, items.take(3)))
+        assertEquals(6, items.size)
+    }
+    @Test fun `reserved incomplete and malformed links are never profiles`() {
+        for (url in listOf("https://www.instagram.com/s/", "https://www.instagram.com/p/",
+            "https://www.instagram.com/s/bm90LWhpZ2hsaWdodA", "https://www.instagram.com/p/code/extra/",
+            "https://instagram.com.evil.example/p/code/", "https://evil.example/?next=https://www.instagram.com/p/code/"))
+            assertTrue(url, LinkParser.parse(url) is LinkParser.Parsed.Invalid)
+    }
+
     @Test
     fun `parses single photo post`() {
         val p = LinkParser.parse("https://www.instagram.com/p/Cxample123/")
