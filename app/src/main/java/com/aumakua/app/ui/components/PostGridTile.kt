@@ -43,8 +43,8 @@ fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle
             onLoading = { loading = true; failed = false },
             onSuccess = { loading = false; failed = false },
             onError = {
-                loading = false
-                if (attempt < urls.lastIndex) attempt++ else failed = true
+                if (attempt < urls.lastIndex) { loading = true; attempt++ }
+                else { loading = false; failed = true }
             })
         if (loading && urls.isNotEmpty()) CircularProgressIndicator(Modifier.align(Alignment.Center).size(22.dp), strokeWidth = 2.dp)
         if (failed) Text("↻", Modifier.align(Alignment.Center), style = MaterialTheme.typography.headlineMedium)

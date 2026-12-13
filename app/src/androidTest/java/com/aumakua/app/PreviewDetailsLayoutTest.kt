@@ -51,20 +51,26 @@ class PreviewDetailsLayoutTest {
     }
     @Test fun completedBorderFadesAfterFiveSecondsButActiveBorderRemains() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            compose.mainClock.autoAdvance = false
             val active = mutableStateOf(false)
             scenario.onActivity { it.setContent { MaterialTheme {
                 val alpha by downloadBorderAlpha(active.value, true, "fixture")
                 Text(if (alpha > .01f) "visible" else "hidden", Modifier.testTag("border-state"))
             } } }
             fun visible() = runCatching { compose.onNodeWithTag("border-state").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text == "visible" }.getOrDefault(false)
+            compose.mainClock.advanceTimeBy(500)
             compose.waitUntil(5000) { visible() }
             val began = android.os.SystemClock.elapsedRealtime()
             compose.waitUntil(5000) { android.os.SystemClock.elapsedRealtime() - began >= 4000 }
             try { compose.onNodeWithTag("border-state").assertTextEquals("visible") }
             catch (_: AssertionError) { throw AssertionError("code=completion-border-disappeared-early") }
-            compose.waitUntil(3000) { !visible() }
+            compose.waitUntil(3000) {
+                compose.mainClock.advanceTimeBy(100)
+                !visible()
+            }
             compose.onNodeWithTag("border-state").assertTextEquals("hidden")
             compose.runOnIdle { active.value = true }
+            compose.mainClock.advanceTimeBy(500)
             compose.waitUntil(3000) { visible() }
             val activeBegan = android.os.SystemClock.elapsedRealtime()
             compose.waitUntil(6500) { android.os.SystemClock.elapsedRealtime() - activeBegan >= 5500 }

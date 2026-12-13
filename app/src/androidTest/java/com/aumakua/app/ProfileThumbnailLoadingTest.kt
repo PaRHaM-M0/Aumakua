@@ -46,7 +46,7 @@ class ProfileThumbnailLoadingTest {
                 scenario.onActivity { it.setContent { MaterialTheme { Box(Modifier.size(100.dp)) { PostGridTile(post, false, {}, {}, loader) } } } }
                 try {
                     compose.waitUntil(15000) {
-                        runCatching { compose.onNodeWithTag("profile-post-image", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.StateDescription] == "loaded" }.getOrDefault(false)
+                        runCatching { compose.onNodeWithTag("profile-post-image", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.StateDescription] == "loaded" && requests.size == 2 }.getOrDefault(false)
                     }
                 } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
                     val state = runCatching { compose.onNodeWithTag("profile-post-image", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.StateDescription] }.getOrDefault("no-node")
