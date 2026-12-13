@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 @RunWith(AndroidJUnit4::class)
 class InstagramBrowserGatewayTest {
-    private fun fixture(identity: String = "123", status: Int = 200, optionalTokens: Boolean = true, action: (InstagramBrowserGateway, SessionStore, AtomicInteger) -> Unit) {
+    private fun fixture(identity: String = "123", status: Int = 200, optionalTokens: Boolean = true, bootstrap: String = "module", action: (InstagramBrowserGateway, SessionStore, AtomicInteger) -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = SessionStore(context)
         val previous = store.get()
@@ -29,11 +29,13 @@ class InstagramBrowserGatewayTest {
                 assertEquals("www.instagram.com", request.url.host)
                 assertFalse("Never navigate a story viewer", path.orEmpty().startsWith("/stories"))
                 if (path == "/sample/" || path == "/api/v1/accounts/current_user/") requests.incrementAndGet()
-                val html = """<html><body><script>
+                val inline = if (bootstrap == "html" || bootstrap == "home" && path == "/")
+                    """<script type="application/json">["DTSGInitialData",[],{"token":"FAKE_DTSG"}]</script>""" else ""
+                val html = """<html><body>$inline<script>
                     window.require=function(name) {
                         if(name.endsWith('.graphql')) return {params:{id:'999999999999999',providedVariables:{
                             __relay_internal__pv__NewFlag:{get:()=>true},__relay_internal__pv__KeptFlag:{get:()=>false}}}};
-                        if(name==='DTSGInitialData') return {token:'FAKE_DTSG'};
+                        if(name==='DTSGInitialData' && ${bootstrap == "module"}) return {token:'FAKE_DTSG'};
                         if(name==='LSD' && $optionalTokens) return {token:'FAKE_LSD'};
                         if(name==='CurrentUserInitialData' && $optionalTokens) return {IG_USER_EIMU:'456789'};
                         throw new Error('module missing');
@@ -76,6 +78,18 @@ class InstagramBrowserGatewayTest {
             "https://www.instagram.com/sample/").getJSONObject("data")
         assertEquals("999999999999999", data.getString("doc"))
         assertTrue(data.isNull("actor"))
+    }
+
+    @Test fun pageEmbeddedDtsgWorksWithoutRuntimeTokenModule() = fixture(bootstrap = "html") { gateway, _, _ ->
+        val data = gateway.graph("29341065465524437", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(),
+            "https://www.instagram.com/sample/").getJSONObject("data")
+        assertEquals("999999999999999", data.getString("doc"))
+    }
+
+    @Test fun officialHomeProvidesMissingMobileBootstrapWithoutOpeningStoryViewer() = fixture(bootstrap = "home") { gateway, _, _ ->
+        val data = gateway.graph("29341065465524437", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(),
+            "https://www.instagram.com/sample/").getJSONObject("data")
+        assertEquals("999999999999999", data.getString("doc"))
     }
 
     @Test fun mismatchedBrowserViewerStopsBeforeMediaAndDoesNotReturnEmptyContent() = fixture(identity = "456") { gateway, _, requests ->
