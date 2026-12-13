@@ -136,5 +136,73 @@ def rss():
             print(json.dumps({'probe': 'rss-' + slug, 'result': 'parse-or-transport-error'}))
 
 
+def bootstrapped_board():
+    """Test browser-style guest bootstrap; no proxy, account, retry or media URL logging."""
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    source = '/Parhamofficial/cool-crafts/'
+    base = 'https://www.pinterest.com'
+    headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'}
+    def read(label, url, request_headers):
+        with opener.open(urllib.request.Request(url, headers=request_headers), timeout=25) as response:
+            raw = response.read(16 * 1024 * 1024 + 1)
+            if len(raw) > 16 * 1024 * 1024:
+                raise ValueError('oversize')
+            print(json.dumps({'probe': label, 'http': response.status, 'bytes': len(raw)}))
+            return raw.decode('utf-8')
+    try:
+        page = read('bootstrap-board-html', base + source, headers)
+        match = re.search(r'<script[^>]+id="__PWS_DATA__"[^>]*>(.*?)</script>', page, re.S)
+        version = json.loads(match.group(1)).get('appVersion') if match else None
+        csrf = next((cookie.value for cookie in jar if cookie.name == 'csrftoken'), None)
+        print(json.dumps({'probe': 'bootstrap-context', 'version_present': bool(version), 'csrf_present': bool(csrf), 'cookie_count': len(jar)}))
+        xhr = dict(headers, **{'Accept': 'application/json, text/javascript, */*, q=0.01', 'X-Requested-With': 'XMLHttpRequest',
+                             'X-Pinterest-AppState': 'active', 'X-Pinterest-PWS-Handler': 'www/[username]/[slug].js', 'Referer': base + source})
+        if version:
+            xhr['X-App-Version'] = str(version)
+        if csrf:
+            xhr['X-CSRFToken'] = csrf
+        def resource(label, name, options):
+            query = urllib.parse.urlencode({'source_url': source, 'data': json.dumps({'options': options, 'context': {}})})
+            root = json.loads(read(label, base + '/resource/' + name + 'Resource/get/?' + query, xhr))
+            response = root.get('resource_response') or {}
+            if response.get('error'):
+                print(json.dumps({'probe': label, 'resource_error_http': response['error'].get('http_status')}))
+                raise Refused()
+            return root, response
+        _, board_response = resource('bootstrap-board-id', 'Board', {'username': 'Parhamofficial', 'slug': 'cool-crafts', 'field_set_key': 'detailed'})
+        board = board_response.get('data') or {}
+        board_id = str(board.get('id', ''))
+        if not board_id.isdigit():
+            raise ValueError('no board')
+        expected = board.get('pin_count')
+        seen = set()
+        cursor = None
+        for page_index in range(3):
+            options = {'board_id': board_id, 'board_url': source, 'field_set_key': 'react_grid_pin', 'page_size': 250,
+                       'gated': False, 'filter_section_pins': False, 'prepend': False}
+            if cursor:
+                options['bookmarks'] = [cursor]
+            root, feed = resource('bootstrap-feed-' + str(page_index), 'BoardFeed', options)
+            pins = feed.get('data') or []
+            if not isinstance(pins, list):
+                raise ValueError('feed shape')
+            pins = [p for p in pins if isinstance(p, dict) and p.get('type') == 'pin']
+            seen.update(str(p.get('id')) for p in pins)
+            bookmarks = feed.get('bookmarks') or root.get('resource', {}).get('options', {}).get('bookmarks') or []
+            next_cursor = feed.get('bookmark') or (bookmarks[0] if len(bookmarks) == 1 else None)
+            print(json.dumps({'probe': 'bootstrap-feed-summary', 'page': page_index, 'pins': len(pins), 'seen': len(seen), 'expected': expected,
+                              'cursor_present': bool(next_cursor), 'ended': next_cursor == '-end-',
+                              'story_refs_without_pages': sum(bool(p.get('story_pin_data', {}).get('id')) and not bool(p.get('story_pin_data', {}).get('pages')) for p in pins if p.get('story_pin_data'))}))
+            if not next_cursor or next_cursor == '-end-' or next_cursor == cursor:
+                break
+            cursor = next_cursor
+            time.sleep(1)
+    except urllib.error.HTTPError as error:
+        print(json.dumps({'probe': 'bootstrap-refused', 'http': error.code}))
+    except (ValueError, OSError, Refused):
+        print(json.dumps({'probe': 'bootstrap-parse-or-transport-failure'}))
+
+
 if __name__ == '__main__':
-    rss()
+    bootstrapped_board()
