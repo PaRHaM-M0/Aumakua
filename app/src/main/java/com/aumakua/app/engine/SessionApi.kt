@@ -183,8 +183,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     fun profileById(id: String): Profile {
         if (!id.matches(Regex("[0-9]{1,24}"))) throw AppError.InvalidLink("profile-id")
-        val json = webClient().avatarInfo(id)
-        return parseProfile(json.optJSONObject("user") ?: throw AppError.NotFound, "")
+        return webClient().profileIdentity(id)
     }
 
     private fun parseProfile(user: JSONObject, username: String): Profile = ProfileParser.parse(user, username)

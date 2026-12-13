@@ -51,7 +51,7 @@ internal class ExternalPreviewState : androidx.lifecycle.ViewModel() {
                 if (media.firstOrNull()?.collectionId != null) zip = true
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = AppError.fromThrowable(e) }
-            finally { busy = false }
+            finally { if (request == key) busy = false }
         }
     }
 }

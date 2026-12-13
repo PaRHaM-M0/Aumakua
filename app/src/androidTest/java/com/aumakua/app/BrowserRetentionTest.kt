@@ -59,7 +59,7 @@ class BrowserRetentionTest {
                     }
                 }
             } } }
-            compose.onNodeWithTag("profile-post-tile").performClick()
+            compose.onNodeWithTag("profile-post-tile").performScrollTo().performClick()
             compose.onNodeWithTag("post-downloads").performClick()
             compose.onNodeWithTag("downloads-back").performClick()
             compose.onNodeWithTag("post-back").performClick()

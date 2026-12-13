@@ -471,6 +471,23 @@ class PublicInstagramClient(
     @Synchronized fun storyReels(id: String): JSONObject =
         JSONObject().put("reel", reelMedia(id) ?: JSONObject.NULL)
 
+    @Synchronized fun profileIdentity(id: String): SessionApi.Profile {
+        require(id.matches(Regex("[0-9]{1,24}")))
+        if (context.isBlank()) prepare("/")
+        val variables = JSONObject().put("id", id).put("render_surface", "PROFILE")
+            .put("enable_integrity_filters", true)
+            .put("__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider", true)
+            .put("__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider", false)
+            .put("__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider", false)
+            .put("__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider", false)
+        val root = graph("27937681195819736", null, variables, webApi = true)
+        val user = root.optJSONObject("data")?.optJSONObject("user") ?: throw AppError.NotFound
+        if (ProfileParser.identity(user) != id) throw AppError.PublicAccessBlocked("profile-id-mismatch")
+        return ProfileParser.parse(user, "").also {
+            if (LinkParser.looksLikeUsername(it.username) != it.username) throw AppError.PublicAccessBlocked("profile-username-missing")
+        }
+    }
+
     @Synchronized fun avatarInfo(id: String): JSONObject {
         require(id.isNotBlank() && id.all(Char::isDigit))
         return json("/api/v1/users/$id/info/", "public-avatar-info", isMobile = true)
