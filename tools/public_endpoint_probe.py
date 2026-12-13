@@ -228,7 +228,12 @@ def bootstrapped_board():
             print(json.dumps({'probe': 'bootstrap-extra-shape', 'index': index, 'matches_id': str(detail.get('id')) == pin_id,
                               'has_images': bool(detail.get('images')), 'has_videos': bool(detail.get('videos')),
                               'story_pages': len((detail.get('story_pin_data') or {}).get('pages') or []),
-                              'deleted': bool(detail.get('is_deleted')), 'type': detail.get('type')}))
+                              'deleted': bool(detail.get('is_deleted')), 'type': detail.get('type'),
+                              'pages': [{'keys': sorted(page.keys()), 'video_keys': sorted((page.get('video') or {}).keys()),
+                                         'image_keys': sorted((page.get('image') or {}).keys()),
+                                         'blocks': [{'keys': sorted(block.keys()), 'video_keys': sorted((block.get('video') or {}).keys()),
+                                                     'image_keys': sorted((block.get('image') or {}).keys())} for block in page.get('blocks', []) if isinstance(block, dict)]}
+                                        for page in (detail.get('story_pin_data') or {}).get('pages') or []]}))
     except urllib.error.HTTPError as error:
         print(json.dumps({'probe': 'bootstrap-refused', 'http': error.code}))
     except (ValueError, OSError, Refused):
