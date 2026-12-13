@@ -323,7 +323,13 @@ def latest_boards():
                     'terminal': not cursor or cursor == '-end-' or cursor.startswith('Y2JOb25lO'),
                     'image_counts': [len(p.get('images') or {}) for p in actual],
                     'video_counts': [len((p.get('videos') or {}).get('video_list') or {}) for p in actual],
-                    'story_counts': [len((p.get('story_pin_data') or {}).get('pages') or []) for p in actual]}))
+                    'story_counts': [len((p.get('story_pin_data') or {}).get('pages') or []) for p in actual],
+                    'story_shapes': [[{'page_keys': sorted(pg), 'image_keys': sorted(pg.get('image') or {}),
+                        'blocks': [{'keys': sorted(b), 'type': b.get('type'), 'image_keys': sorted(b.get('image') or {}),
+                                    'video_keys': sorted(b.get('video') or {}),
+                                    'image_has_url': bool((b.get('image') or {}).get('url'))}
+                                   for b in pg.get('blocks', []) if isinstance(b, dict)]}
+                                     for pg in (p.get('story_pin_data') or {}).get('pages') or []] for p in actual]}))
                 if not cursor or cursor == '-end-' or cursor.startswith('Y2JOb25lO'): break
         except urllib.error.HTTPError as error:
             print(json.dumps({'sample': sample, 'http': error.code}))
