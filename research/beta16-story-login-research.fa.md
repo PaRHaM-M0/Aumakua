@@ -1,0 +1,42 @@
+# beta16 — تحقیق کد برنامه‌های دانلود استوری و بازطراحی ورود
+
+درخواست کاربر: تحقیق ادامه پیدا کند، روش ورود پروژه‌های متن‌باز بررسی و بر اساس شواهد پیاده‌سازی شود؛ APK آزمایشی تحویل داده شود. درخواست فایل آزمایشی در این دور جای تصمیم قبلیِ عدم ارائه فایل را می‌گیرد؛ به معنی ادعای صحت ورود واقعی نیست.
+
+## منابع خوانده‌شده (کد واقعی، نه صرف README)
+
+1. **AndroidWithRossyn/Instagram-Downloader — Apache-2.0**، commit `94852939b69b446a6eb41810b1c3f6f9605eee77`:
+   - https://github.com/AndroidWithRossyn/Instagram-Downloader/blob/94852939b69b446a6eb41810b1c3f6f9605eee77/app/src/main/java/com/banrossyn/ininsta/story/downloader/LoginActivity.java
+   - LoginActivity صفحه رسمی را در WebView با JavaScript و UA پیش‌فرض باز می‌کند؛ با مشاهده sessionid/csrftoken/ds_user_id ذخیره و مرورگر را می‌بندد.
+   - CommonAPI.java همان نشست را به reels_tray و reels_media می‌دهد. این مدرک معماری است، نه اثبات کارکرد امروز روی S22.
+   - موارد ردشده: موفقیت صرف وجود کوکی، پاک‌کردن همه کوکی‌ها در هر ورود و SharedPreferences معمولی. این‌ها به اپ منتقل نشدند.
+2. **AzeemIdrisi/InstaLoaderApp — GPL-3.0**، commit `d9d8b80779afa659f3ca59973d924e9b19505879`:
+   - https://github.com/AzeemIdrisi/InstaLoaderApp/blob/d9d8b80779afa659f3ca59973d924e9b19505879/app/src/main/python/instaloader_service/session.py
+   - از Instaloader.login(username,password)، حالت pending برای TwoFactorAuth و ذخیره/بازیابی session استفاده می‌کند؛ test_session نام کاربری تأییدشده را مقایسه می‌کند.
+   - افزودن فرم رمز عبور/2FA اختصاصی رد شد؛ صفحه رسمی اینستاگرام مسئول رمز و challenge می‌ماند. هیچ کد GPL کپی یا dependency جدیدی افزوده نشد.
+3. **mhchofficial/InstagramDownloader — مخزن عمومی بدون مجوز مشخص**، commit `7670f3f09cfcf13c31a28a3f0f37c0c933c71d1e`:
+   - https://github.com/mhchofficial/InstagramDownloader/blob/7670f3f09cfcf13c31a28a3f0f37c0c933c71d1e/app/src/main/java/com/akatsuki/igdownloader/ui/screens/WebViewIgScreen.kt
+   - Compose WebView و ذخیره CookieManager؛ کد، کوکی را Log می‌کند. **روش logging رد شد و هیچ کدی کپی نشد.** عمومی‌بودن مخزن را مجوز متن‌باز فرض نمی‌کنیم.
+4. **InvertedX/instory — MIT**، commit `f3e8aa410bddb5cc64ee6dc2e823c041cddfe733`:
+   - https://github.com/InvertedX/instory/blob/f3e8aa410bddb5cc64ee6dc2e823c041cddfe733/lib/utils/api.dart
+   - استوری/هایلایت از api.storiesig.com دریافت می‌شود؛ راه‌حل نشست مستقیم نیست. به‌دلیل وابستگی شخص ثالث و نبود تضمین سرویس رد شد؛ اپ به این سرور وصل نمی‌شود.
+5. **instaloader/instaloader — MIT**، instaloadercontext.py، تابع test_login:
+   - https://github.com/instaloader/instaloader/blob/master/instaloader/instaloadercontext.py
+   - مسیر فعلی تأیید: توکن fb_dtsg و profile GraphQL doc27937681195819736 برای ds_user_id؛ این مسیر مدرن از قبل در اپ بود و حفظ شد، نه اینکه به صرف پیدا شدن اپ دیگر حذف شود.
+6. **subzeroid/instagrapi**، commit `1cfc2879f9a65214ace9769b808fe3dbc7b8adbc`:
+   - https://github.com/subzeroid/instagrapi/blob/1cfc2879f9a65214ace9769b808fe3dbc7b8adbc/instagrapi/mixins/auth.py
+   - تنظیمات نشست شامل user_agent است و مسیرهای login از account_info استفاده می‌کنند. هیچ کد یا کتابخانه‌ای کپی نشد؛ API خصوصی و ریسک challenge نادیده گرفته نمی‌شود.
+
+## یافته‌های کد خود اپ و تغییرهای این نسخه
+
+- WebView قبلاً وانمود می‌کرد desktop Chrome124 است. اکنون UA واقعی WebView دستگاه حفظ می‌شود؛ UA با نشست در فضای رمزگذاری‌شده ذخیره و در درخواست web حساب دوباره استفاده می‌شود. نشست‌های قدیمی با مقدار null سازگارند؛ مسیر guest و mobile UA بی‌اجازه عوض نشده‌اند.
+- در صفحه دارای کوکی معتبر ولی فاقد Relay token، verifier قبلی فوراً خطا می‌داد. اکنون فقط در همین شاخه یک درخواست current_user در **همان WebView، same-origin و بدون redirect** انجام می‌شود. هویت پاسخ باید دقیقاً با ds_user_id برابر باشد. مشاهده کوکی به‌تنهایی موفقیت نیست.
+- محدودیت429، challenge، هویت نامطابق و origin غیرمجاز همچنان رد می‌شوند؛ پشت خطا endpointهای پیاپی امتحان نمی‌شوند.
+- سیاست قدیمی navigation تمام iframeهای غیراینستاگرام را نیز مسدود می‌کرد؛ این می‌توانست iframe امن CAPTCHA را خراب کند. اکنون main-frame فقط Instagram HTTPS پورت443 است؛ subframeهای HTTPS در sandbox و same-origin policy خود Chromium بارگذاری می‌شوند. هیچ هدر کوکی برنامه به origin خارجی فرستاده نمی‌شود. HTTP/file/intent/javascript ممنوع‌اند.
+- دکمه کوتاه «ادامه» برای تأیید دوباره بعد از challenge/تأیید دستی افزوده شد؛ خطای قبلی با همان کوکی مانع دائمی ادامه نیست. retry صریح حداقل5ثانیه و429 حداقل60ثانیه فاصله دارد. Back تاریخچه WebView را طی می‌کند، نه اینکه وسط مراحل ورود فوراً ببندد.
+- opt-in حساب برای محتوای عمومی همچنان جدا و پیش‌فرض خاموش است. ورود، اجازه خودکار استفاده از حساب نیست. ذخیره رمز، کوکی در لاگ، سرویس ثالث و fake success اضافه نشده‌اند.
+
+## آزمون و حدود ادعا
+
+تست Chromium برای مسیر GraphQL، شاخه بدون توکن، هویت نامطابق، challenge و429؛ تست encrypted UA persistence و مصرف UA در درخواست حساب؛ تست سیاست iframe/main-frame اضافه شده‌اند. داده‌های تست مصنوعی‌اند و صریحاً ورود حساب واقعی محسوب نمی‌شوند.
+
+نسخه beta16/code18؛ ساخت و اجرای دستگاه باید پس از commit انجام شود. نتیجه هنوز ثبت نشده است. حساب واقعی/رمز در اختیار عامل نیست و از کاربر در چت درخواست نمی‌شود. APK آزمایشی با گزارش دقیق موفق/ناموفق تحویل می‌شود، نه با ادعای «بدون باگ».

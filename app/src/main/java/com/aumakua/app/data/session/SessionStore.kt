@@ -36,7 +36,7 @@ class SessionStore(context: Context) {
         context.deleteSharedPreferences("aumakua_session_fallback")
     }
 
-    data class Session(val username: String, val userId: String, val cookies: Map<String, String>)
+    data class Session(val username: String, val userId: String, val cookies: Map<String, String>, val webUserAgent: String? = null)
 
     fun save(session: Session) {
         val json = JSONObject()
@@ -47,6 +47,7 @@ class SessionStore(context: Context) {
             .putString(KEY_USER, session.username)
             .putString(KEY_UID, session.userId)
             .putString(KEY_COOKIES, json.toString())
+            .putString(KEY_UA, session.webUserAgent?.takeIf { it.length in 1..1024 && '\r' !in it && '\n' !in it })
             .commit()
         if (!written) throw com.aumakua.app.core.AppError.Unknown("Secure session persistence failed")
     }
@@ -64,7 +65,7 @@ class SessionStore(context: Context) {
                 val k = keys.next()
                 cookies[k] = json.getString(k)
             }
-            if (cookies.isEmpty()) null else Session(user, uid, cookies)
+            if (cookies.isEmpty()) null else Session(user, uid, cookies, secure.getString(KEY_UA, null))
         } catch (_: Throwable) {
             null
         }
@@ -103,11 +104,12 @@ class SessionStore(context: Context) {
     fun cookieHeader(): String? = get()?.cookies?.entries?.joinToString("; ") { "${it.key}=${it.value}" }
 
     fun clear() {
-        prefs?.edit()?.remove(KEY_USER)?.remove(KEY_UID)?.remove(KEY_COOKIES)
+        prefs?.edit()?.remove(KEY_USER)?.remove(KEY_UID)?.remove(KEY_COOKIES)?.remove(KEY_UA)
             ?.remove("request_pause_until")?.remove("request_pause_reason")?.apply()
     }
 
     companion object {
+        private const val KEY_UA = "web_user_agent"
         private const val KEY_USER = "username"
         private const val KEY_UID = "user_id"
         private const val KEY_COOKIES = "cookies"

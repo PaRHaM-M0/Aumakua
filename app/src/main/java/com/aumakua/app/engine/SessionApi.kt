@@ -53,7 +53,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val s = requireSession()
         session.assertRequestsAllowed()
         return buildMap {
-            put("User-Agent", if (web) Http.WEB_USER_AGENT else Http.MOBILE_USER_AGENT)
+            put("User-Agent", if (web) s.webUserAgent ?: Http.WEB_USER_AGENT else Http.MOBILE_USER_AGENT)
             put("Cookie", s.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
             put("X-CSRFToken", s.cookies["csrftoken"] ?: "")
             put("X-IG-App-Id", if (web) Http.WEB_APP_ID else Http.MOBILE_APP_ID)

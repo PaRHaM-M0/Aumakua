@@ -41,7 +41,17 @@ internal object BrowserLoginVerifier {
                     const dtsg = token('DTSGInitialData'), lsd = token('LSD');
                     const actor = html.match(/"IG_USER_EIMU"\s*:\s*"?([0-9]+)/);
                     if (!dtsg || !lsd || !actor) {
-                        window[key] = JSON.stringify({status:401,body:'',stage:'tokens'}); return;
+                        // Some valid mobile-web sessions omit Relay bootstrap tokens.
+                        // Validate identity using the same browser/cookies, never cookie presence alone.
+                        const headers = {'Accept':'application/json','X-Requested-With':'XMLHttpRequest',
+                            'X-IG-App-ID':'936619743392459'};
+                        const csrf = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+                        if (csrf) headers['X-CSRFToken'] = csrf[1];
+                        const r = await fetch('/api/v1/accounts/current_user/?edit=true',
+                            {credentials:'same-origin', redirect:'error', headers:headers});
+                        const text = await r.text();
+                        window[key] = JSON.stringify({status:r.status,body:text.length <= 1048576 ? text : ''});
+                        return;
                     }
                     const variables = {
                         id:'$expectedId', render_surface:'PROFILE', enable_integrity_filters:true,

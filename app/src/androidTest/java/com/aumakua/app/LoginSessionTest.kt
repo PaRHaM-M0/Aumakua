@@ -54,4 +54,22 @@ class LoginSessionTest {
             assertEquals(old, store.get())
         } finally { store.clear() }
     }
+    @Test fun browserUserAgentSurvivesEncryptedSessionAndIsReusedForAccountWebRequests() {
+        val store = SessionStore(InstrumentationRegistry.getInstrumentation().targetContext)
+        val ua = "SyntheticBrowser/160 Android WebView"
+        val saved = SessionStore.Session("sample", "123", mapOf("sessionid" to "SYNTHETIC", "ds_user_id" to "123"), ua)
+        try {
+            store.save(saved)
+            assertEquals(saved, SessionStore(InstrumentationRegistry.getInstrumentation().targetContext).get())
+            val client = PublicInstagramClient(account = store, accountRequest = { request ->
+                assertEquals(ua, request.header("User-Agent"))
+                Response.Builder().request(request).code(200).protocol(Protocol.HTTP_1_1).message("OK")
+                    .body("{}".toResponseBody("application/json".toMediaType())).build()
+            })
+            client.publicJson("/api/v1/test/")
+            store.clear()
+            assertNull(store.get())
+        } finally { store.clear() }
+    }
+
 }

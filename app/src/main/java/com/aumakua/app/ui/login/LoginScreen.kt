@@ -78,6 +78,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
 
     private var attemptedCookies: Map<String, String>? = null
     private var lastAttemptAt = 0L
+    private var rateLimitedUntil = 0L
 
     /** Detect SPA cookie changes too, but never repeatedly retry a rejected candidate. */
     fun onCookiesDetected(view: WebView, retry: Boolean = false) {
@@ -91,7 +92,9 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
         if (!com.aumakua.app.engine.LoginCookies.ready(cookies)) return
         val identityCookies = cookies.filterKeys { it in setOf("sessionid", "ds_user_id", "csrftoken") }
         if (!retry && attemptedCookies == identityCookies) return
-        if (android.os.SystemClock.elapsedRealtime() - lastAttemptAt < 30_000 && attemptedCookies != null) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now < rateLimitedUntil) return
+        if (attemptedCookies != null && now - lastAttemptAt < if (retry) 5_000 else 30_000) return
         attemptedCookies = identityCookies
         lastAttemptAt = android.os.SystemClock.elapsedRealtime()
         manager.flush()
@@ -101,7 +104,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
                 val profile = BrowserLoginVerifier.verify(view, cookies.getValue("ds_user_id"))
                 val fresh = com.aumakua.app.engine.LoginCookies.parse(manager.getCookie("https://www.instagram.com/").orEmpty())
                 if (fresh["sessionid"] != cookies["sessionid"] || fresh["ds_user_id"] != profile.id) throw AppError.LoginRequired
-                saveSession(SessionStore.Session(profile.username, profile.id, fresh))
+                saveSession(SessionStore.Session(profile.username, profile.id, fresh, view.settings.userAgentString))
                 if (container.settings.publicAccountUserId != profile.id) container.settings.publicAccountUserId = null
                 loggedInUsername.value = profile.username
                 _state.value = State.Success(profile.username)
@@ -109,7 +112,9 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (t: Throwable) {
                 // Do not erase an existing verified session because a new candidate failed.
-                _state.value = State.Failed(AppError.fromThrowable(t))
+                val error = AppError.fromThrowable(t)
+                if (error is AppError.RateLimited) rateLimitedUntil = android.os.SystemClock.elapsedRealtime() + 60_000
+                _state.value = State.Failed(error)
             }
         }
     }
@@ -167,6 +172,9 @@ fun LoginScreen(
         pageError = false; loginView?.reload()
     }
 
+    androidx.activity.compose.BackHandler(enabled = loginView?.canGoBack() == true) { loginView?.goBack() }
+    fun goBack() { if (loginView?.canGoBack() == true) loginView?.goBack() else onDone() }
+
     LaunchedEffect(state) {
         if (state is LoginViewModel.State.Success) {
             scope.launch {
@@ -180,8 +188,14 @@ fun LoginScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.login_title)) },
+                actions = {
+                    TextButton(onClick = { loginView?.let { vm.onCookiesDetected(it, retry = true) } },
+                        enabled = !pageBusy && state !is LoginViewModel.State.Verifying) {
+                        Text(stringResource(R.string.login_continue))
+                    }
+                },
                 navigationIcon = {
-                    IconButton(onClick = onDone) {
+                    IconButton(onClick = ::goBack) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.close),
@@ -215,7 +229,7 @@ fun LoginScreen(
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     com.aumakua.app.ui.components.ReloadButton(onClick = {
-                        loginView?.let { it.reload(); vm.onCookiesDetected(it, retry = true) }
+                        loginView?.reload()
                     })
                     Spacer(Modifier.height(8.dp))
                 }
@@ -276,7 +290,7 @@ private fun InstagramLoginWebView(
                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
-                settings.userAgentString = com.aumakua.app.engine.Http.WEB_USER_AGENT
+                // Retain Chromium's actual device UA; do not pretend this WebView is desktop Chrome 124.
                 // Cookies must be readable for the session capture.
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -307,8 +321,8 @@ private fun InstagramLoginWebView(
                         request: WebResourceRequest?,
                     ): Boolean {
                         // Keep navigation inside the WebView for instagram.com.
-                        val url = request?.url?.toString()?.toHttpUrlOrNull() ?: return true
-                        return !com.aumakua.app.engine.Http.canSendSessionCookies(url)
+                        val navigation = request ?: return true
+                        return LoginBrowserPolicy.blocks(navigation.url.toString(), navigation.isForMainFrame)
                     }
                 }
                 webView = this

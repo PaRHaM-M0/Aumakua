@@ -22,7 +22,13 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(AndroidJUnit4::class)
 class BrowserLoginVerifierTest {
     @SuppressLint("SetJavaScriptEnabled")
-    @Test fun browserFetchValidatesIdentityWithoutPrivacyFieldOrExternalRequests() {
+    @Test fun browserFetchValidatesIdentityWithoutPrivacyFieldOrExternalRequests() = verifyFixture(true, 200, "123")
+    @Test fun tokenlessSessionUsesSameBrowserIdentityEndpoint() = verifyFixture(false, 200, "123")
+    @Test fun tokenlessSessionRejectsDifferentAccountIdentity() = verifyFixture(false, 200, "456", com.aumakua.app.core.AppError.LoginRequired)
+    @Test fun rateLimitIsNotRetriedThroughAnotherEndpoint() = verifyFixture(false, 429, "123", com.aumakua.app.core.AppError.RateLimited)
+    @Test fun challengeIsNotMistakenForSuccessfulLogin() = verifyFixture(false, 200, "123", com.aumakua.app.core.AppError.Challenge)
+
+    private fun verifyFixture(tokens: Boolean, status: Int, id: String, expectedError: com.aumakua.app.core.AppError? = null) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var browser: WebView
             val loaded = CountDownLatch(1)
@@ -36,11 +42,13 @@ class BrowserLoginVerifierTest {
                             val url = request!!.url
                             val home = url.path == "/"
                             val valid = url.scheme == "https" && url.host == "www.instagram.com" &&
-                                (home || url.path == "/api/graphql")
+                                (home || url.path == if (tokens) "/api/graphql" else "/api/v1/accounts/current_user/")
                             if (valid) calls.incrementAndGet()
-                            val body = if (home) """<script>["DTSGInitialData",[],{"token":"FAKE_DTSG"},1];["LSD",[],{"token":"FAKE_LSD"},1];{"IG_USER_EIMU":"456789"}</script>"""
-                                else if (valid) """{"data":{"user":{"pk":"123","username":"sample"}}}""" else "{}"
-                            return WebResourceResponse(if (home) "text/html" else "application/json", "UTF-8", if (valid) 200 else 403,
+                            val body = if (home && !tokens) "<html>Mobile authenticated fixture without Relay tokens</html>"
+                                else if (home) """<script>["DTSGInitialData",[],{"token":"FAKE_DTSG"},1];["LSD",[],{"token":"FAKE_LSD"},1];{"IG_USER_EIMU":"456789"}</script>"""
+                                else if (expectedError is com.aumakua.app.core.AppError.Challenge) """{"status":"fail","message":"challenge_required"}"""
+                                else if (valid) """{"data":{"user":{"pk":"$id","username":"sample"}}}""" else "{}"
+                            return WebResourceResponse(if (home) "text/html" else "application/json", "UTF-8", if (!valid) 403 else if (home) 200 else status,
                                 "Test", mapOf("Access-Control-Allow-Origin" to "https://www.instagram.com"), body.byteInputStream())
                         }
                     }
@@ -53,8 +61,10 @@ class BrowserLoginVerifierTest {
                 val profile = try {
                     runBlocking { withContext(Dispatchers.Main) { BrowserLoginVerifier.verify(browser, "123") } }
                 } catch (e: com.aumakua.app.core.AppError) {
+                    if (expectedError != null) { assertEquals(expectedError, e); assertEquals(2, calls.get()); return }
                     throw AssertionError("Browser verification failed: ${e.messageKey}; stage=${(e as? com.aumakua.app.core.AppError.PublicAccessBlocked)?.stage}; intercepted=${calls.get()}")
                 }
+                assertNull("Expected verifier to reject this candidate", expectedError)
                 assertEquals("sample", profile.username)
                 assertFalse(profile.privacyKnown)
                 assertEquals(2, calls.get())

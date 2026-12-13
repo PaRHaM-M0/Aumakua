@@ -72,7 +72,7 @@ class PublicInstagramClient(
             put("Cookie", saved.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
             saved.cookies["csrftoken"]?.let { put("X-CSRFToken", it) }
         }
-        put("User-Agent", if (mobileRequest) Http.MOBILE_USER_AGENT else Http.WEB_USER_AGENT)
+        put("User-Agent", if (mobileRequest) Http.MOBILE_USER_AGENT else account?.get()?.webUserAgent ?: Http.WEB_USER_AGENT)
         put("Accept", "*/*")
         put("Accept-Language", "en-US,en;q=0.9")
         put("Referer", referer)
