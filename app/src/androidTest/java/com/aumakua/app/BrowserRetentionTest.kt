@@ -28,6 +28,7 @@ class BrowserRetentionTest {
     @Test fun returningFromPostAndDownloadsKeepsLoadedProfileAndCursor() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val container = (context.applicationContext as AumakuaApp).container
+        compose.mainClock.autoAdvance = true
         lateinit var initial: BrowserRetainedState
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity -> activity.setContent { MaterialTheme {
@@ -60,7 +61,7 @@ class BrowserRetentionTest {
                 }
             } } }
             compose.waitUntil(30_000) {
-                runCatching { compose.onAllNodesWithTag("profile-post-grid").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
+                runCatching { compose.onAllNodesWithTag("profile-post-grid", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
             }
             compose.onNodeWithTag("profile-post-grid").performScrollToNode(hasTestTag("profile-post-tile"))
             compose.onNodeWithTag("profile-post-tile").performClick()
