@@ -27,6 +27,20 @@ if [ -n "${PREBUILT_APKS:-}" ]; then
     python3 tools/instrumentation_report.py device-smoke/instrumentation.log \
       app/build/outputs/androidTest-results/prebuilt/TEST-device.xml || result=1
     cat device-smoke/instrumentation.log >> device-smoke/gradle-device.log
+    # Repeat the critical offline media/browser/navigation pipeline on the same
+    # install. This catches leaked sessions, browser teardown and ordering flakes.
+    if [ "$result" -eq 0 ]; then
+      critical="com.aumakua.app.StoryHighlightPipelineTest,com.aumakua.app.InstagramBrowserGatewayTest,com.aumakua.app.BrowserRetentionTest,com.aumakua.app.ProfileThumbnailLoadingTest,com.aumakua.app.PreviewDetailsLayoutTest"
+      for pass in 1 2; do
+        timeout 180s adb shell am instrument -w -r -e class "$critical" \
+          "$app_id.test/androidx.test.runner.AndroidJUnitRunner" \
+          > "device-smoke/critical-$pass.log" 2>&1 || result=1
+        python3 tools/instrumentation_report.py "device-smoke/critical-$pass.log" \
+          "app/build/outputs/androidTest-results/prebuilt/TEST-critical-$pass.xml" || result=1
+        cat "device-smoke/critical-$pass.log" >> device-smoke/gradle-device.log
+        if [ "$result" -ne 0 ]; then break; fi
+      done
+    fi
   fi
 else
   ./gradlew connectedDebugAndroidTest --stacktrace "${args[@]}" > device-smoke/gradle-device.log 2>&1

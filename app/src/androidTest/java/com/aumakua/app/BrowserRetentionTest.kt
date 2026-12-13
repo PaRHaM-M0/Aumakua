@@ -47,7 +47,8 @@ class BrowserRetentionTest {
                             retained.viewerId = container.session.userId()
                             retained.profile = SessionApi.Profile("123", "fixture", "Offline profile", null, false, 1)
                             retained.posts = listOf(ThumbnailMedia.from(ExternalMedia("55", "Fixture", "fixture",
-                                "https://invalid.example/thumb.jpg", emptyList(), false), "https://www.instagram.com/p/fixture/")!!)
+                                "https://invalid.example/thumb.jpg", emptyList(), false), "https://www.instagram.com/p/fixture/")!!
+                                .copy(thumbUrl = null, items = emptyList()))
                             retained.nextPostsCursor = "next-page"
                             retained.tab = "posts"
                             retained.selected = setOf(0)
