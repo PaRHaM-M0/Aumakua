@@ -125,8 +125,17 @@ class PreviewViewModel(
 
     private fun resolveStory(parsed: LinkParser.Parsed.Story): State {
         val stories = container.sessionApi.activeStories(parsed.username)
-        val story = stories.find { LinkParser.sameMediaId(it.mediaId, parsed.mediaId) }
-            ?: return State.Failed(AppError.ExpiredStory)
+        if (stories.isEmpty()) return State.Failed(AppError.ExpiredStory)
+        if (parsed.mediaId == null && parsed.providerKey == null) {
+            val posts = stories.map { container.sessionApi.storyAsPost(parsed.username, it) }
+            return State.Loaded(posts.first().copy(mediaId = null,
+                permalink = "https://www.instagram.com/stories/${parsed.username}/",
+                items = posts.flatMap { it.items }.mapIndexed { i, item -> item.copy(index = i + 1) }))
+        }
+        val story = stories.find { if (parsed.providerKey != null) it.providerKey == parsed.providerKey
+            else LinkParser.sameMediaId(it.mediaId, parsed.mediaId) }
+            ?: return State.Failed(if (stories.any { it.providerKey != null })
+                AppError.PublicAccessBlocked("anonymous-original-story-id-unavailable") else AppError.ExpiredStory)
         return State.Loaded(container.sessionApi.storyAsPost(parsed.username, story))
     }
 

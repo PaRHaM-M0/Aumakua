@@ -54,15 +54,26 @@ class AnonymousStories(
             if (reels.length() > 500) throw AppError.PublicAccessBlocked("viewer-size")
             return (0 until reels.length()).map { index ->
                 val reel = reels.getJSONObject(index)
-                val id = reel.optString("id")
-                if (!id.matches(Regex("[0-9]+(?:_[0-9]+)?"))) throw AppError.PublicAccessBlocked("viewer-id")
+                val rawId = reel.optString("id")
+                if (!rawId.matches(Regex("[A-Za-z0-9_-]{1,100}"))) throw AppError.PublicAccessBlocked("viewer-id")
+                // Live provider IDs are short opaque labels, NOT Instagram media IDs.
+                // Do not base64-convert them or fabricate a canonical /stories/<id> link.
+                val numeric = rawId.matches(Regex("[0-9]{1,24}(?:_[0-9]{1,24})?"))
+                val filename = reel.optString("video_url_filename").takeIf { reel.optBoolean("is_video") }
+                    ?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]{1,256}")) }
+                    ?: reel.optString("display_url_filename").takeIf { it.matches(Regex("[A-Za-z0-9_.-]{1,256}")) }
+                val identity = filename ?: reel.optString("video_url").takeIf { it.isNotBlank() && it != "null" }
+                    ?: reel.optString("display_url")
+                val providerKey = if (numeric) null else java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(identity.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+                val id = if (numeric) rawId else "viewer:$providerKey"
                 val video = reel.optBoolean("is_video")
                 val image = mediaUrl(reel.optString("display_url").takeUnless { it.isBlank() || it == "null" }
                     ?: reel.optString("thumbnail_src"))
                 val rendition = mediaUrl(reel.optString("video_url"))
                 if ((video && rendition == null) || (!video && image == null)) throw AppError.PublicAccessBlocked("viewer-rendition")
                 SessionApi.StoryItem(id, reel.optLong("taken_at").takeIf { it > 0 }, video, image,
-                    rendition.takeIf { video }, reel.optLong("expiring_at").takeIf { it > 0 })
+                    rendition.takeIf { video }, reel.optLong("expiring_at").takeIf { it > 0 }, providerKey)
             }.distinctBy { it.mediaId }
         }
     }

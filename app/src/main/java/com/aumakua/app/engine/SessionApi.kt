@@ -339,6 +339,8 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val imageUrl: String?,
         val videoUrl: String?,
         val expiry: Long?,
+        /** Local provider identity; never an Instagram media ID. */
+        val providerKey: String? = null,
     )
 
     fun activeStories(username: String): List<StoryItem> {
@@ -499,7 +501,9 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         return PostInfo(
             mediaId = story.mediaId,
             shortcode = null,
-            permalink = "https://www.instagram.com/stories/$username/${story.mediaId.substringBefore('_')}/",
+            permalink = if (story.providerKey != null)
+                "https://www.instagram.com/stories/$username/#aumakua_public_story=${story.providerKey}"
+                else "https://www.instagram.com/stories/$username/${story.mediaId.substringBefore('_')}/",
             type = PostType.STORY,
             caption = null,
             takenAt = story.takenAt,

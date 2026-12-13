@@ -11,7 +11,7 @@ object LinkParser {
             enum class Kind { P, REEL, TV }
         }
 
-        data class Story(val username: String, val mediaId: String?) : Parsed()
+        data class Story(val username: String, val mediaId: String?, val providerKey: String? = null) : Parsed()
         data class Highlight(val highlightId: String, val username: String?, val mediaId: String? = null, val ownerId: String? = null) : Parsed()
         data class Profile(val username: String) : Parsed()
         data class Share(val token: String) : Parsed()
@@ -36,7 +36,10 @@ object LinkParser {
             query["story_media_id"]?.takeIf { it.matches(Regex("[0-9]{1,24}(?:_[0-9]{1,24})?")) }
                 ?.let { add("story_media_id=$it") }
         }.joinToString("&")
-        return "https://www.instagram.com$path" + if (semantic.isEmpty()) "" else "?$semantic"
+        val localSelection = uri.rawFragment?.takeIf { it.matches(Regex("aumakua_public_story=[a-f0-9]{64}")) }
+            ?.takeIf { path.matches(Regex("/stories/[A-Za-z0-9_.]{1,30}")) }
+        return "https://www.instagram.com$path" + (if (semantic.isEmpty()) "" else "?$semantic") +
+            (localSelection?.let { "#$it" } ?: "")
     }
 
     private fun query(uri: java.net.URI): Map<String, String> = uri.rawQuery.orEmpty().split('&').mapNotNull {
@@ -64,6 +67,8 @@ object LinkParser {
                 if (!decoded.startsWith("highlight:")) Parsed.Invalid else highlight(decoded.removePrefix("highlight:"))
             }
             parts.size == 3 && parts[0] == "stories" && parts[1] == "highlights" -> highlight(parts[2])
+            parts.size == 2 && parts[0] == "stories" && looksLikeUsername(parts[1]) != null && parts[1] != "highlights" ->
+                Parsed.Story(parts[1], null, uri.rawFragment?.removePrefix("aumakua_public_story="))
             parts.size == 3 && parts[0] == "stories" && looksLikeUsername(parts[1]) != null && numeric.matches(parts[2]) ->
                 Parsed.Story(parts[1], parts[2])
             parts.size == 2 && parts[0].lowercase() in setOf("p", "reel", "reels", "tv") && parts[1].matches(Regex("[A-Za-z0-9_-]+")) -> {

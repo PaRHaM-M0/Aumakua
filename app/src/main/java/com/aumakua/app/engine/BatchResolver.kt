@@ -15,7 +15,11 @@ object BatchResolver {
         is LinkParser.Parsed.Highlight -> container.sessionApi.highlightMedia(parsed.highlightId).ifEmpty { throw AppError.NotFound }
         is LinkParser.Parsed.Story -> {
             val media = container.sessionApi.activeStories(parsed.username)
-                .filter { parsed.mediaId == null || LinkParser.sameMediaId(it.mediaId, parsed.mediaId) }
+                .filter { when {
+                    parsed.providerKey != null -> it.providerKey == parsed.providerKey
+                    parsed.mediaId != null -> LinkParser.sameMediaId(it.mediaId, parsed.mediaId)
+                    else -> true
+                } }
             if (media.isEmpty()) throw AppError.ExpiredStory
             media.map { container.sessionApi.storyAsPost(parsed.username, it) }
         }

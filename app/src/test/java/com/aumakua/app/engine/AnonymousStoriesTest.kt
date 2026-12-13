@@ -21,6 +21,20 @@ class AnonymousStoriesTest {
         assertNull(items.single().takenAt) // no invented timestamps
     }
 
+    @Test fun providerLabelsNeverBecomeFakeInstagramMediaIds() {
+        fun reel(label: String) = AnonymousStories.parse(payload("""[{"id":"$label","is_video":true,"display_url":"poster","video_url":"opaque","video_url_filename":"stable.mp4"}]""")).single()
+        val first = reel("OXZuEbP")
+        val refreshed = reel("6iUKvTS")
+        assertNotNull(first.providerKey)
+        assertTrue(first.mediaId.startsWith("viewer:"))
+        assertEquals(first.mediaId, refreshed.mediaId)
+        val link = "https://www.instagram.com/stories/realrudyreyes/#aumakua_public_story=${first.providerKey}"
+        val parsed = LinkParser.parse(link) as LinkParser.Parsed.Story
+        assertNull(parsed.mediaId)
+        assertEquals(first.providerKey, parsed.providerKey)
+        assertFalse(LinkParser.sameMediaId(first.mediaId, "4051383904723512573"))
+    }
+
     @Test fun emptyNeedsExplicitSuccessAndReels() {
         assertTrue(AnonymousStories.parse(payload("[]")).isEmpty())
         for (bad in listOf("{}", """{"status":"success","user":{}}""", """{"status":"error","user":{"reels":[]}}""")) {
