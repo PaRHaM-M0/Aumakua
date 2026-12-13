@@ -1,0 +1,90 @@
+"""One public Socket.IO lookup identified in MIT skyhong2002/chumei source.
+New anonymous service session only; no Instagram credentials, no copied keys,
+no retries after a refusal, bounded polling, no tokens/URLs/bodies in output.
+"""
+import http.cookiejar
+import json
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from anonymous_story_browser_probe import media_probe
+
+BASE = "https://insta-stories-viewer.com"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        raise ValueError("redirect-stopped")
+
+
+def main():
+    result = {"sample": "insta-stories-viewer-socket", "instagram_login": False}
+    opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    deadline = time.monotonic() + 90
+    def request(path, data=None):
+        if time.monotonic() >= deadline:
+            raise TimeoutError()
+        req = urllib.request.Request(BASE + path, data=data.encode() if data is not None else None, headers={
+            "User-Agent": "Mozilla/5.0", "Origin": BASE, "Referer": BASE + "/realrudyreyes/",
+            "Accept": "application/json,text/plain,*/*", "Content-Type": "text/plain;charset=UTF-8",
+        })
+        with opener.open(req, timeout=12) as response:
+            raw = response.read(2_000_001)
+            if len(raw) > 2_000_000:
+                raise ValueError("size")
+            return raw.decode("utf-8")
+    try:
+        token = json.loads(request("/connect/"))["token"]
+        root = "/socket.io/?EIO=4&transport=polling"
+        handshake = request(root)
+        if not handshake.startswith("0"):
+            raise ValueError("handshake")
+        sid = json.loads(handshake[1:])["sid"]
+        if not isinstance(sid, str) or not isinstance(token, str) or len(sid) > 256 or len(token) > 2048:
+            raise ValueError("handshake")
+        path = root + "&sid=" + urllib.parse.quote(sid, safe="")
+        request(path, "40")
+        request(path)
+        event = ["search", {"username": "realrudyreyes", "date": int(time.time() * 1000), "token": token, "serverType": "stories"}]
+        request(path, "42" + json.dumps(event, separators=(",", ":")))
+        result["result"] = "no-verified-result"
+        for _ in range(6):
+            packets = request(path).split("\x1e")
+            for packet in packets:
+                if packet == "2":
+                    request(path, "3")
+                    continue
+                if not packet.startswith("42"):
+                    continue
+                event = json.loads(packet[2:])
+                if not isinstance(event, list) or len(event) < 2 or event[0] != "searchResult":
+                    continue
+                data = event[1]["data"]
+                if data.get("status") != "success":
+                    result["result"] = "service-denied-or-unavailable"
+                    return
+                user = data.get("user") or {}
+                reels = user.get("reels")
+                if not isinstance(reels, list):
+                    raise ValueError("payload")
+                result.update(result="public-result-not-yet-media-proof", items=len(reels),
+                    video_items=sum(str(x.get("is_video")).lower() == "true" for x in reels),
+                    items_with_video_url=sum(bool(x.get("video_url")) for x in reels),
+                    items_with_image_url=sum(bool(x.get("display_url") or x.get("thumbnail_src")) for x in reels))
+                if reels:
+                    first = reels[0]
+                    url = first.get("video_url") if str(first.get("is_video")).lower() == "true" else first.get("display_url") or first.get("thumbnail_src")
+                    result["first_transfer"] = media_probe(url) if isinstance(url, str) else "rendition-missing"
+                return
+    except urllib.error.HTTPError as error:
+        result.update(http=error.code, result="http-refusal-stopped")
+    except Exception as error:
+        result.update(result="transport-or-protocol-unavailable", error_type=type(error).__name__)
+    finally:
+        print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
