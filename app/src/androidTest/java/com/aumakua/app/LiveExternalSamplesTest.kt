@@ -3,7 +3,7 @@ package com.aumakua.app
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aumakua.app.core.AppError
-import com.aumakua.app.engine.ExternalEngine
+import com.aumakua.app.engine.*
 import com.aumakua.app.engine.ServiceLinks
 import com.aumakua.app.work.ExternalTransfer
 import kotlinx.coroutines.runBlocking
@@ -51,5 +51,42 @@ class LiveExternalSamplesTest {
         assertNotNull(full.first().collectionId)
         assertEquals(full.first().collectionId, short.first().collectionId)
         assertEquals(full.map { it.id }, short.map { it.id })
+        assertTrue("Mixed board must contain real videos", full.any { it.isVideo })
+        assertTrue("Mixed board must contain real photos", full.any { !it.isVideo })
+        val directory = File(context.cacheDir, "live-full-board").apply { deleteRecursively(); mkdirs() }
+        try {
+            withTimeout(600_000L) {
+                val link = ServiceLinks.parse("https://www.pinterest.com/Parhamofficial/cool-crafts/")!!
+                val files = full.mapIndexed { i, media ->
+                    val file = ExternalEngine.download(context, link, media, null, File(directory, "$i").apply { mkdirs() }) { }
+                    assertTrue("Empty board output at index $i", file.isFile && file.length() > 0)
+                    if (media.isVideo) ExternalTransfer.validateTracks(file, media.hasAudio)
+                    else assertNotNull("Not a decodable image at index $i", android.graphics.BitmapFactory.decodeFile(file.path)?.also { it.recycle() })
+                    file
+                }
+                val groups = full.indices.groupBy { full[it].sourceUrl ?: full[it].id }.values.toList()
+                val posts = groups.map { indexes ->
+                    val item = full[indexes.first()]
+                    PostInfo(item.id, null, item.sourceUrl ?: link.url, PostType.POST, item.caption, null,
+                        System.currentTimeMillis(), item.owner, link.url, null, null, null, null, emptyList(), emptyList(),
+                        indexes.mapIndexed { index, global -> MediaItem(index + 1, full[global].isVideo, null, emptyList(), full[global].id) }, null)
+                }
+                val zip = File(directory, "board.zip")
+                Packagers.writeZip(zip.outputStream(), posts, groups.map { it.map { index -> files[index].path } },
+                    groups.map { it.map { index -> files[index].name } }, Packagers.sanitizeFileName(full.first().collectionName!!))
+                java.util.zip.ZipFile(zip).use { archive ->
+                    val entries = archive.entries().asSequence().toList()
+                    val mediaEntries = entries.filter { it.name.substringAfterLast('.') in setOf("jpg", "jpeg", "png", "webp", "mp4") }
+                    assertEquals("ZIP must contain every resolved attachment", files.size, mediaEntries.size)
+                    for (entry in mediaEntries) archive.getInputStream(entry).use { input ->
+                        val buffer = ByteArray(8192)
+                        var bytes = 0L
+                        while (true) { val count = input.read(buffer); if (count < 0) break; bytes += count }
+                        assertEquals(entry.size, bytes)
+                    }
+                }
+            }
+        } finally { directory.deleteRecursively() }
+
     }
 }

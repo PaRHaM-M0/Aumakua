@@ -59,9 +59,9 @@ object PinterestPublic {
         val id = java.net.URI(url).path.substringAfter("/pin/").substringBefore('/').substringAfterLast("--")
         if (!id.matches(Regex("[0-9]+"))) throw AppError.InvalidLink("pinterest-pin-id")
         val data = try {
-            resource("Pin", JSONObject().put("id", id).put("field_set_key", "unauth_react_main_pin"))
-        } catch (_: AppError.NotFound) {
             resource("Pin", JSONObject().put("id", id).put("field_set_key", "detailed"))
+        } catch (_: AppError.NotFound) {
+            resource("Pin", JSONObject().put("id", id).put("field_set_key", "unauth_react_main_pin"))
         }.optJSONObject("data") ?: throw AppError.ExternalAccessBlocked("pinterest-pin-data-missing")
         return parseFeedMedia(data, id)
     }
