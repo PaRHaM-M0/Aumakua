@@ -101,7 +101,9 @@ def main():
                             host = urllib.parse.urlsplit(value).hostname
                             if host and re.fullmatch(r"[a-z0-9.-]{1,253}", host): hosts.add(host)
                 ids = [x.get("id") for x in reels]
-                result.update(public_item_ids=[v for v in ids[:3] if isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,30}", v)],
+                result.update(story_username_matches=user.get("username") == "realrudyreyes",
+                    story_privacy_known=isinstance(user.get("is_private"), bool),
+                    story_private=user.get("is_private"), public_item_ids=[v for v in ids[:3] if isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,30}", v)],
                     public_rendition_filenames=[{k: v for k, v in reel.items() if k in ("video_url_filename", "display_url_filename") and isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,160}", v)} for reel in reels[:2]],
                     id_shapes=[{"type": type(value).__name__, "length": len(str(value)),
                     "decimal": bool(re.fullmatch(r"[0-9]+(?:_[0-9]+)?", str(value))),

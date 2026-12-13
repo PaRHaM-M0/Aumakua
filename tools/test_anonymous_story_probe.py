@@ -38,6 +38,8 @@ class SocketProbeTest(unittest.TestCase):
     def test_public_session_is_not_reported_as_media_without_a_transfer(self):
         bodies = iter([
             json.dumps({'token': 'SYNTHETIC_TOKEN'}),
+            '0' + json.dumps({'sid': 'SYNTHETIC_INFO_SID'}), 'ok', '40{}', 'ok',
+            '42' + json.dumps(['searchResult', {'data': {'status': 'success', 'user': {'username': 'realrudyreyes', 'id': '1428711664'}}}]),
             '0' + json.dumps({'sid': 'SYNTHETIC_SID'}),
             'ok', '40{}', 'ok',
             '42' + json.dumps(['searchResult', {'data': {'status': 'success', 'user': {'reels': []}}}]),
