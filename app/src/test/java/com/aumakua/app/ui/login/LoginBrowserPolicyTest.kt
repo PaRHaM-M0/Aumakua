@@ -10,6 +10,13 @@ class LoginBrowserPolicyTest {
         assertTrue(LoginBrowserPolicy.blocks("https://instagram.com.evil.example/", true))
         assertTrue(LoginBrowserPolicy.blocks("https://www.instagram.com:444/", true))
     }
+    @Test fun `official Facebook sign in is not a silently blocked button`() {
+        for (host in listOf("facebook.com", "www.facebook.com", "m.facebook.com"))
+            assertFalse(LoginBrowserPolicy.blocks("https://$host/login/", true))
+        assertTrue(LoginBrowserPolicy.blocks("https://www.facebook.com.evil.example/", true))
+        assertTrue(LoginBrowserPolicy.blocks("https://evil.facebook.com/", true))
+        assertTrue(LoginBrowserPolicy.blocks("http://www.facebook.com/login/", true))
+    }
     @Test fun `HTTPS challenge frames render without allowing foreign main frame or insecure schemes`() {
         assertFalse(LoginBrowserPolicy.blocks("https://www.google.com/recaptcha/api2/anchor", false))
         assertTrue(LoginBrowserPolicy.blocks("https://www.google.com/recaptcha/api2/anchor", true))

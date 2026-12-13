@@ -11,6 +11,10 @@ internal object LoginBrowserPolicy {
         val target = url.toHttpUrlOrNull() ?: return true
         if (!target.isHttps || target.username.isNotEmpty() || target.password.isNotEmpty()) return true
         if (!mainFrame) return false
-        return target.port != 443 || !(target.host == "instagram.com" || target.host.endsWith(".instagram.com"))
+        // The official Instagram page also offers Facebook sign-in. Cookies
+        // remain isolated by Chromium; session capture still only reads Instagram.
+        val official = target.host == "instagram.com" || target.host.endsWith(".instagram.com") ||
+            target.host in setOf("facebook.com", "www.facebook.com", "m.facebook.com")
+        return target.port != 443 || !official
     }
 }

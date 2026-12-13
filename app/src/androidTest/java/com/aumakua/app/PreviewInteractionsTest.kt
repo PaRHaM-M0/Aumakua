@@ -34,16 +34,40 @@ class PreviewInteractionsTest {
                 val editor = compose.onNodeWithTag("page-search")
                 editor.performTouchInput { click() }
                 compose.waitForIdle()
-                compose.runOnIdle {
-                    assertEquals(TextRange(0, url.length), editor.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
-                }
+                editor.assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(0, url.length)))
                 editor.performTextReplacement("replacement")
                 editor.performTouchInput { click() }
                 compose.waitForIdle()
-                compose.runOnIdle {
-                    assertEquals(TextRange(0, 11), editor.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
-                }
+                editor.assert(SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(0, 11)))
             }
+        }
+    }
+
+    @Test fun thumbnailActionQueuesOnlyThePhotoAndStaysDisabledDuringRecomposition() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        val held = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val tick = mutableStateOf(0)
+        val queued = mutableListOf<PostInfo>()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent { MaterialTheme {
+                val media = ExternalMedia("video", "Fixture", "sample", "https://invalid.example/thumb.jpg", emptyList(), true,
+                    directUrl = "https://invalid.example/video.mp4")
+                ThumbnailDownloadButton(container, ThumbnailMedia.from(media, "https://www.youtube.com/watch?v=abcdefghijk")!!
+                    .copy(receivedAt = tick.value.toLong())) { post -> queued.add(post); held.await() }
+            } } }
+            compose.onNodeWithTag("download-thumbnail").performClick()
+            compose.onNodeWithTag("download-thumbnail").assertIsNotEnabled()
+            compose.runOnIdle { tick.value++ }
+            compose.onNodeWithTag("download-thumbnail").assertIsNotEnabled()
+            compose.runOnIdle {
+                assertEquals(1, queued.size)
+                assertFalse(queued.single().items.single().isVideo)
+                assertEquals("https://invalid.example/thumb.jpg", queued.single().items.single().imageUrl)
+                assertTrue(queued.single().items.single().videoVariants.isEmpty())
+                held.complete(Unit)
+            }
+            compose.onNodeWithTag("download-thumbnail").assertIsEnabled()
         }
     }
 

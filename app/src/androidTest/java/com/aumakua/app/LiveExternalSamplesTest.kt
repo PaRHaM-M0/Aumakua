@@ -73,6 +73,14 @@ class LiveExternalSamplesTest {
         try {
             withTimeout(600_000L) {
                 val link = ServiceLinks.parse("https://www.pinterest.com/Parhamofficial/cool-crafts/")!!
+                val videoThumbnail = ThumbnailMedia.from(full.first { it.isVideo }, link.url)
+                assertNotNull("Video preview must expose its served thumbnail", videoThumbnail)
+                val image = File(directory, "video-thumbnail.jpg")
+                ResumableFile.downloadCancellable(Http.client, videoThumbnail!!.items.single().imageUrl!!, image,
+                    mapOf("User-Agent" to Http.WEB_USER_AGENT, "Referer" to "https://www.pinterest.com/"))
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(image.path, bounds)
+                assertTrue("Video thumbnail output must be an actual image", bounds.outWidth > 0 && bounds.outHeight > 0)
                 val files = full.mapIndexed { i, media ->
                     val file = ExternalEngine.download(context, link, media, null, File(directory, "$i").apply { mkdirs() }) { }
                     assertTrue("Empty board output at index $i", file.isFile && file.length() > 0)

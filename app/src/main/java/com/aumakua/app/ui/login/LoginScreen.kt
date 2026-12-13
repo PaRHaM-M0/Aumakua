@@ -176,6 +176,12 @@ fun LoginScreen(
     var loginView by remember { mutableStateOf<WebView?>(null) }
     var pageBusy by remember { mutableStateOf(false) }
     var pageError by remember { mutableStateOf(false) }
+    LaunchedEffect(pageBusy) {
+        if (pageBusy) {
+            kotlinx.coroutines.delay(45_000)
+            pageBusy = false; pageError = true
+        }
+    }
     com.aumakua.app.ui.components.PageReloadEffect(pageBusy || state is LoginViewModel.State.Verifying) {
         pageError = false; loginView?.reload()
     }
