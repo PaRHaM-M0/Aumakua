@@ -330,6 +330,26 @@ def latest_boards():
                                     'image_has_url': bool((b.get('image') or {}).get('url'))}
                                    for b in pg.get('blocks', []) if isinstance(b, dict)]}
                                      for pg in (p.get('story_pin_data') or {}).get('pages') or []] for p in actual]}))
+                if sample == 2:
+                    for pin_index, pin in enumerate(actual):
+                        for pg in (pin.get('story_pin_data') or {}).get('pages') or []:
+                            for block in pg.get('blocks') or []:
+                                images = (block.get('image') or {}).get('images') or {}
+                                candidates = sorted(((k, v) for k, v in images.items() if isinstance(v, dict)),
+                                    key=lambda pair: int(pair[1].get('width') or 0) * int(pair[1].get('height') or 0), reverse=True)
+                                for key, image in candidates[:2]:
+                                    url = image.get('url') or ''
+                                    parsed = urllib.parse.urlparse(url)
+                                    if parsed.scheme != 'https' or not (parsed.hostname or '').endswith('.pinimg.com'): continue
+                                    try:
+                                        req = urllib.request.Request(url, headers=dict(headers, Referer='https://www.pinterest.com/'))
+                                        with urllib.request.urlopen(req, timeout=20) as media_response:
+                                            print(json.dumps({'sample': sample, 'pin': pin_index, 'rendition': key, 'http': media_response.status,
+                                                'type': media_response.headers.get('Content-Type'), 'size': media_response.headers.get('Content-Length')}))
+                                    except urllib.error.HTTPError as error:
+                                        print(json.dumps({'sample': sample, 'pin': pin_index, 'rendition': key, 'http': error.code}))
+                                    except OSError:
+                                        print(json.dumps({'sample': sample, 'pin': pin_index, 'rendition': key, 'transport': 'failed'}))
                 if not cursor or cursor == '-end-' or cursor.startswith('Y2JOb25lO'): break
         except urllib.error.HTTPError as error:
             print(json.dumps({'sample': sample, 'http': error.code}))
