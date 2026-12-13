@@ -81,6 +81,9 @@ class StoryHighlightPipelineTest {
         assertEquals("18149629162594703", api.highlights("realrudyreyes").single().id)
         val highlights = api.highlightMedia("18149629162594703")
         assertEquals(2, highlights.size)
+        val storyPosts = stories.map { api.storyAsPost("realrudyreyes", it) }
+        assertTrue(storyPosts.all { LinkParser.parse(it.permalink) is LinkParser.Parsed.Story })
+        assertTrue(highlights.all { LinkParser.parse(it.permalink) is LinkParser.Parsed.Highlight })
         assertEquals(listOf("PolarisAPITopsearchQuery", "PolarisProfilePageContentQuery"), names.take(2))
         assertTrue(LinkParser.sameMediaId(stories.first().mediaId, "4051383904723512573_1428711664"))
         transferAndVerify(stories.map { api.storyAsPost("realrudyreyes", it) } + highlights)

@@ -473,7 +473,9 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
                     permalink = "",
                     code = "",
                     kind = LinkParser.Parsed.Post.Kind.P,
-                ).copy(type = PostType.HIGHLIGHT, mediaId = pk),
+                ).copy(type = PostType.HIGHLIGHT, mediaId = pk,
+                    permalink = "https://www.instagram.com/stories/highlights/$highlightId/?story_media_id=" +
+                        pk.substringBefore('_') + (profile?.id?.let { "_$it" } ?: "")),
             )
         }
         return out
@@ -494,7 +496,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         return PostInfo(
             mediaId = story.mediaId,
             shortcode = null,
-            permalink = "",
+            permalink = "https://www.instagram.com/stories/$username/${story.mediaId.substringBefore('_')}/",
             type = PostType.STORY,
             caption = null,
             takenAt = story.takenAt,
