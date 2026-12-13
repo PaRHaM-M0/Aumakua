@@ -126,7 +126,7 @@ fun BrowserScreen(
         val generation = ++fetchGeneration
         fetchJob = scope.launch {
             try {
-                kotlinx.coroutines.withTimeout(45_000) {
+                kotlinx.coroutines.withTimeout(120_000) {
                 withContext(Dispatchers.IO) {
                     when (kind) {
                         "posts", "profile" -> {

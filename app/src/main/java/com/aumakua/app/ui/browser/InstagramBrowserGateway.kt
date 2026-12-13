@@ -139,7 +139,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                                 if(complete) {
                                     doc=String(params.id);
                                     for(const name of Object.keys(vars)) if(name.startsWith(prefix) && !(name in provided)) delete vars[name];
-                                    for(const [name,value] of Object.entries(provided)) if(!(name in vars)) vars[name]=value;
+                                    for(const [name,value] of Object.entries(provided)) vars[name]=value;
                                 }
                             }
                         } catch(_) { /* module not loaded: keep the complete pinned contract */ }

@@ -440,23 +440,30 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val knownOwner = highlightOwners[highlightId]
         // A URL suffix is only a lookup hint, never permission. Resolve the profile,
         // then run the same private/following and account-consent gates as the browser.
-        val profile = knownOwner?.let(::profileByUsername) ?: ownerHint?.let(::profileById)
+        var profile = knownOwner?.let(::profileByUsername) ?: ownerHint?.let(::profileById)
         if (ownerHint != null && profile?.id != ownerHint)
             throw AppError.PublicAccessBlocked("highlight-owner-hint-mismatch")
-        val owner = profile?.username
+        // Canonical /stories/highlights/<id>/ links have no owner suffix. Ask
+        // the opted-in browser for this exact reel, then verify the returned
+        // owner before exposing any item. A missing URL hint is not a denial.
+        val prefetched = if (profile == null && publicAccountEnabled()) {
+            val served = accountClient().reelMedia("highlight:$highlightId") ?: throw AppError.NotFound
+            val ownerId = served.optJSONObject("user")?.let(ProfileParser::identity)
+                ?: served.optJSONArray("items")?.optJSONObject(0)?.optJSONObject("user")?.let(ProfileParser::identity)
+            if (ownerId.isNullOrBlank()) throw AppError.PublicAccessBlocked("highlight-owner-missing")
+            profile = profileById(ownerId)
+            InstagramWebMedia.requireOwner(served, profile!!.id)
+            served
+        } else null
         val authenticated = profile?.let(::mediaAccess) ?: false
-        if (publicAccountEnabled() && owner == null)
-            throw AppError.PublicAccessBlocked("highlight-owner-required-for-account")
         val client = if (authenticated) accountClient() else webClient()
-        val json = JSONObject().put("reels", JSONObject().put("highlight:$highlightId",
-            client.reelMedia("highlight:$highlightId") ?: throw AppError.NotFound))
-        val reel = json.optJSONObject("reels")?.optJSONObject("highlight:$highlightId")
-            ?: json.optJSONArray("reels_media")?.let { array ->
-                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-                    .firstOrNull { it.optString("id") == "highlight:$highlightId" || it.optString("id") == highlightId }
-            }
-            ?: json.optJSONArray("reels")?.optJSONObject(0)
-            ?: throw AppError.Unknown("Missing highlight reel")
+        val reel = prefetched ?: client.reelMedia("highlight:$highlightId") ?: throw AppError.NotFound
+        if (profile != null) {
+            val returnedOwner = reel.optJSONObject("user")?.let(ProfileParser::identity)
+            if (!returnedOwner.isNullOrBlank() && returnedOwner != profile!!.id)
+                throw AppError.PublicAccessBlocked("highlight-owner-mismatch")
+            highlightOwners[highlightId] = profile!!.username
+        }
         if (ownerHint != null) InstagramWebMedia.requireOwner(reel, ownerHint)
         val items = reel.optJSONArray("items") ?: throw AppError.Unknown("Missing highlight media")
         val out = mutableListOf<PostInfo>()

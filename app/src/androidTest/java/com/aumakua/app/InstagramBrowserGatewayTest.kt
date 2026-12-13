@@ -66,7 +66,7 @@ class InstagramBrowserGatewayTest {
         assertTrue(actual.getBoolean("is_highlight"))
         assertFalse(actual.has("__relay_internal__pv__ObsoleteFlag"))
         assertTrue(actual.getBoolean("__relay_internal__pv__NewFlag"))
-        assertTrue(actual.getBoolean("__relay_internal__pv__KeptFlag"))
+        assertFalse("Runtime provider wins over a stale pinned flag", actual.getBoolean("__relay_internal__pv__KeptFlag"))
         assertFalse(data.toString().contains("FAKE_DTSG"))
         assertEquals(2, requests.get())
     }

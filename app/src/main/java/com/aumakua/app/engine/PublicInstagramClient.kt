@@ -277,7 +277,14 @@ class PublicInstagramClient(
                 ?: throw AppError.PublicAccessBlocked("browser-profile-search-payload")
             val user = (0 until users.length()).mapNotNull { users.optJSONObject(it)?.optJSONObject("user") }
                 .firstOrNull { it.optString("username").equals(username, true) } ?: throw AppError.NotFound
-            return ProfileParser.parse(user, username).also { profileCache[username] = now to it }
+            // Search is an identity hint, not guaranteed to contain privacy metadata.
+            // Resolve omitted privacy through the current account profile operation;
+            // never infer public access from a missing Boolean.
+            val profile = if (user.opt("is_private") is Boolean) ProfileParser.parse(user, username)
+                else profileIdentity(ProfileParser.identity(user).takeIf { it.isNotBlank() }
+                    ?: throw AppError.PublicAccessBlocked("browser-profile-search-identity"))
+            if (!profile.username.equals(username, true)) throw AppError.PublicAccessBlocked("browser-profile-search-mismatch")
+            return profile.also { profileCache[username] = now to it }
         }
         val html = try { prepare("/$username/") } catch (e: AppError) {
             if (e is AppError.RateLimited) throw e else ""
@@ -297,7 +304,14 @@ class PublicInstagramClient(
             val user = (0 until users.length()).mapNotNull { users.optJSONObject(it)?.optJSONObject("user") }
                 .firstOrNull { it.optString("username").equals(username, true) }
                 ?: throw AppError.NotFound
-            return ProfileParser.parse(user, username).also { profileCache[username] = now to it }
+            // Search is an identity hint, not guaranteed to contain privacy metadata.
+            // Resolve omitted privacy through the current account profile operation;
+            // never infer public access from a missing Boolean.
+            val profile = if (user.opt("is_private") is Boolean) ProfileParser.parse(user, username)
+                else profileIdentity(ProfileParser.identity(user).takeIf { it.isNotBlank() }
+                    ?: throw AppError.PublicAccessBlocked("browser-profile-search-identity"))
+            if (!profile.username.equals(username, true)) throw AppError.PublicAccessBlocked("browser-profile-search-mismatch")
+            return profile.also { profileCache[username] = now to it }
         }
         val resolved = try { ProfileParser.parse(profile(username, bootstrap = false), username) }
             catch (e: Exception) {
@@ -448,7 +462,10 @@ class PublicInstagramClient(
             val variables = JSONObject().put("id", profile.id).put("render_surface", "PROFILE")
                 .put("__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider", true)
                 .put("__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider", false)
-                .put("__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider", false)
+                .put("__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider", true)
+                .put("__relay_internal__pv__PolarisProfileInformTreatmentBannerEnabledrelayprovider", false)
+                .put("__relay_internal__pv__PolarisProfileRingsGradientEnabledrelayprovider", true)
+                .put("__relay_internal__pv__PolarisShortDramaEnabledrelayprovider", true)
                 .put("__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider", false)
                 .put("enable_integrity_filters", true)
             val root = graph("40158838120366999", "PolarisProfilePageContentQuery", variables, webApi = true)
@@ -506,7 +523,10 @@ class PublicInstagramClient(
             .put("enable_integrity_filters", true)
             .put("__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider", true)
             .put("__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider", false)
-            .put("__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider", false)
+            .put("__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider", true)
+                .put("__relay_internal__pv__PolarisProfileInformTreatmentBannerEnabledrelayprovider", false)
+                .put("__relay_internal__pv__PolarisProfileRingsGradientEnabledrelayprovider", true)
+                .put("__relay_internal__pv__PolarisShortDramaEnabledrelayprovider", true)
             .put("__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider", false)
         val root = graph("40158838120366999", "PolarisProfilePageContentQuery", variables, webApi = true)
         val user = root.optJSONObject("data")?.optJSONObject("user") ?: throw AppError.NotFound
