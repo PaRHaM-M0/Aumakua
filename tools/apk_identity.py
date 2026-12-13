@@ -31,7 +31,13 @@ def main():
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if result.returncode:
         raise RuntimeError("APK signature verification failed: " + result.stdout[-2500:])
-    info = {"version_name": props["VERSION_NAME"] + "-debug", "version_code": int(props["VERSION_CODE"]),
+    manifest = subprocess.check_output([str(signer.parent / "aapt"), "dump", "badging", str(apk)], text=True)
+    package = re.search(r"package: name='([^']+)' versionCode='([0-9]+)'", manifest)
+    if not package or int(package.group(2)) != int(props["VERSION_CODE"]):
+        raise ValueError("Packaged application identity/version does not match source")
+    if package.group(1) not in {"com.aumakua.app.debug", "com.aumakua.app.trial.b" + props["VERSION_CODE"]}:
+        raise ValueError("Unexpected test APK application id")
+    info = {"application_id": package.group(1), "version_name": props["VERSION_NAME"] + "-debug", "version_code": int(props["VERSION_CODE"]),
             "commit": os.environ["GITHUB_SHA"], "abis": ["arm64-v8a"], "bytes": apk.stat().st_size,
             "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(), "signer_sha256": certificate_digest(result.stdout)}
     apk.with_name("app-debug-info.json").write_text(json.dumps(info, indent=2) + "\n")

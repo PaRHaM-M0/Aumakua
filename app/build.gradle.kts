@@ -16,6 +16,8 @@ val appProps = Properties().apply {
 }
 val appVersionName: String = appProps.getProperty("VERSION_NAME", "0.0.0")
 val appVersionCode: Int = appProps.getProperty("VERSION_CODE", "1").toInt()
+// Isolated CI trials coexist with installed builds; no signing-key/data-loss workaround.
+val isolatedTrial = providers.gradleProperty("isolatedTrial").orNull == "true"
 
 // ---------------------------------------------------------------------------
 // Release signing. Values live in keystore.properties at the repo root
@@ -47,6 +49,7 @@ android {
 
     defaultConfig {
         applicationId = "com.aumakua.app"
+        manifestPlaceholders["appLabel"] = if (isolatedTrial) "Aumakua beta${appVersionName.substringAfterLast('.')}" else "@string/app_name"
         minSdk = 29
         targetSdk = 35
         versionCode = appVersionCode
@@ -103,7 +106,7 @@ android {
             }
         }
         debug {
-            applicationIdSuffix = ".debug"
+            applicationIdSuffix = if (isolatedTrial) ".trial.b$appVersionCode" else ".debug"
             versionNameSuffix = "-debug"
         }
     }

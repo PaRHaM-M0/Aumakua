@@ -3,6 +3,13 @@
 set -uo pipefail
 mkdir -p device-smoke
 args=()
+app_id=com.aumakua.app.debug
+if [ "${ISOLATED_TRIAL:-false}" = "true" ]; then
+  version_code=$(sed -n 's/^VERSION_CODE=//p' gradle.properties)
+  if ! [[ "$version_code" =~ ^[0-9]+$ ]]; then echo "Invalid trial version code" >&2; exit 1; fi
+  app_id="com.aumakua.app.trial.b$version_code"
+  args+=("-PisolatedTrial=true")
+fi
 if [ "${LIVE_PUBLIC:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.livePublic=true"); fi
 if [ "${LIVE_EXTERNAL:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveExternal=true"); fi
 if [ -n "${PREBUILT_APKS:-}" ]; then
@@ -14,7 +21,7 @@ if [ -n "${PREBUILT_APKS:-}" ]; then
   else
     timeout 720s adb shell am instrument -w -r \
       -e livePublic "${LIVE_PUBLIC:-false}" -e liveExternal "${LIVE_EXTERNAL:-false}" \
-      com.aumakua.app.debug.test/androidx.test.runner.AndroidJUnitRunner \
+      "$app_id.test/androidx.test.runner.AndroidJUnitRunner" \
       > device-smoke/instrumentation.log 2>&1
     result=$?
     python3 tools/instrumentation_report.py device-smoke/instrumentation.log \
