@@ -123,27 +123,9 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     /** Returns the signed-in username after validating the session. */
     fun validate(): Profile {
-        val json = getJson("https://i.instagram.com/api/v1/accounts/current_user/?edit=true", web = false)
-        val user = json.optJSONObject("user") ?: throw AppError.Unknown("no user in response")
-        val username = user.optString("username").takeIf { it.isNotBlank() }
-            ?: throw AppError.LoginRequired
-        val uid = user.optString("pk").ifBlank { user.optString("id") }
-        return Profile(
-            id = uid,
-            username = username,
-            fullName = user.optString("full_name").takeIf { it.isNotBlank() },
-            avatarUrl = user.optString("profile_pic_url").takeIf { it.isNotBlank() },
-            isPrivate = user.optBoolean("is_private", false),
-            biography = user.optString("biography"),
-            externalUrl = buildList {
-                user.optString("external_url").takeIf { it.isNotBlank() && it != "null" }?.let { add(it) }
-                user.optJSONArray("bio_links")?.let { links ->
-                    for (i in 0 until links.length()) links.optJSONObject(i)?.optString("url")
-                        ?.takeIf { it.isNotBlank() }?.let { add(it) }
-                }
-            }.distinct().sorted().joinToString("\n"),
-            mediaCount = if (user.has("media_count")) user.optLong("media_count") else null,
-        )
+        val saved = requireSession()
+        val json = getJson("https://www.instagram.com/api/v1/accounts/current_user/?edit=true", web = true)
+        return LoginIdentity.parse(200, json.toString(), saved.userId)
     }
 
     // ------------------------------------------------------------------

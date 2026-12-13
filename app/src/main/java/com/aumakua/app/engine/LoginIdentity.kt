@@ -22,8 +22,12 @@ object LoginIdentity {
             if (message.contains("wait", true) || message.contains("rate", true)) throw AppError.RateLimited
             throw AppError.LoginRequired
         }
-        val user = root.optJSONObject("user") ?: root.optJSONObject("data")?.optJSONObject("user") ?: throw AppError.LoginRequired
-        val id = ProfileParser.identity(user)
+        val user = root.optJSONObject("user") ?: root.optJSONObject("data")?.optJSONObject("user")
+            ?: root.optJSONObject("form_data") ?: throw AppError.LoginRequired
+        // Never fill a missing server id from ds_user_id: that would compare a cookie to itself.
+        val id = ProfileParser.identity(user).ifBlank {
+            user.optString("user_id").takeIf { it.matches(Regex("[0-9]+")) }.orEmpty()
+        }
         val username = user.optString("username")
         if (!expectedId.matches(Regex("[0-9]+")) || id != expectedId ||
             username.isBlank() || LinkParser.looksLikeUsername(username) != username) throw AppError.LoginRequired

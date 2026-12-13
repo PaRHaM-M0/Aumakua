@@ -30,58 +30,29 @@ internal object BrowserLoginVerifier {
             evaluate(view, """(function(){
                 const key = '$key'; window[key] = null;
                 (async () => {
-                    // A redirect or failed home bootstrap is not proof that the
-                    // current-user identity endpoint is unavailable.
                     const boundedFetch = async (url, options) => {
                         const controller = new AbortController();
                         const timer = setTimeout(() => controller.abort(), 7000);
                         try { return await fetch(url, Object.assign({}, options, {signal:controller.signal})); }
                         finally { clearTimeout(timer); }
                     };
-                    let html = '';
-                    try {
-                        const home = await boundedFetch('/', {credentials:'same-origin', redirect:'error'});
-                        if (home.status === 429) {
-                            window[key] = JSON.stringify({status:429, body:''}); return;
-                        }
-                        if (home.ok) html = await home.text();
-                    } catch (_) { /* try the identity endpoint in this same browser */ }
-                    if (html.length > 20 * 1024 * 1024) throw new Error('size');
-                    const token = name => {
-                        const m = html.match(new RegExp('"' + name + '",\\[\\],\\{[^{}]*"token":"([^"\\n]+)"'));
-                        return m ? m[1] : null;
-                    };
-                    const dtsg = token('DTSGInitialData'), lsd = token('LSD');
-                    const actor = html.match(/"IG_USER_EIMU"\s*:\s*"?([0-9]+)/);
-                    if (!dtsg || !lsd || !actor) {
-                        // Some valid mobile-web sessions omit Relay bootstrap tokens.
-                        // Validate identity using the same browser/cookies, never cookie presence alone.
-                        const headers = {'Accept':'application/json','X-Requested-With':'XMLHttpRequest',
-                            'X-IG-App-ID':'936619743392459'};
-                        const csrf = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
-                        if (csrf) headers['X-CSRFToken'] = csrf[1];
-                        const r = await boundedFetch('/api/v1/accounts/current_user/?edit=true',
-                            {credentials:'same-origin', redirect:'error', headers:headers});
-                        const text = await r.text();
-                        window[key] = JSON.stringify({status:r.status,body:text.length <= 1048576 ? text : ''});
-                        return;
-                    }
-                    const variables = {
-                        id:'$expectedId', render_surface:'PROFILE', enable_integrity_filters:true,
-                        __relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider:true,
-                        __relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider:false,
-                        __relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider:false,
-                        __relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider:false
-                    };
-                    const form = new URLSearchParams({doc_id:'27937681195819736', variables:JSON.stringify(variables),
-                        server_timestamps:'true',fb_dtsg:dtsg,lsd:lsd,av:actor[1]});
+                    // Verify the acting viewer, not a profile query keyed by a cookie ID.
+                    // Public profile data can exist even when the browser is signed out.
                     const headers = {'Accept':'application/json','X-Requested-With':'XMLHttpRequest',
-                        'X-IG-App-ID':'936619743392459','X-FB-LSD':lsd,'Content-Type':'application/x-www-form-urlencoded'};
+                        'X-IG-App-ID':'936619743392459'};
                     const csrf = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
                     if (csrf) headers['X-CSRFToken'] = csrf[1];
-                    const r = await boundedFetch('/api/graphql', {method:'POST',credentials:'same-origin',redirect:'error',headers:headers,body:form.toString()});
+                    let r = await boundedFetch('/api/v1/accounts/current_user/?edit=true',
+                        {credentials:'same-origin', redirect:'error', headers:headers});
+                    // Only a definitively unsupported endpoint permits one alternative.
+                    // Never retry challenges, login errors, rate limits, or network errors.
+                    if (r.status === 404 || r.status === 405) {
+                        r = await boundedFetch('/api/v1/accounts/edit/web_form_data/',
+                            {credentials:'same-origin', redirect:'error', headers:headers});
+                    }
                     const text = await r.text();
                     window[key] = JSON.stringify({status:r.status, body:text.length <= 1048576 ? text : ''});
+
                 })().catch(() => { window[key] = JSON.stringify({status:0,body:''}); });
                 return true;
             })()""".trimIndent())
