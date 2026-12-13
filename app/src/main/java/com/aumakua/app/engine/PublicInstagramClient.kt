@@ -312,13 +312,24 @@ class PublicInstagramClient(
     }
     @Synchronized fun postOwnerHint(code: String): String? = ownerHints[code]
 
+    /** Explicitly authorized account request for the user's supplied shortcode, in-browser. */
+    @Synchronized fun accountPost(code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo {
+        if (account == null) throw AppError.LoginRequired
+        require(code.matches(Regex("[A-Za-z0-9_-]+")))
+        val root = graph("8845758582119845", "PolarisPostActionLoadPostQueryQuery",
+            JSONObject().put("shortcode", code).put("fetch_tagged_user_count", JSONObject.NULL)
+                .put("hoisted_comment_id", JSONObject.NULL).put("hoisted_reply_id", JSONObject.NULL), webApi = true)
+        return EmbedResolver(this).postFromJson(root, code, kind)
+            ?: throw AppError.PublicAccessBlocked("account-post-media-missing")
+    }
+
     @Synchronized fun post(code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo {
         val parser = EmbedResolver(this)
         for (path in listOf("/p/$code/", LinkParser.embedPath(code, kind))) {
             try {
                 val html = prepare(path)
                 parser.ownerFromHtml(html, code)?.let { ownerHints[code] = it }
-                parser.postFromHtml(html, code, kind)?.let { return it }
+                parser.postFromHtml(html, code, kind, allowOg = false)?.let { return it }
             }
             catch (e: AppError) { if (e is AppError.RateLimited) throw e }
         }
@@ -430,7 +441,7 @@ class PublicInstagramClient(
                 .put("__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider", false)
                 .put("__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider", false)
                 .put("enable_integrity_filters", true)
-            val root = graph("27937681195819736", null, variables, webApi = true)
+            val root = graph("27937681195819736", "PolarisProfilePageContentQuery", variables, webApi = true)
             merge(root.optJSONObject("data")?.optJSONObject("user")
                 ?: throw AppError.PublicAccessBlocked("profile-graph-user-missing"))
         }
@@ -487,7 +498,7 @@ class PublicInstagramClient(
             .put("__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider", false)
             .put("__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider", false)
             .put("__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider", false)
-        val root = graph("27937681195819736", null, variables, webApi = true)
+        val root = graph("27937681195819736", "PolarisProfilePageContentQuery", variables, webApi = true)
         val user = root.optJSONObject("data")?.optJSONObject("user") ?: throw AppError.NotFound
         if (ProfileParser.identity(user) != id) throw AppError.PublicAccessBlocked("profile-id-mismatch")
         return ProfileParser.parse(user, "").also {

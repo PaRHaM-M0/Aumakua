@@ -62,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -528,13 +529,13 @@ internal fun DetailsContent(
         if (post.ownerUsername.isNotBlank()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { onOpenUrl(post.ownerUrl) }, modifier = Modifier.weight(1f),
+                OutlinedButton(onClick = { onOpenUrl(post.ownerUrl) }, modifier = Modifier.weight(1f).testTag("details-account-action"),
                     contentPadding = PaddingValues(horizontal = 4.dp)) {
                     Text("@${post.ownerUsername}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall)
                 }
                 if (post.permalink.isNotBlank()) {
-                    OutlinedButton(onClick = { onOpenUrl(post.permalink) }, modifier = Modifier.weight(1f),
+                    OutlinedButton(onClick = { onOpenUrl(post.permalink) }, modifier = Modifier.weight(1f).testTag("details-open-action"),
                         contentPadding = PaddingValues(horizontal = 4.dp)) {
                         Text(stringResource(R.string.preview_open_post), maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)

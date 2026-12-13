@@ -120,7 +120,11 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                     let doc=input.id;
                     if(input.name && typeof window.require==='function') {
                         try {
-                            const params=window.require(input.name+'.graphql').params;
+                            const names=[input.name];
+                            if(input.name==='ProfileStoryHighlightsTrayContentQuery_connection') names.push('PolarisProfileStoryHighlightsTrayContentQuery');
+                            let params=null;
+                            for(const name of names) { try { params=window.require(name+'.graphql').params; if(params) break; } catch(_) {} }
+                            if(!params) throw new Error('module missing');
                             if(/^[0-9]{5,30}${'$'}/.test(String(params.id))) {
                                 const provided={}; let complete=true;
                                 for(const [name, provider] of Object.entries(params.providedVariables||{})) {

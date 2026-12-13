@@ -102,6 +102,7 @@ class PreviewViewModel(
     }
 
     private fun resolvePost(parsed: LinkParser.Parsed.Post): State {
+        if (container.publicAccountMode()) return State.Loaded(container.sessionApi.postByCode(parsed.code, parsed.kind))
         // Public embed first (no login, no account risk).
         val embedResult = try {
             container.embed.resolve(parsed.code, parsed.kind)

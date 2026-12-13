@@ -36,7 +36,7 @@ class EmbedResolver(private val publicClient: PublicInstagramClient = PublicInst
         return owner.optString("username").takeIf { LinkParser.looksLikeUsername(it) == it }
     }
 
-    internal fun postFromHtml(html: String, code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo? {
+    internal fun postFromHtml(html: String, code: String, kind: LinkParser.Parsed.Post.Kind, allowOg: Boolean = true): PostInfo? {
         val permalink = LinkParser.permalink(code, kind)
         val node = extractMediaNode(html, code)
         if (node != null) {
@@ -49,7 +49,7 @@ class EmbedResolver(private val publicClient: PublicInstagramClient = PublicInst
         }
         // A video poster is not a downloadable reel. Never return it as the video.
         if (kind == LinkParser.Parsed.Post.Kind.REEL && !html.contains("og:video")) return null
-        return ogFallback(html, permalink, code, kind)
+        return if (allowOg) ogFallback(html, permalink, code, kind) else null
     }
 
     // ------------------------------------------------------------------

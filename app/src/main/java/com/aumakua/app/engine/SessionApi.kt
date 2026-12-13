@@ -320,6 +320,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     /** Resolves a post by code using the authenticated path (private posts). */
     fun postByCode(code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo {
+        if (publicAccountEnabled() && accountGraph != null) return remember(accountClient().accountPost(code, kind))
         val mediaId = LinkParser.mediaIdFromShortcode(code)
         val owner = mediaOwners[code] ?: publicClient.postOwnerHint(code)
         if (owner != null) return privatePostByCode(owner, code, kind)

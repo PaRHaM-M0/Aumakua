@@ -34,12 +34,7 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
     val task = tasks.firstOrNull { it.id == taskId }
     val active = queueing || taskId != null && (task == null || task.state in setOf("QUEUED", "RUNNING"))
     val fraction = if (task?.state == "DONE") 1f else (task?.progress ?: 0) / 100f
-    var completedBorder by remember(taskId) { mutableStateOf(false) }
-    LaunchedEffect(taskId, task?.state) {
-        completedBorder = task?.state == "DONE"
-        if (completedBorder) { kotlinx.coroutines.delay(5_000); completedBorder = false }
-    }
-    val borderAlpha by animateFloatAsState(if (active || completedBorder) 1f else 0f, tween(350), label = "thumbnail-completion-fade")
+    val borderAlpha by downloadBorderAlpha(active, task?.state == "DONE", taskId)
     val indeterminate = active && fraction <= 0
     val phase = if (indeterminate) {
         val transition = rememberInfiniteTransition(label = "thumbnail-border")
@@ -85,4 +80,15 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
     }) { Text(stringResource(if (failed || task?.state == "FAILED") R.string.retry else R.string.download_thumbnail),
         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         style = MaterialTheme.typography.labelSmall) }
+}
+
+/** Completion feedback has a bounded lifetime; active transfers are never timed out visually. */
+@Composable
+internal fun downloadBorderAlpha(active: Boolean, completed: Boolean, token: Any?): State<Float> {
+    var completedBorder by remember(token) { mutableStateOf(false) }
+    LaunchedEffect(token, completed) {
+        completedBorder = completed
+        if (completed) { kotlinx.coroutines.delay(5_000); completedBorder = false }
+    }
+    return animateFloatAsState(if (active || completedBorder) 1f else 0f, tween(350), label = "thumbnail-completion-fade")
 }
