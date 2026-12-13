@@ -57,7 +57,13 @@ class InstagramBrowserGateway(private val context: Context, private val session:
         // accidentally mark stories seen. Unknown surfaces use the official home page.
         val username = uri?.takeIf { it.host == "www.instagram.com" }?.encodedPath?.trim('/')
             ?.takeIf { com.aumakua.app.engine.LinkParser.profileUsername("https://www.instagram.com/$it/") == it }
-        val target = if (username != null) "https://www.instagram.com/$username/" else "https://www.instagram.com/"
+        val parsed = com.aumakua.app.engine.LinkParser.parse(referer)
+        val target = when {
+            username != null -> "https://www.instagram.com/$username/"
+            uri?.host == "www.instagram.com" && parsed is com.aumakua.app.engine.LinkParser.Parsed.Post ->
+                com.aumakua.app.engine.LinkParser.permalink(parsed.code, parsed.kind)
+            else -> "https://www.instagram.com/"
+        }
         val view = createView(context)
         try {
             view.settings.apply {

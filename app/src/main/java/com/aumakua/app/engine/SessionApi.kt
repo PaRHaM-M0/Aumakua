@@ -306,7 +306,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             val knownOwner = mediaOwners[code] ?: publicClient.postOwnerHint(code)
             val client = if (publicAccountEnabled() && knownOwner?.equals(profile.username, true) == true)
                 accountClient() else publicClient
-            val post = client.post(code, kind)
+            val post = if (client !== publicClient && accountGraph != null) client.accountPost(code, kind) else client.post(code, kind)
             if (post.ownerUsername.isNotBlank() && !post.ownerUsername.equals(profile.username, true))
                 throw AppError.PublicAccessBlocked("public-post-owner-mismatch")
             return post

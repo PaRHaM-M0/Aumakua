@@ -10,6 +10,12 @@ import org.junit.Test
 class InstagramWebMediaTest {
     private fun page(id: Int, next: Boolean) = """{"data":{"highlights":{"edges":[{"node":{"id":"highlight:$id","user":{"pk":"123"}}}],"page_info":{"has_next_page":$next,"end_cursor":"next"}}}}"""
 
+    @Test fun `tray can use known requested owner when nodes omit user and page info`() {
+        val root = JSONObject("""{"data":{"highlights":{"edges":[{"node":{"id":"highlight:42","title":"Fixture"}}]}}}""")
+        assertEquals("highlight:42", InstagramWebMedia.highlights(root, "123").nodes.single().getString("id"))
+        assertNull(InstagramWebMedia.highlights(root, "123").next)
+    }
+
     @Test fun `highlight owner suffix is verified rather than used as authorization`() {
         InstagramWebMedia.requireOwner(JSONObject("""{"user":{"pk":"123"}}"""), "123")
         InstagramWebMedia.requireOwner(JSONObject("""{"items":[{"user":{"pk":"123"}}]}"""), "123")
@@ -31,7 +37,7 @@ class InstagramWebMediaTest {
                 val request = server.takeRequest()
                 assertEquals("/api/graphql", request.path)
                 val body = java.net.URLDecoder.decode(request.body.readUtf8(), "UTF-8")
-                assertTrue(body.contains("38168009559465141"))
+                assertTrue(body.contains("26970053832668570"))
                 assertTrue(body.contains("\"first\":100"))
                 if (it == 1) assertTrue(body.contains("\"after\":\"next\""))
                 assertFalse(request.getHeader("Cookie").orEmpty().contains("sessionid="))

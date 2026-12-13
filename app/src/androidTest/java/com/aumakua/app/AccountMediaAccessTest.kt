@@ -25,6 +25,33 @@ class AccountMediaAccessTest {
     private val image = """{"pk":"55","id":"55","media_type":1,"user":{"pk":"123","username":"sample"},"image_versions2":{"candidates":[{"url":"https://cdn.example/story.jpg","width":1080,"height":1920}]}}"""
     private fun store() = SessionStore(InstrumentationRegistry.getInstrumentation().targetContext)
 
+    @Test fun appBrowserGraphPathDoesNotRequireNativeCookieReplayOrBootstrapTokens() {
+        val store = store()
+        try {
+            store.save(fixture)
+            val calls = mutableListOf<String?>()
+            val api = SessionApi(store, publicAccountEnabled = { true }, accountWebRequest = { throw AssertionError("No native browser-cookie replay") },
+                accountGraph = { _, name, variables, _ ->
+                    calls += name
+                    org.json.JSONObject(when (name) {
+                        "PolarisAPITopsearchQuery" -> """{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"sample","is_private":false}}]}}}"""
+                        "PolarisProfileStoryHighlightsTrayContentQuery" -> """{"data":{"highlights":{"edges":[{"node":{"id":"highlight:42","title":"Fixture"}}]}}}"""
+                        "PolarisStoriesV3ReelPageStandaloneQuery" -> {
+                            val id = variables.getJSONArray("reel_ids_arr").getString(0)
+                            assertEquals(id.startsWith("highlight:"), variables.getBoolean("is_highlight"))
+                            """{"data":{"xdt_api__v1__feed__reels_media":{"reels_media":[{"id":"$id","items":[$image]}]}}}"""
+                        }
+                        else -> throw AssertionError("Unexpected browser operation")
+                    })
+                })
+            assertEquals("123", api.profileByUsername("sample").id)
+            assertEquals("55", api.activeStories("sample").single().mediaId)
+            assertEquals("42", api.highlights("sample").single().id)
+            assertEquals("55", api.highlightMedia("42").single().mediaId)
+            assertEquals(4, calls.size)
+        } finally { store.clear() }
+    }
+
     @Test fun approvedAccountUsesModernStoriesHighlightsAndAvatarWithoutGuestFallback() {
         val store = store()
         try {
@@ -46,12 +73,12 @@ class AccountMediaAccessTest {
                 }
                 reply(request, when {
                     request.method == "GET" -> html()
-                    form.contains("38168009559465141") -> """{"data":{"highlights":{"edges":[{"node":{"id":"highlight:42","title":"Travel","user":{"pk":"123"}}}],"page_info":{"has_next_page":false}}}}"""
+                    form.contains("26970053832668570") -> """{"data":{"highlights":{"edges":[{"node":{"id":"highlight:42","title":"Travel","user":{"pk":"123"}}}],"page_info":{"has_next_page":false}}}}"""
                     form.contains("29341065465524437") -> {
                         val id = if (form.contains("highlight:42")) "highlight:42" else "123"
                         """{"data":{"xdt_api__v1__feed__reels_media":{"reels_media":[{"id":"$id","items":[$image]}]}}}"""
                     }
-                    form.contains("27937681195819736") -> """{"data":{"user":{"pk":"123","username":"sample","is_private":false,"media_count":1,"hd_profile_pic_url_info":{"url":"https://cdn.example/full.jpg","width":1080,"height":1080}}}}"""
+                    form.contains("40158838120366999") -> """{"data":{"user":{"pk":"123","username":"sample","is_private":false,"media_count":1,"hd_profile_pic_url_info":{"url":"https://cdn.example/full.jpg","width":1080,"height":1080}}}}"""
                     form.contains("29104886249145907") -> """{"data":{"xdt_api__v1__feed__user_timeline_graphql_connection":{"edges":[],"page_info":{"has_next_page":false}}}}"""
                     else -> throw AssertionError("Unexpected account query")
                 })
