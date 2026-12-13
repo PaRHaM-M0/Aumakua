@@ -15,6 +15,10 @@ on:
         description: "Inspect only the newly reported public Instagram URLs, without account credentials"
         type: boolean
         default: false
+      investigate_anonymous:
+        description: "Credential-free checks of anonymous story OSS service dependencies and official login HTML"
+        type: boolean
+        default: false
       live_public:
         description: "Also probe real anonymous Instagram access (may fail due to genuine upstream denial)"
         type: boolean
@@ -211,7 +215,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Inspect fixed public regression schema
         run: |
-          if [ "${{ inputs.investigate_instagram }}" = "true" ]; then
+          if [ "${{ inputs.investigate_anonymous }}" = "true" ]; then
+            python3 tools/anonymous_story_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_instagram }}" = "true" ]; then
             python3 tools/instagram_phone_probe.py | tee endpoint-schema.log
           else
             python3 tools/public_endpoint_probe.py | tee endpoint-schema.log
