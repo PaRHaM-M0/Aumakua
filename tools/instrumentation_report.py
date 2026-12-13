@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Convert adb am instrument -r output to JUnit; never trust adb's zero exit code.
+Only test names/statuses are retained. Unknown or truncated runs fail closed.
+"""
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+
+def convert(text):
+    suite = ET.Element('testsuite', name='prebuilt-device-tests')
+    status = {}
+    current = None
+    complete = False
+    crashed = False
+    for line in text.splitlines():
+        match = re.match(r'INSTRUMENTATION_STATUS: ([^=]+)=(.*)', line)
+        if match:
+            status[match[1]] = match[2]
+        elif line.startswith('INSTRUMENTATION_STATUS_CODE:'):
+            code = int(line.split(':', 1)[1])
+            identity = (status.get('class'), status.get('test'))
+            if code == 1 and all(identity):
+                current = identity
+            elif code <= 0 and all(identity):
+                case = ET.SubElement(suite, 'testcase', classname=identity[0], name=identity[1])
+                if current != identity:
+                    ET.SubElement(case, 'error', message='Missing test-start event')
+                if code in (-3, -4):
+                    ET.SubElement(case, 'skipped')
+                elif code != 0:
+                    ET.SubElement(case, 'failure', message='Device assertion failed; inspect instrumentation log')
+                current = None
+            status = {}
+        elif line.startswith('INSTRUMENTATION_CODE:'):
+            complete = line.strip() == 'INSTRUMENTATION_CODE: -1'
+        elif line.startswith(('INSTRUMENTATION_FAILED:', 'INSTRUMENTATION_ABORTED:')):
+            crashed = True
+    if not complete or crashed or current is not None or not len(suite):
+        case = ET.SubElement(suite, 'testcase', classname='Instrumentation', name='runCompleted')
+        ET.SubElement(case, 'error', message='Run crashed, produced no tests, or did not complete')
+    failures = sum(c.find('failure') is not None for c in suite)
+    errors = sum(c.find('error') is not None for c in suite)
+    skipped = sum(c.find('skipped') is not None for c in suite)
+    suite.attrib.update(tests=str(len(suite)), failures=str(failures), errors=str(errors), skipped=str(skipped))
+    return suite, not (failures or errors)
+
+
+if __name__ == '__main__':
+    source, target = map(Path, sys.argv[1:])
+    suite, passed = convert(source.read_text(errors='replace'))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    ET.ElementTree(suite).write(target, encoding='utf-8', xml_declaration=True)
+    print(f"Device tests: {suite.attrib}")
+    sys.exit(0 if passed else 1)

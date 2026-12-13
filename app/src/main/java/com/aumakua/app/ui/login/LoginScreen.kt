@@ -82,6 +82,9 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
     /** Detect SPA cookie changes too, but never repeatedly retry a rejected candidate. */
     fun onCookiesDetected(view: WebView, retry: Boolean = false) {
         if (_state.value is State.Verifying || _state.value is State.Success) return
+        val origin = view.url?.toHttpUrlOrNull() ?: return
+        if (!origin.isHttps || origin.host != "www.instagram.com" || origin.port != 443) return
+        if (origin.encodedPath.startsWith("/challenge") || origin.encodedPath.startsWith("/accounts/suspended")) return
         val manager = CookieManager.getInstance()
         val cookies = com.aumakua.app.engine.LoginCookies.parse(
             manager.getCookie("https://www.instagram.com/").orEmpty())

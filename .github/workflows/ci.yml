@@ -120,6 +120,21 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 14
 
+      # Build the two device APKs once. Device jobs install these exact bytes and
+      # never resolve Maven dependencies while the emulator is running.
+      - name: Build instrumented x86_64 APKs
+        run: ./gradlew assembleDebug assembleDebugAndroidTest -PtargetAbi=x86_64 --stacktrace
+
+      - name: Upload device APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-test-apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+          retention-days: 14
+
   device-smoke:
     name: Device smoke (API ${{ matrix.api }})
     needs: test-and-build
@@ -135,23 +150,23 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Prepare hash-locked media engine
-        run: python3 tools/prepare_media_engine.py
-
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: device-test-apks
+          path: device-apks
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Run offline device smoke and Room migration tests
+      - name: Run prebuilt device regression tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} bash tools/device_smoke.sh
+          script: PREBUILT_APKS=device-apks LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} bash tools/device_smoke.sh
       # GitHub caps notices per step and truncates each message at 4096 characters.
       - name: Dark visual evidence
         if: always() && matrix.api == 33

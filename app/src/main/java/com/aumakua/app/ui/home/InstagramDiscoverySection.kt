@@ -109,7 +109,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         if (searchBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
         searchError?.let {
             Text(errorMessage(it), color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { searchRetry++ }, enabled = !searchBusy) { Text(stringResource(R.string.home_refresh)) }
+            com.aumakua.app.ui.components.ReloadButton(searchBusy, { searchRetry++ })
         }
         if (query.trim().length >= 2 && !searchBusy && searchError == null && results.isEmpty()) {
             Text(stringResource(R.string.home_no_people), style = MaterialTheme.typography.bodySmall)

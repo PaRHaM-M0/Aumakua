@@ -38,17 +38,21 @@ class PreviewViewModel(
 
     val quality: SettingsRepository.Quality get() = container.settings.defaultQuality
 
+    private var loadJob: kotlinx.coroutines.Job? = null
+
     fun load() {
+        if (loadJob?.isActive == true) return
         _state.value = State.Loading
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             _state.value = withContext(Dispatchers.IO) { resolve() }
         }
     }
 
     fun loadPrivate(username: String) {
         val parsed = LinkParser.parse(url) as? LinkParser.Parsed.Post ?: return
+        if (loadJob?.isActive == true) return
         _state.value = State.Loading
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             _state.value = withContext(Dispatchers.IO) {
                 try { State.Loaded(container.sessionApi.privatePostByCode(username, parsed.code, parsed.kind)) }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -74,6 +78,8 @@ class PreviewViewModel(
 
                 is LinkParser.Parsed.Share -> resolveShare(parsed)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: AppError) {
             State.Failed(e)
         } catch (t: Throwable) {

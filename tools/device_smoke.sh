@@ -5,8 +5,26 @@ mkdir -p device-smoke
 args=()
 if [ "${LIVE_PUBLIC:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.livePublic=true"); fi
 if [ "${LIVE_EXTERNAL:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveExternal=true"); fi
-./gradlew connectedDebugAndroidTest --stacktrace "${args[@]}" > device-smoke/gradle-device.log 2>&1
-result=$?
+if [ -n "${PREBUILT_APKS:-}" ]; then
+  app="$PREBUILT_APKS/debug/app-debug.apk"
+  tests="$PREBUILT_APKS/androidTest/debug/app-debug-androidTest.apk"
+  if ! adb install -r -t "$app" > device-smoke/gradle-device.log 2>&1 ||
+     ! adb install -r -t "$tests" >> device-smoke/gradle-device.log 2>&1; then
+    result=1
+  else
+    timeout 720s adb shell am instrument -w -r \
+      -e livePublic "${LIVE_PUBLIC:-false}" -e liveExternal "${LIVE_EXTERNAL:-false}" \
+      com.aumakua.app.debug.test/androidx.test.runner.AndroidJUnitRunner \
+      > device-smoke/instrumentation.log 2>&1
+    result=$?
+    python3 tools/instrumentation_report.py device-smoke/instrumentation.log \
+      app/build/outputs/androidTest-results/prebuilt/TEST-device.xml || result=1
+    cat device-smoke/instrumentation.log >> device-smoke/gradle-device.log
+  fi
+else
+  ./gradlew connectedDebugAndroidTest --stacktrace "${args[@]}" > device-smoke/gradle-device.log 2>&1
+  result=$?
+fi
 tail -80 device-smoke/gradle-device.log
 python3 - <<'PY'
 from pathlib import Path
