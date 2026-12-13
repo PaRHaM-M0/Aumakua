@@ -198,7 +198,10 @@ fun BrowserScreen(
         title = { Text(stringResource(R.string.profile_avatar_preview)) },
         text = { AsyncImage(profile?.avatarUrl, null, Modifier.fillMaxWidth().aspectRatio(1f),
             contentScale = androidx.compose.ui.layout.ContentScale.Fit) },
-        confirmButton = { TextButton(onClick = { avatarOpen = false }) { Text(stringResource(R.string.quality_done)) } })
+        confirmButton = { TextButton(onClick = {
+            profile?.let { download(listOf(com.aumakua.app.engine.ProfileMedia.avatar(it)), false) }
+        }, enabled = !busy && profile?.avatarUrl != null) { Text(stringResource(R.string.profile_avatar_download_action)) } },
+        dismissButton = { TextButton(onClick = { avatarOpen = false }) { Text(stringResource(R.string.quality_done)) } })
 
     LaunchedEffect(username, loggedIn) { fetch(if (username == null) "collections" else "profile") }
     if (qualityOpen) VideoQualityDialog(posts.flatMap { post -> post.items.filter { it.isVideo }.map { item ->

@@ -286,7 +286,7 @@
     <string name="profile_followers">Followers</string>
     <string name="profile_following">Following</string>
     <string name="profile_private">This account is private. Only its public profile information and available profile photo are shown.</string>
-    <string name="profile_download_avatar">Save highest available profile photo</string>
+    <string name="profile_download_avatar">Download profile photo</string>
     <string name="home_library">Your library</string>
     <string name="shortcut_downloads_label">Downloads</string>
     <string name="back">Back</string>
@@ -363,4 +363,5 @@
     <string name="pinterest_rss_warning">RSS is a limited photo feed, not the complete board. Videos, carousel attachments and older pins may be absent. Images keep the resolution actually served by RSS; original quality is not guaranteed.</string>
     <string name="pinterest_rss_count">Feed entries: %1$d · exportable photos: %2$d · without usable photo: %3$d</string>
     <string name="pinterest_rss_download">Download feed photos</string>
+    <string name="profile_avatar_download_action">Download</string>
 </resources>

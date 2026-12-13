@@ -1,3 +1,11 @@
+# 1.2.0-beta.13 (code 15) — experimental; phone acceptance pending
+
+- Verify login within the signed-in WebView, with a 20-second deadline, stable identity-cookie retry guard and identity-only response schema. No password collection or third-party transport.
+- Pinterest guest page/CSRF/app-version bootstrap and ungated feed requests, based on direct public probes. Full-board completeness guard retained: live feed still reports 17/18 pins.
+- Attempt missing post-count enrichment even when the avatar is already high resolution.
+- Simplify profile-photo button and add Download inside enlarged avatar preview.
+- Previous beta12 phone failures remain the acceptance baseline; offline tests alone do not establish completion.
+
 # 1.2.0-beta.12 (code 14) — login capture repair
 
 - Detect WebView SPA session cookies while login is visible, including an already signed-in browser; parse cookie headers independently of semicolon spacing.

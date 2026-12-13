@@ -14,6 +14,15 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class LoginSessionTest {
+    @Test fun loginIdentityDoesNotRequireTargetPrivacySchema() {
+        val profile = LoginIdentity.parse(200, """{"status":"ok","user":{"pk":123,"username":"sample"}}""", "123")
+        assertEquals("sample", profile.username)
+        assertFalse("Login identity must not authorize private downloads", profile.privacyKnown)
+        try { LoginIdentity.parse(200, """{"user":{"pk":456,"username":"sample"}}""", "123"); fail() }
+        catch (_: AppError.LoginRequired) { }
+        try { LoginIdentity.parse(429, "", "123"); fail() } catch (_: AppError.RateLimited) { }
+    }
+
     @Test fun cookieHeaderSupportsNoSpacesAndEmbeddedEquals() {
         val cookies = LoginCookies.parse("sessionid=a=b;ds_user_id=123; csrftoken=csrf")
         assertTrue(LoginCookies.ready(cookies))

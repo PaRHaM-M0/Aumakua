@@ -10,6 +10,11 @@ import org.junit.runner.RunWith
 /** Runs on Android's actual org.json, not the JVM replacement. No network. */
 @RunWith(AndroidJUnit4::class)
 class PinterestPayloadTest {
+    @Test fun appVersionComesFromServedPageNotGuessedConstant() {
+        assertEquals("abc-123", PinterestPublic.parseAppVersion("""<script id="__PWS_DATA__" type="application/json">{"appVersion":"abc-123"}</script>"""))
+        assertNull(PinterestPublic.parseAppVersion("<html/>"))
+    }
+
     @Test fun explicitNullWidgetMetadataDoesNotHideOrdinaryImage() {
         val pin = JSONObject("""{"id":"1","is_video":false,"story_pin_data":{"id":null},"embed":{"src":null},
             "images":{"564x":{"url":"https://i.pinimg.com/564x/a.jpg","width":564,"height":564}}}""")

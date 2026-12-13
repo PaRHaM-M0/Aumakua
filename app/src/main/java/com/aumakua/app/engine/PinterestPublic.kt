@@ -13,8 +13,47 @@ import java.io.File
  * Images use the largest URL actually returned by Pinterest, never a guessed /originals/ URL.
  */
 object PinterestPublic {
-    private val client = Http.client.newBuilder().cookieJar(CookieJar.NO_COOKIES)
+    /** Independent public Pinterest cookie jar, never Instagram/account credentials. */
+    private val guestCookies = object : CookieJar {
+        private val cookies = mutableListOf<okhttp3.Cookie>()
+        @Synchronized override fun saveFromResponse(url: okhttp3.HttpUrl, incoming: List<okhttp3.Cookie>) {
+            if (url.host != "www.pinterest.com") return
+            for (cookie in incoming) {
+                if (cookie.domain != "pinterest.com" && cookie.domain != "www.pinterest.com") continue
+                cookies.removeAll { it.name == cookie.name && it.domain == cookie.domain && it.path == cookie.path }
+                if (cookie.expiresAt > System.currentTimeMillis()) cookies.add(cookie)
+            }
+            while (cookies.size > 64) cookies.removeAt(0)
+        }
+        @Synchronized override fun loadForRequest(url: okhttp3.HttpUrl): List<okhttp3.Cookie> {
+            cookies.removeAll { it.expiresAt <= System.currentTimeMillis() }
+            return if (url.host == "www.pinterest.com") cookies.filter { it.matches(url) } else emptyList()
+        }
+    }
+    private val client = Http.client.newBuilder().cookieJar(guestCookies)
         .followRedirects(false).followSslRedirects(false).build()
+    private var appVersion: String? = null
+    private var preparedAt = 0L
+
+    private fun bootstrap(source: String) {
+        if (System.currentTimeMillis() - preparedAt < 300_000) return
+        val request = Request.Builder().url("https://www.pinterest.com$source")
+            .header("User-Agent", Http.WEB_USER_AGENT).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
+            val html = response.body?.byteStream()?.use { it.readBytesBounded(16 * 1024 * 1024) }
+                ?.toString(Charsets.UTF_8) ?: throw AppError.Network
+            appVersion = parseAppVersion(html)
+            preparedAt = System.currentTimeMillis()
+        }
+    }
+
+    internal fun parseAppVersion(html: String): String? {
+        val data = Regex("""<script\b[^>]*\bid=["']__PWS_DATA__["'][^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+            .find(html)?.groupValues?.get(1) ?: return null
+        return runCatching { JSONObject(data).optString("appVersion") }.getOrNull()
+            ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,100}")) }
+    }
 
     fun imageMetadata(url: String): List<ExternalMedia>? {
         val id = java.net.URI(url).path.substringAfter("/pin/").substringBefore('/').substringAfterLast("--")
@@ -27,7 +66,7 @@ object PinterestPublic {
         return parseFeedMedia(data, id)
     }
 
-    internal fun resource(name: String, options: JSONObject): JSONObject {
+    @Synchronized internal fun resource(name: String, options: JSONObject): JSONObject {
         require(name in setOf("Board", "BoardFeed", "Pin"))
         val source = if (name == "Pin") {
             val id = options.getString("id")
@@ -35,10 +74,17 @@ object PinterestPublic {
             "/pin/$id/"
         } else options.optString("board_url").takeIf { it.matches(Regex("/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/")) }
             ?: if (name == "Board") "/${options.getString("username")}/${options.getString("slug")}/" else "/"
+        bootstrap(source)
         val endpoint = "https://www.pinterest.com/resource/${name}Resource/get/".toHttpUrl().newBuilder()
             .addQueryParameter("source_url", source)
             .addQueryParameter("data", JSONObject().put("options", options).put("context", JSONObject()).toString()).build()
         val request = Request.Builder().url(endpoint).header("User-Agent", Http.WEB_USER_AGENT)
+            .header("Accept", "application/json, text/javascript, */*, q=0.01")
+            .apply {
+                appVersion?.let { header("X-App-Version", it) }
+                guestCookies.loadForRequest(endpoint).firstOrNull { it.name == "csrftoken" }
+                    ?.let { header("X-CSRFToken", it.value) }
+            }
             .header("Referer", "https://www.pinterest.com$source")
             .header("X-Requested-With", "XMLHttpRequest").header("X-Pinterest-AppState", "active")
             .header("X-Pinterest-PWS-Handler", if (name == "Pin") "www/pin/[id].js" else "www/[username]/[slug].js").build()

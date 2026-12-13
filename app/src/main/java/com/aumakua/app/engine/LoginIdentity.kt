@@ -1,0 +1,28 @@
+package com.aumakua.app.engine
+
+import com.aumakua.app.core.AppError
+import org.json.JSONObject
+
+/** Login proves identity, not the privacy/profile schema of a target download. */
+object LoginIdentity {
+    fun parse(status: Int, body: String, expectedId: String): SessionApi.Profile {
+        if (status !in 200..299) throw AppError.fromHttp(status, body)
+        val root = runCatching { JSONObject(body) }.getOrElse { throw AppError.LoginRequired }
+        val message = root.optString("message")
+        if (root.has("challenge") || message.contains("challenge_required")) throw AppError.Challenge
+        if (root.optString("status") == "fail") {
+            if (message.contains("wait", true) || message.contains("rate", true)) throw AppError.RateLimited
+            throw AppError.LoginRequired
+        }
+        val user = root.optJSONObject("user") ?: throw AppError.LoginRequired
+        val id = ProfileParser.identity(user)
+        val username = user.optString("username")
+        if (!expectedId.matches(Regex("[0-9]+")) || id != expectedId ||
+            username.isBlank() || LinkParser.looksLikeUsername(username) != username) throw AppError.LoginRequired
+        // current_user need not return is_private or media_count. Do not mistake that
+        // for an invalid login, nor reuse this record to authorize private downloads.
+        return SessionApi.Profile(id, username, user.optString("full_name"),
+            ProfileParser.avatarUrl(user), user.optBoolean("is_private"), null,
+            privacyKnown = user.opt("is_private") is Boolean)
+    }
+}

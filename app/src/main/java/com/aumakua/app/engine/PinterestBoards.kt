@@ -15,7 +15,7 @@ object PinterestBoards {
         supplement: suspend (String, Long, List<ExternalMedia>) -> List<ExternalMedia> = { _, _, _ -> emptyList() }): List<ExternalMedia> {
         require(ServiceLinks.isPinterestBoard(link))
         val parts = URI(link.url).path.trim('/').split('/')
-        val board = resource("Board", JSONObject().put("username", parts[0]).put("slug", parts[1]))
+        val board = resource("Board", JSONObject().put("username", parts[0]).put("slug", parts[1]).put("field_set_key", "detailed"))
             .optJSONObject("data") ?: throw AppError.ExternalAccessBlocked("pinterest-board-missing")
         val id = board.optString("id")
         if (!id.matches(Regex("[0-9]+"))) throw AppError.ExternalAccessBlocked("pinterest-board-id")
@@ -30,7 +30,7 @@ object PinterestBoards {
         while (true) {
             currentCoroutineContext().ensureActive()
             val options = JSONObject().put("board_id", id).put("board_url", "/${parts[0]}/${parts[1]}/")
-                .put("page_size", 250).put("field_set_key", "react_grid_pin").put("filter_section_pins", false).put("prepend", false)
+                .put("page_size", 250).put("field_set_key", "react_grid_pin").put("gated", false).put("filter_section_pins", false).put("prepend", false)
             cursor?.let { options.put("bookmarks", JSONArray(listOf(it))) }
             val page = resource("BoardFeed", options)
             pages++

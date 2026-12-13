@@ -117,14 +117,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         })
         return response.use {
             val body = it.body?.string().orEmpty()
-            if (!it.isSuccessful) throw AppError.fromHttp(it.code, body)
-            val root = runCatching { JSONObject(body) }.getOrElse { throw AppError.LoginRequired }
-            if (root.has("challenge") || root.optString("message").contains("challenge_required")) throw AppError.Challenge
-            val user = root.optJSONObject("user") ?: throw AppError.LoginRequired
-            val profile = parseProfile(user, "")
-            if (profile.id != cookies["ds_user_id"] || LinkParser.looksLikeUsername(profile.username) != profile.username)
-                throw AppError.LoginRequired
-            profile
+            LoginIdentity.parse(it.code, body, cookies.getValue("ds_user_id"))
         }
     }
 

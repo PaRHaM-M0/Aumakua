@@ -215,6 +215,20 @@ def bootstrapped_board():
                 break
             cursor = next_cursor
             time.sleep(1)
+        widget = json.loads(read('bootstrap-widget', 'https://widgets.pinterest.com/v3/pidgets/boards/Parhamofficial/cool-crafts/pins/', headers)).get('data') or {}
+        widget_pins = widget.get('pins') or []
+        missing = [p for p in widget_pins if str(p.get('id')) not in seen]
+        print(json.dumps({'probe': 'bootstrap-widget-compare', 'widget_count': len(widget_pins), 'extra_count': len(missing),
+                          'board_match': str((widget.get('board') or {}).get('id')) == board_id}))
+        for index, pin in enumerate(missing[:3]):
+            pin_id = str(pin.get('id', ''))
+            if not pin_id.isdigit(): continue
+            _, detail_response = resource('bootstrap-extra-detail-' + str(index), 'Pin', {'id': pin_id, 'field_set_key': 'detailed'})
+            detail = detail_response.get('data') or {}
+            print(json.dumps({'probe': 'bootstrap-extra-shape', 'index': index, 'matches_id': str(detail.get('id')) == pin_id,
+                              'has_images': bool(detail.get('images')), 'has_videos': bool(detail.get('videos')),
+                              'story_pages': len((detail.get('story_pin_data') or {}).get('pages') or []),
+                              'deleted': bool(detail.get('is_deleted')), 'type': detail.get('type')}))
     except urllib.error.HTTPError as error:
         print(json.dumps({'probe': 'bootstrap-refused', 'http': error.code}))
     except (ValueError, OSError, Refused):

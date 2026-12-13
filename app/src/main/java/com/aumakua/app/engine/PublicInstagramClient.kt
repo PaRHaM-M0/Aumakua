@@ -363,7 +363,7 @@ class PublicInstagramClient(
         }
         catch (e: AppError) { if (e is AppError.RateLimited || e is AppError.PublicAccessBlocked &&
             e.stage == "profile-enrichment-identity") throw e else refusal = e }
-        if (!hasLargeAvatar) {
+        if (!hasLargeAvatar || result.mediaCount == null) {
             try { avatarInfo(profile.id).optJSONObject("user")?.let(::merge) }
             catch (e: AppError) { if (e is AppError.RateLimited || e is AppError.PublicAccessBlocked &&
                 e.stage == "profile-enrichment-identity") throw e else refusal = e }

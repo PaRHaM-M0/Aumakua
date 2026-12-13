@@ -286,7 +286,7 @@
     <string name="profile_followers">دنبال‌کننده</string>
     <string name="profile_following">دنبال‌شونده</string>
     <string name="profile_private">این حساب خصوصی است. فقط اطلاعات عمومی پروفایل و عکس پروفایلِ قابل‌دسترسی نمایش داده می‌شود.</string>
-    <string name="profile_download_avatar">ذخیرهٔ عکس پروفایل با بالاترین کیفیت موجود</string>
+    <string name="profile_download_avatar">دانلود عکس پروفایل</string>
     <string name="home_library">کتابخانهٔ شما</string>
     <string name="shortcut_downloads_label">دانلودها</string>
     <string name="back">بازگشت</string>
@@ -363,4 +363,5 @@
     <string name="pinterest_rss_warning">RSS فقط فید محدود عکس است، نه کل برد. ویدئو، اجزای کاروسل و پین‌های قدیمی ممکن است نباشند. وضوح همان تصویر ارائه‌شده در RSS است؛ کیفیت اصلی تضمین نمی‌شود.</string>
     <string name="pinterest_rss_count">آیتم فید: %1$d · عکس قابل دریافت: %2$d · بدون عکس قابل استفاده: %3$d</string>
     <string name="pinterest_rss_download">دانلود عکس‌های فید</string>
+    <string name="profile_avatar_download_action">دانلود</string>
 </resources>
