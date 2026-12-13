@@ -80,7 +80,10 @@ jobs:
               if p.exists():
                   out += p.read_text(errors="replace").splitlines()
           pat = re.compile(r"^e: |FAILED$|FAILED\b|What went wrong|Execution failed|expected:|AssertionError|ComparisonFailure|^\s+(org\.junit|java\.lang|kotlin\.|at com\.aumakua)")
-          errs = [l for l in out if pat.search(l)]
+          # Keep the surrounding cause (dependency/SDK resolution errors do not start with e:).
+          indices = {j for i, line in enumerate(out) if pat.search(line)
+                     for j in range(max(0, i - 2), min(len(out), i + 10))}
+          errs = [out[j] for j in sorted(indices)]
           if not errs:
               errs = out[-60:]
           errs = [l[:240] for l in errs[:120]]

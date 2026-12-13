@@ -12,6 +12,14 @@ class PinterestBoardsTest {
     private fun pin(id: Int) = JSONObject().put("type", "pin").put("id", "$id").put("images",
         JSONObject().put("orig", JSONObject().put("url", "https://i.pinimg.com/originals/$id.jpg").put("width", 1500).put("height", 1000)))
 
+    @Test fun `progressive rendition wins equal resolution independent of JSON order`() {
+        val variants = listOf(VideoVariant("https://v.pinimg.com/a.m3u8", 1080, 1920, null),
+            VideoVariant("https://v.pinimg.com/a.mp4", 1080, 1920, null))
+        val item = ExternalMedia("1", "clip", "", null, emptyList(), false, directVariants = variants)
+        assertEquals("https://v.pinimg.com/a.mp4", PinterestPublic.servedVideo(item, null))
+        assertEquals("https://v.pinimg.com/a.mp4", PinterestPublic.servedVideo(item.copy(directVariants = variants.reversed()), 1080))
+    }
+
     @Test fun `story children keep parent pin identity for full feed coverage`() = runBlocking {
         val raw = pin(1).put("id", "opaque")
             .put("story_pin_data", JSONObject("""{"pages":[{"video":{"video_list":{"V_720P":{"url":"https://v.pinimg.com/a.mp4","width":720,"height":1280}}}}]}"""))

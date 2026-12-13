@@ -248,8 +248,8 @@ object PinterestPublic {
     }.getOrDefault(false)
 
     suspend fun download(item: ExternalMedia, directory: File, edge: Int? = null, progress: (Float) -> Unit): File {
-        val served = if (item.isVideo) item.directVariants.filter { edge == null || minOf(it.width, it.height) == edge }
-            .maxByOrNull { it.width.toLong() * it.height }?.url else item.directUrl
+        // Use exactly the same rendition the engine classified as progressive vs HLS.
+        val served = if (item.isVideo) servedVideo(item, edge) else item.directUrl
         val url = served?.takeIf(::validImage) ?: throw AppError.ExternalAccessBlocked("pinterest-image-origin")
         val job = currentCoroutineContext()
         val ext = java.net.URI(url).path.substringAfterLast('.').lowercase().takeIf {
