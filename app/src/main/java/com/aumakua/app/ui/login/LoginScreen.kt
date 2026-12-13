@@ -181,6 +181,8 @@ fun LoginScreen(
     var loginView by remember { mutableStateOf<WebView?>(null) }
     var pageBusy by remember { mutableStateOf(false) }
     var pageError by remember { mutableStateOf(false) }
+    var pageBlank by remember { mutableStateOf(false) }
+    var desktopMode by remember { mutableStateOf(false) }
     LaunchedEffect(pageBusy) {
         if (pageBusy) {
             kotlinx.coroutines.delay(45_000)
@@ -215,7 +217,7 @@ fun LoginScreen(
                 title = { Text(stringResource(R.string.login_title)) },
                 actions = {
                     TextButton(onClick = { loginView?.let { vm.onCookiesDetected(it, retry = true) } },
-                        enabled = loginView != null && state !is LoginViewModel.State.Verifying) {
+                        enabled = loginView != null && !pageBusy && !pageBlank && state !is LoginViewModel.State.Verifying) {
                         Text(stringResource(R.string.login_continue))
                     }
                 },
@@ -268,10 +270,24 @@ fun LoginScreen(
                 else -> Unit
             }
 
+            if (pageBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (pageBlank) {
+                Text(stringResource(R.string.login_blank_page), color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(12.dp))
+                TextButton(onClick = { pageBlank = false; loginView?.reload() }) {
+                    Text(stringResource(R.string.retry))
+                }
+                TextButton(onClick = { pageBlank = false; desktopMode = !desktopMode }) {
+                    Text(stringResource(if (desktopMode) R.string.login_mobile_page else R.string.login_desktop_page))
+                }
+            }
             if (pageError) Text(stringResource(R.string.error_network), color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(8.dp))
+            androidx.compose.runtime.key(desktopMode) {
             InstagramLoginWebView(
-                onLoading = { pageBusy = it; if (it) pageError = false },
+                desktopMode = desktopMode,
+                onBlank = { pageBlank = true; pageBusy = false },
+                onLoading = { pageBusy = it; if (it) { pageError = false; pageBlank = false } },
                 onError = { pageError = true; pageBusy = false },
                 onSessionDetected = { vm.onCookiesDetected(it) },
                 onViewCreated = { loginView = it },
@@ -279,6 +295,7 @@ fun LoginScreen(
                     .weight(1f)
                     .fillMaxWidth(),
             )
+            }
         }
     }
 }
@@ -286,6 +303,8 @@ fun LoginScreen(
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun InstagramLoginWebView(
+    desktopMode: Boolean,
+    onBlank: () -> Unit,
     onLoading: (Boolean) -> Unit,
     onError: () -> Unit,
     onSessionDetected: (WebView) -> Unit,
@@ -297,6 +316,19 @@ private fun InstagramLoginWebView(
     var navigating by remember { mutableStateOf(true) }
     val loadingCallback by androidx.compose.runtime.rememberUpdatedState(onLoading)
     val errorCallback by androidx.compose.runtime.rememberUpdatedState(onError)
+    val blankCallback by androidx.compose.runtime.rememberUpdatedState(onBlank)
+    LaunchedEffect(webView, navigating) {
+        val view = webView ?: return@LaunchedEffect
+        if (!navigating) {
+            // DOM can mount after onPageFinished/progress=100. Give it time,
+            // then surface a blank shell instead of silently enabling Continue.
+            kotlinx.coroutines.delay(12_000)
+            if (view.url?.toHttpUrlOrNull()?.host == "www.instagram.com" &&
+                LoginPageInspector.inspect(view)?.blank == true &&
+                !com.aumakua.app.engine.LoginCookies.ready(com.aumakua.app.engine.LoginCookies.parse(
+                    CookieManager.getInstance().getCookie("https://www.instagram.com/").orEmpty()))) blankCallback()
+        }
+    }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(webView, lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
@@ -323,7 +355,14 @@ private fun InstagramLoginWebView(
                         if (progress == 100) { navigating = false; loadingCallback(false) }
                     }
                 }
-                // Retain Chromium's actual device UA; do not pretend this WebView is desktop Chrome 124.
+                if (desktopMode) {
+                    val chromium = Regex("Chrome/[0-9.]+").find(settings.userAgentString)?.value ?: ""
+                    settings.userAgentString = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chromium Safari/537.36"
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                }
+                // Default mode retains Chromium's actual device UA. Desktop mode is explicit;
+                // verification/media will retain the exact chosen UA with the saved session.
                 // Cookies must be readable for the session capture.
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)

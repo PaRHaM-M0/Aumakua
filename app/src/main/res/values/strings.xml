@@ -372,4 +372,7 @@
     <string name="login_access_guest">Keep guest mode</string>
     <string name="download_thumbnail">Download thumbnail</string>
     <string name="preview_linked_item_unavailable">The linked item is unavailable; the remaining collection is shown.</string>
+    <string name="login_blank_page">Instagram finished loading but did not display a sign-in form or security check. Retry, or explicitly try the desktop page. This is not a signed-in session.</string>
+    <string name="login_desktop_page">Try desktop page</string>
+    <string name="login_mobile_page">Try mobile page</string>
 </resources>

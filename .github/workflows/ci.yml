@@ -210,13 +210,15 @@ jobs:
   public-diagnostics:
     if: ${{ inputs.diagnostic_only }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - name: Inspect fixed public regression schema
         run: |
           if [ "${{ inputs.investigate_anonymous }}" = "true" ]; then
             python3 tools/anonymous_story_probe.py | tee endpoint-schema.log
+            python3 -m pip install -q 'selenium>=4.27,<5'
+            python3 tools/anonymous_story_browser_probe.py | tee -a endpoint-schema.log
           elif [ "${{ inputs.investigate_instagram }}" = "true" ]; then
             python3 tools/instagram_phone_probe.py | tee endpoint-schema.log
           else
