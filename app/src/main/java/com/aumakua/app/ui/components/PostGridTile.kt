@@ -24,7 +24,7 @@ fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle
         .combinedClickable(onClick = onOpen, onLongClick = onToggle)) {
         AsyncImage(post.thumbUrl ?: post.items.firstOrNull { it.imageUrl != null }?.imageUrl,
             post.caption?.take(80) ?: post.ownerUsername, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Checkbox(selected, { onToggle() }, Modifier.align(Alignment.TopStart).size(36.dp))
+        Checkbox(selected, { onToggle() }, Modifier.align(Alignment.TopStart).size(36.dp).testTag("profile-post-select"))
         val icon = when {
             post.items.size > 1 -> Icons.Default.Collections
             post.items.any { it.isVideo } || post.type == com.aumakua.app.engine.PostType.REEL -> Icons.Default.PlayArrow

@@ -3,6 +3,8 @@ package com.aumakua.app.ui.components
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.aumakua.app.R
 import com.aumakua.app.di.AppContainer
@@ -15,10 +17,10 @@ import kotlinx.coroutines.launch
 fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?) {
     if (thumbnail == null) return
     val scope = rememberCoroutineScope()
-    var busy by remember(thumbnail) { mutableStateOf(false) }
-    var status by remember(thumbnail) { mutableStateOf<String?>(null) }
+    var busy by remember(thumbnail.mediaId, thumbnail.thumbUrl) { mutableStateOf(false) }
+    var status by remember(thumbnail.mediaId, thumbnail.thumbUrl) { mutableStateOf<String?>(null) }
     val queued = stringResource(R.string.preview_started)
-    TextButton(enabled = !busy, onClick = {
+    TextButton(modifier = Modifier.testTag("download-thumbnail"), enabled = !busy, onClick = {
         busy = true
         scope.launch {
             try {

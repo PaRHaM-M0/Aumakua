@@ -16,6 +16,11 @@ import java.io.File
 /** Download to durable private staging, then publish. Pausing rolls back exports but keeps
  * verified completed files and resumable partial files, for both ZIP and individual modes. */
 object InstagramTransfer {
+    internal fun thumbnailReferer(source: String): String {
+        val url = runCatching { java.net.URI(source) }.getOrNull()
+        return if (url?.scheme == "https" && !url.host.isNullOrBlank()) "https://${url.host}/" else "https://www.instagram.com/"
+    }
+
     suspend fun run(worker: CoroutineWorker, container: AppContainer, taskId: Long, posts: List<PostInfo>,
                     mode: String, quality: SettingsRepository.Quality, currentAttempt: () -> Boolean) {
         val dao = container.db.downloadDao()
@@ -73,7 +78,7 @@ object InstagramTransfer {
                     if (expected == null || expected <= 0 || expected != target.length()) {
                         marker.delete()
                         ResumableFile.downloadCancellable(Http.client, url, target, mapOf("User-Agent" to Http.WEB_USER_AGENT,
-                            "Referer" to "https://www.instagram.com/"), ::check) { bytes, total ->
+                            "Referer" to if (task.kind == "THUMBNAIL") thumbnailReferer(post.permalink) else "https://www.instagram.com/"), ::check) { bytes, total ->
                             check()
                             val fraction = if (total > 0) bytes.toDouble() / total else 0.0
                             meter.sample(completedBytes + bytes, -1, (done + fraction) / totalItems)

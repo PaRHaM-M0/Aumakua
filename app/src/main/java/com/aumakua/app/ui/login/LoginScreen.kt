@@ -77,16 +77,17 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
         container.session.save(value)
     }
 
-    private var attemptedCookies: Map<String, String>? = null
-    private var lastAttemptAt = 0L
-    private var rateLimitedUntil = 0L
+    private val attempts = LoginAttemptGate()
 
     /** Detect SPA cookie changes too, but never repeatedly retry a rejected candidate. */
     fun onCookiesDetected(view: WebView, retry: Boolean = false) {
         if (_state.value is State.Verifying || _state.value is State.Success) return
         val origin = view.url?.toHttpUrlOrNull() ?: return
         if (!origin.isHttps || origin.host != "www.instagram.com" || origin.port != 443) return
-        if (origin.encodedPath.startsWith("/challenge") || origin.encodedPath.startsWith("/accounts/suspended")) return
+        if (origin.encodedPath.startsWith("/challenge") || origin.encodedPath.startsWith("/accounts/suspended")) {
+            if (retry) _state.value = State.Failed(AppError.Challenge)
+            return
+        }
         val manager = CookieManager.getInstance()
         val cookies = com.aumakua.app.engine.LoginCookies.parse(
             manager.getCookie("https://www.instagram.com/").orEmpty())
@@ -95,12 +96,14 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
             return
         }
         val identityCookies = cookies.filterKeys { it in setOf("sessionid", "ds_user_id", "csrftoken") }
-        if (!retry && attemptedCookies == identityCookies) return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (now < rateLimitedUntil) return
-        if (attemptedCookies != null && now - lastAttemptAt < if (retry) 5_000 else 30_000) return
-        attemptedCookies = identityCookies
-        lastAttemptAt = android.os.SystemClock.elapsedRealtime()
+        when (attempts.acquire(identityCookies, android.os.SystemClock.elapsedRealtime(), retry)) {
+            LoginAttemptGate.Decision.STOP -> return
+            LoginAttemptGate.Decision.WAIT -> {
+                if (retry) _state.value = State.Failed(AppError.RateLimited)
+                return
+            }
+            LoginAttemptGate.Decision.ALLOW -> Unit
+        }
         manager.flush()
         _state.value = State.Verifying
         viewModelScope.launch {
@@ -117,7 +120,8 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
             catch (t: Throwable) {
                 // Do not erase an existing verified session because a new candidate failed.
                 val error = AppError.fromThrowable(t)
-                if (error is AppError.RateLimited) rateLimitedUntil = android.os.SystemClock.elapsedRealtime() + 60_000
+                if (error is AppError.RateLimited || error is AppError.Challenge || error is AppError.LoginRequired)
+                    attempts.refused(error is AppError.RateLimited, android.os.SystemClock.elapsedRealtime())
                 _state.value = State.Failed(error)
             }
         }
@@ -200,7 +204,7 @@ fun LoginScreen(
                 title = { Text(stringResource(R.string.login_title)) },
                 actions = {
                     TextButton(onClick = { loginView?.let { vm.onCookiesDetected(it, retry = true) } },
-                        enabled = !pageBusy && state !is LoginViewModel.State.Verifying) {
+                        enabled = loginView != null && state !is LoginViewModel.State.Verifying) {
                         Text(stringResource(R.string.login_continue))
                     }
                 },
@@ -279,6 +283,7 @@ private fun InstagramLoginWebView(
 ) {
     val currentOnDetected by androidx.compose.runtime.rememberUpdatedState(onSessionDetected)
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var navigating by remember { mutableStateOf(true) }
     val loadingCallback by androidx.compose.runtime.rememberUpdatedState(onLoading)
     val errorCallback by androidx.compose.runtime.rememberUpdatedState(onError)
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -286,7 +291,7 @@ private fun InstagramLoginWebView(
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
             while (true) {
                 val allowed = webView?.url?.toHttpUrlOrNull()?.let(com.aumakua.app.engine.Http::canSendSessionCookies) == true
-                if (allowed) webView?.let { currentOnDetected(it) }
+                if (allowed && !navigating) webView?.let { currentOnDetected(it) }
                 kotlinx.coroutines.delay(1000)
             }
         }
@@ -302,23 +307,29 @@ private fun InstagramLoginWebView(
                 settings.domStorageEnabled = true
                 // Install Chromium's normal JS dialog/progress handling, rather
                 // than silently discarding window.alert/confirm from login pages.
-                webChromeClient = android.webkit.WebChromeClient()
+                webChromeClient = object : android.webkit.WebChromeClient() {
+                    override fun onProgressChanged(view: WebView?, progress: Int) {
+                        if (progress == 100) { navigating = false; loadingCallback(false) }
+                    }
+                }
                 // Retain Chromium's actual device UA; do not pretend this WebView is desktop Chrome 124.
                 // Cookies must be readable for the session capture.
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webViewClient = object : WebViewClient() {
                     override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                        navigating = true
                         loadingCallback(true)
                     }
                     override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
-                        if (request?.isForMainFrame == true) errorCallback()
+                        if (request?.isForMainFrame == true) { navigating = false; errorCallback() }
                     }
                     override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: android.webkit.WebResourceResponse?) {
-                        if (request?.isForMainFrame == true) errorCallback()
+                        if (request?.isForMainFrame == true) { navigating = false; errorCallback() }
                     }
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
+                        navigating = false
                         loadingCallback(false)
                         val cookies = CookieManager.getInstance()
                             .getCookie("https://www.instagram.com/") ?: ""

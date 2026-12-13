@@ -32,9 +32,15 @@ internal object BrowserLoginVerifier {
                 (async () => {
                     // A redirect or failed home bootstrap is not proof that the
                     // current-user identity endpoint is unavailable.
+                    const boundedFetch = async (url, options) => {
+                        const controller = new AbortController();
+                        const timer = setTimeout(() => controller.abort(), 7000);
+                        try { return await fetch(url, Object.assign({}, options, {signal:controller.signal})); }
+                        finally { clearTimeout(timer); }
+                    };
                     let html = '';
                     try {
-                        const home = await fetch('/', {credentials:'same-origin', redirect:'error'});
+                        const home = await boundedFetch('/', {credentials:'same-origin', redirect:'error'});
                         if (home.status === 429) {
                             window[key] = JSON.stringify({status:429, body:''}); return;
                         }
@@ -54,7 +60,7 @@ internal object BrowserLoginVerifier {
                             'X-IG-App-ID':'936619743392459'};
                         const csrf = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
                         if (csrf) headers['X-CSRFToken'] = csrf[1];
-                        const r = await fetch('/api/v1/accounts/current_user/?edit=true',
+                        const r = await boundedFetch('/api/v1/accounts/current_user/?edit=true',
                             {credentials:'same-origin', redirect:'error', headers:headers});
                         const text = await r.text();
                         window[key] = JSON.stringify({status:r.status,body:text.length <= 1048576 ? text : ''});
@@ -73,7 +79,7 @@ internal object BrowserLoginVerifier {
                         'X-IG-App-ID':'936619743392459','X-FB-LSD':lsd,'Content-Type':'application/x-www-form-urlencoded'};
                     const csrf = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
                     if (csrf) headers['X-CSRFToken'] = csrf[1];
-                    const r = await fetch('/api/graphql', {method:'POST',credentials:'same-origin',redirect:'error',headers:headers,body:form.toString()});
+                    const r = await boundedFetch('/api/graphql', {method:'POST',credentials:'same-origin',redirect:'error',headers:headers,body:form.toString()});
                     const text = await r.text();
                     window[key] = JSON.stringify({status:r.status, body:text.length <= 1048576 ? text : ''});
                 })().catch(() => { window[key] = JSON.stringify({status:0,body:''}); });
