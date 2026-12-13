@@ -8,7 +8,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AnonymousStoriesTest {
-    private fun payload(reels: String) = JSONObject("""{"status":"success","user":{"reels":$reels}}""")
+    private fun payload(reels: String) = JSONObject("""{"status":"success","user":{"username":"realrudyreyes","is_private":false,"reels":$reels}}""")
 
     @Test fun opaqueHandlesBecomePublicProxyUrlsWithoutDecoding() {
         val items = AnonymousStories.parse(payload("""[{"id":"4051383904723512573","is_video":true,"display_url":"opaque image+/=","video_url":"opaque video+/="}]"""))
@@ -19,6 +19,18 @@ class AnonymousStoriesTest {
         assertFalse(url.contains("opaque video"))
         assertEquals(AnonymousStories.ORIGIN, AnonymousStories.referer(url))
         assertNull(items.single().takenAt) // no invented timestamps
+    }
+
+    @Test fun livePathRequiresExplicitMatchingOwnerAndPrivacy() {
+        val correct = payload("[]")
+        assertTrue(AnonymousStories.parse(correct, "realrudyreyes").isEmpty())
+        for (wrong in listOf(
+            JSONObject(correct.toString()).apply { getJSONObject("user").put("username", "another_public_user") },
+            JSONObject(correct.toString()).apply { getJSONObject("user").remove("is_private") },
+        )) {
+            try { AnonymousStories.parse(wrong, "realrudyreyes"); fail("unverified owner/privacy accepted") }
+            catch (_: AppError.PublicAccessBlocked) { }
+        }
     }
 
     @Test fun providerLabelsNeverBecomeFakeInstagramMediaIds() {

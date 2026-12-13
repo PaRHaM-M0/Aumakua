@@ -46,9 +46,12 @@ class AnonymousStories(
             return "https://cdn.iqsaved.com/img2.php".toHttpUrl().newBuilder().addQueryParameter("url", v).build().toString()
         }
 
-        internal fun parse(data: JSONObject): List<SessionApi.StoryItem> {
+        internal fun parse(data: JSONObject, expectedUsername: String? = null): List<SessionApi.StoryItem> {
             if (data.optString("status") != "success") throw AppError.PublicAccessBlocked("viewer-unavailable")
             val user = data.optJSONObject("user") ?: throw AppError.PublicAccessBlocked("viewer-user")
+            if (expectedUsername != null &&
+                (!user.optString("username").equals(expectedUsername, ignoreCase = true) || user.opt("is_private") !is Boolean))
+                throw AppError.PublicAccessBlocked("viewer-owner-or-privacy")
             if (user.optBoolean("is_private", false)) throw AppError.PrivateContent
             val reels = user.optJSONArray("reels") ?: throw AppError.PublicAccessBlocked("viewer-reels")
             if (reels.length() > 500) throw AppError.PublicAccessBlocked("viewer-size")
@@ -118,7 +121,7 @@ class AnonymousStories(
                     if (packet == "41") throw AppError.PublicAccessBlocked("viewer-disconnected")
                     if (!packet.startsWith("42")) continue
                     val event = JSONArray(packet.substring(2))
-                    if (event.optString(0) == "searchResult") return parse(event.getJSONObject(1).getJSONObject("data"))
+                    if (event.optString(0) == "searchResult") return parse(event.getJSONObject(1).getJSONObject("data"), username)
                 }
             }
             throw AppError.PublicAccessBlocked("viewer-timeout")
