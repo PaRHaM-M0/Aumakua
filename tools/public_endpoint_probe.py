@@ -188,10 +188,23 @@ def bootstrapped_board():
             if not isinstance(pins, list):
                 raise ValueError('feed shape')
             from collections import Counter
+            modules = [p for p in pins if isinstance(p, dict) and p.get('type') != 'pin']
+            nested = []
+            def collect(value):
+                if isinstance(value, list):
+                    for node in value: collect(node)
+                elif isinstance(value, dict):
+                    if value.get('type') == 'pin': nested.append(value)
+                    elif 'objects' in value: collect(value['objects'])
+            for module in modules: collect(module.get('objects'))
             print(json.dumps({'probe': 'bootstrap-entry-types', 'types': dict(Counter(str(p.get('type')) for p in pins if isinstance(p, dict))),
-                              'non_pin_schemas': [schema(p) for p in pins if isinstance(p, dict) and p.get('type') != 'pin']}))
+                              'module_object_types': [type(m.get('objects')).__name__ for m in modules],
+                              'nested_pins': len(nested), 'nested_matching_board': sum(str((p.get('board') or {}).get('id')) == board_id for p in nested)}))
             pins = [p for p in pins if isinstance(p, dict) and p.get('type') == 'pin']
-            print(json.dumps({'probe': 'bootstrap-media-shapes', 'pins': [schema(p) for p in pins]}))
+            print(json.dumps({'probe': 'bootstrap-media-shapes', 'pin_count': len(pins),
+                'story_pages': [len((p.get('story_pin_data') or {}).get('pages') or []) for p in pins],
+                'video_lists': sum(bool(p.get('videos')) for p in pins),
+                'nested_unique_new': len({str(p.get('id')) for p in nested if str((p.get('board') or {}).get('id')) == board_id} - {str(p.get('id')) for p in pins})}))
             seen.update(str(p.get('id')) for p in pins)
             bookmarks = feed.get('bookmarks') or root.get('resource', {}).get('options', {}).get('bookmarks') or []
             next_cursor = feed.get('bookmark') or (bookmarks[0] if len(bookmarks) == 1 else None)
