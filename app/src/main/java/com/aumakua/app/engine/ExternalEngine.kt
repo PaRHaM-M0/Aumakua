@@ -149,7 +149,14 @@ object ExternalEngine {
                 val resolved = ServiceLinks.parse(normalized) ?: throw AppError.InvalidLink("pinterest-target")
                 if (ServiceLinks.isPinterestBoard(resolved)) return@withContext PinterestBoards.resolve(resolved,
                     { name, options -> PinterestPublic.resource(name, options) },
-                    { pin -> nativeMetadata(context, ServiceLinks.parse(pin) ?: throw AppError.InvalidLink("pinterest-embed-target")) },
+                    { pin ->
+                        val target = ServiceLinks.parse(pin) ?: throw AppError.InvalidLink("pinterest-embed-target")
+                        // Guest BoardFeed varies by network: a pin may omit media entirely.
+                        // Ask the image/story-capable resource before the video-only extractor.
+                        val detailed = if (target.service == ServiceLinks.Service.PINTEREST)
+                            PinterestPublic.imageMetadata(target.url) else null
+                        detailed ?: nativeMetadata(context, target)
+                    },
                     supplement = { boardId, expected, feed ->
                         val pins = PinterestPublic.widgetPins(resolved.url, boardId)
                         if (pins.size.toLong() < expected) throw AppError.ExternalAccessBlocked("pinterest-board-incomplete:expected=$expected:widget=${pins.size}")
