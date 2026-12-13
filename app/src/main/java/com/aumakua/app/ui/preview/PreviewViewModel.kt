@@ -117,7 +117,7 @@ class PreviewViewModel(
     }
 
     private fun resolveHighlight(parsed: LinkParser.Parsed.Highlight): State {
-        val media = container.sessionApi.highlightMedia(parsed.highlightId)
+        val media = container.sessionApi.highlightMedia(parsed.highlightId, parsed.ownerId)
         if (media.isEmpty()) return State.Failed(AppError.NotFound)
         // Show the whole highlight as one collection so the user can pick items.
         val items = media.flatMap { p -> p.items.map { it.copy(mediaId = it.mediaId ?: p.mediaId) } }

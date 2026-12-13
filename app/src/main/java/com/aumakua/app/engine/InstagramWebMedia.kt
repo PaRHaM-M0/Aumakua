@@ -28,6 +28,13 @@ object InstagramWebMedia {
         return HighlightPage(nodes, next)
     }
 
+    /** Shared URL owner hints are untrusted until matched against the served reel. */
+    fun requireOwner(reel: JSONObject, expected: String) {
+        val owner = reel.optJSONObject("user")?.let(ProfileParser::identity)
+            ?: reel.optJSONArray("items")?.optJSONObject(0)?.optJSONObject("user")?.let(ProfileParser::identity)
+        if (owner != expected) throw AppError.PublicAccessBlocked("highlight-owner-mismatch")
+    }
+
     fun reel(root: JSONObject, requested: String): JSONObject? {
         require(requested.matches(Regex("(?:highlight:)?[0-9]+")))
         val reels = root.optJSONObject("data")?.optJSONObject("xdt_api__v1__feed__reels_media")

@@ -187,7 +187,7 @@ object PinterestPublic {
                         .put("title", data.optString("title")).put("description", data.optString("description"))
                         .put("closeup_attribution", data.optJSONObject("closeup_attribution"))
                     if (video != null) child.put("videos", video)
-                    else child.put("images", JSONObject().put("orig", image))
+                    else child.put("images", image?.optJSONObject("images") ?: JSONObject().put("orig", image))
                     result += parseFeedMedia(child, child.getString("id"))
                         ?: throw AppError.ExternalAccessBlocked("pinterest-story-media-unavailable")
                 }

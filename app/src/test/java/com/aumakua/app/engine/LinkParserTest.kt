@@ -8,6 +8,21 @@ import org.junit.Test
 
 class LinkParserTest {
 
+    @Test fun `shared highlight targets media without filtering other items`() {
+        val url = "https://www.instagram.com/s/aGlnaGxpZ2h0OjQy?story_media_id=55_123"
+        val items = listOf(MediaItem(1, false, "https://cdn.invalid/1", emptyList(), "44"),
+            MediaItem(2, false, "https://cdn.invalid/2", emptyList(), "55_123"))
+        assertEquals(2, LinkParser.initialItem(url, items))
+        assertEquals(2, items.size)
+    }
+    @Test fun `invalid selection parameters are ignored without damaging link`() {
+        for (value in listOf("0", "-1", "NaN", "999999999999999999999"))
+            assertNull((LinkParser.parse("https://www.instagram.com/p/code/?img_index=$value") as LinkParser.Parsed.Post).initialItem)
+        for (url in listOf("https://user@instagram.com/p/code/", "https://instagram.com:8443/p/code/",
+            "https://instagram.com/s/%%%%", "https://instagram.com/s/aGlnaGxpZ2h0Om5vcGU"))
+            assertTrue(url, LinkParser.parse(url) is LinkParser.Parsed.Invalid)
+    }
+
     @Test fun `encoded highlight share preserves target item and owner hint`() {
         val input = "https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MDQ1NzExNzEzNjY2NTQy?story_media_id=3740382616776383598_234496522&cnvx=MWxucGp4eThjazRoNQ=="
         val parsed = LinkParser.parse(input) as LinkParser.Parsed.Highlight

@@ -10,6 +10,15 @@ import org.junit.Test
 class InstagramWebMediaTest {
     private fun page(id: Int, next: Boolean) = """{"data":{"highlights":{"edges":[{"node":{"id":"highlight:$id","user":{"pk":"123"}}}],"page_info":{"has_next_page":$next,"end_cursor":"next"}}}}"""
 
+    @Test fun `highlight owner suffix is verified rather than used as authorization`() {
+        InstagramWebMedia.requireOwner(JSONObject("""{"user":{"pk":"123"}}"""), "123")
+        InstagramWebMedia.requireOwner(JSONObject("""{"items":[{"user":{"pk":"123"}}]}"""), "123")
+        for (body in listOf("{}", """{"user":{"pk":"999"}}""", """{"user":{"id":"opaque"}}""")) {
+            try { InstagramWebMedia.requireOwner(JSONObject(body), "123"); fail() }
+            catch (e: AppError.PublicAccessBlocked) { assertEquals("highlight-owner-mismatch", e.stage) }
+        }
+    }
+
     @Test fun `highlight tray follows real continuation without legacy query hash`() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody(page(1, true)))

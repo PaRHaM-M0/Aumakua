@@ -7,6 +7,12 @@ object ProfileArchiveParts {
             throw com.aumakua.app.core.AppError.PublicAccessBlocked(
                 "profile-archive-incomplete:expected=$expected:seen=$discovered")
     }
+    fun advance(next: String?, added: Int, seenCursors: MutableSet<String>, emptyPages: Int): Int {
+        val empty = if (added == 0) emptyPages + 1 else 0
+        if (next != null && (!seenCursors.add(next) || empty >= 3))
+            throw com.aumakua.app.core.AppError.PublicAccessBlocked("profile-archive-pagination-stalled")
+        return empty
+    }
     const val POSTS_PER_ZIP = 500
     fun <T> split(posts: List<T>): List<List<T>> = posts.chunked(POSTS_PER_ZIP)
 }

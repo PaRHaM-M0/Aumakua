@@ -42,9 +42,10 @@ object ProfileArchiveTransfer {
         } ?: mutableSetOf()
         var cursor = state.optString("cursor").takeIf { it.isNotBlank() && it != "null" }
         var complete = state.optBoolean("complete")
+        var emptyPages = state.optInt("emptyPages")
         fun save() {
             state = JSONObject().put("owner", profile.id).put("cursor", cursor ?: JSONObject.NULL)
-                .put("complete", complete).put("posts", JSONArray(posts.map { it.toJson() }))
+                .put("complete", complete).put("emptyPages", emptyPages).put("posts", JSONArray(posts.map { it.toJson() }))
                 .put("cursors", JSONArray(cursors.toList()))
             val stream = checkpoint.startWrite()
             try { stream.write(state.toString().toByteArray(Charsets.UTF_8)); checkpoint.finishWrite(stream) }
@@ -58,8 +59,7 @@ object ProfileArchiveTransfer {
             check()
             val page = container.sessionApi.profilePostsPage(profile, cursor)
             val added = page.posts.filter { seen.add(it.mediaId ?: it.permalink) }
-            if (page.nextCursor != null && (added.isEmpty() || !cursors.add(page.nextCursor)))
-                throw AppError.PublicAccessBlocked("profile-archive-pagination-stalled")
+            emptyPages = com.aumakua.app.engine.ProfileArchiveParts.advance(page.nextCursor, added.size, cursors, emptyPages)
             posts += added
             cursor = page.nextCursor
             complete = cursor == null

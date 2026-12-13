@@ -56,6 +56,25 @@ class LiveExternalSamplesTest {
         } finally { directory.deleteRecursively() }
     }
 
+    @Test fun phoneReportedMixedBoardResolvesAndDownloads() = probe("https://pin.it/3XEB6YUNw", 1)
+    @Test fun phoneReportedImageStoryBoardDownloadsEveryImage() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val link = ServiceLinks.parse("https://pin.it/7pL57llg8")!!
+        val media = ExternalEngine.metadata(context, link)
+        assertEquals("All seven observed pins must be resolved", 7, media.size)
+        assertTrue(media.all { !it.isVideo && !it.rssPhoto })
+        val directory = File(context.cacheDir, "live-phone-story-board").apply { deleteRecursively(); mkdirs() }
+        try {
+            for ((index, item) in media.withIndex()) {
+                val file = ExternalEngine.download(context, link, item, null, File(directory, "$index").apply { mkdirs() }) { }
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+                assertTrue("Story pin $index must decode as an image", bounds.outWidth > 0 && bounds.outHeight > 0)
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun pinterestPublicSample() = probe("https://pin.it/3ri58b3kj", 1)
     @Test fun youtubePublicSampleWithAudio() = probe("https://youtu.be/8vpN5ILAK0Q?is=pPm68KEjfdng4ev0", 360)
     @Test fun pinterestFullAndShortBoardResolveSameCollection() = runBlocking {

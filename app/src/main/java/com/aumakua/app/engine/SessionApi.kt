@@ -200,6 +200,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     fun enrichProfile(profile: Profile): Profile = webClient().enrichedProfile(profile)
 
     fun profileById(id: String): Profile {
+        if (!id.matches(Regex("[0-9]{1,24}"))) throw AppError.InvalidLink("profile-id")
         val json = webClient().avatarInfo(id)
         return parseProfile(json.optJSONObject("user") ?: throw AppError.NotFound, "")
     }
@@ -450,10 +451,17 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         return out
     }
 
-    fun highlightMedia(highlightId: String): List<PostInfo> {
-        val owner = highlightOwners[highlightId]
-        val authenticated = owner?.let { mediaAccess(profileByUsername(it)) } ?: false
+    fun highlightMedia(highlightId: String, ownerHint: String? = null): List<PostInfo> {
         if (!highlightId.matches(Regex("[0-9]+"))) throw AppError.InvalidLink("highlight-id")
+        if (ownerHint != null && !ownerHint.matches(Regex("[0-9]{1,24}"))) throw AppError.InvalidLink("highlight-owner-id")
+        val knownOwner = highlightOwners[highlightId]
+        // A URL suffix is only a lookup hint, never permission. Resolve the profile,
+        // then run the same private/following and account-consent gates as the browser.
+        val profile = knownOwner?.let(::profileByUsername) ?: ownerHint?.let(::profileById)
+        if (ownerHint != null && profile?.id != ownerHint)
+            throw AppError.PublicAccessBlocked("highlight-owner-hint-mismatch")
+        val owner = profile?.username
+        val authenticated = profile?.let(::mediaAccess) ?: false
         if (publicAccountEnabled() && owner == null)
             throw AppError.PublicAccessBlocked("highlight-owner-required-for-account")
         val client = if (authenticated) accountClient() else webClient()
@@ -466,6 +474,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             }
             ?: json.optJSONArray("reels")?.optJSONObject(0)
             ?: throw AppError.Unknown("Missing highlight reel")
+        if (ownerHint != null) InstagramWebMedia.requireOwner(reel, ownerHint)
         val items = reel.optJSONArray("items") ?: throw AppError.Unknown("Missing highlight media")
         val out = mutableListOf<PostInfo>()
         for (i in 0 until items.length()) {
