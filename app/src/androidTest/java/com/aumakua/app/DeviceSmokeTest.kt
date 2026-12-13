@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -77,15 +78,29 @@ class DeviceSmokeTest {
                 compose.waitForIdle()
                 saveScreenshot(instrumentation, context, "batch-${Build.VERSION.SDK_INT}-$mode")
                 compose.onNodeWithTag("batch-back").performClick()
+                // A visible incoming Home title does not mean the outgoing batch
+                // destination/IME transition is gone. Do not click a transient tab.
+                compose.waitUntil(10_000) {
+                    compose.onAllNodes(androidx.compose.ui.test.hasTestTag("batch-editor"), useUnmergedTree = true)
+                        .fetchSemanticsNodes().isEmpty()
+                }
                 compose.onNodeWithTag("home-title").assertIsDisplayed()
+                compose.onNodeWithTag("tab-home").assertIsSelected()
                 compose.onNodeWithTag("tab-settings").performClick()
                 // Navigation transitions can finish after Compose's immediate idle.
                 // Wait for the destination, not a guessed sleep or a retried click.
-                compose.waitUntil(10_000) {
-                    compose.onAllNodes(androidx.compose.ui.test.hasTestTag("choice-MAX_480"))
-                        .fetchSemanticsNodes().size == 1
+                try {
+                    compose.waitUntil(10_000) {
+                        compose.onAllNodes(androidx.compose.ui.test.hasTestTag("choice-MAX_480"), useUnmergedTree = true)
+                            .fetchSemanticsNodes().size == 1
+                    }
+                } catch (error: Throwable) {
+                    val tags = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.TestTag), useUnmergedTree = true)
+                        .fetchSemanticsNodes().mapNotNull { if (it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.TestTag)) it.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag] else null }
+                    throw AssertionError("settings destination missing quality: mode=$mode tags=$tags", error)
                 }
-                val lastQuality = compose.onNodeWithTag("choice-MAX_480").performScrollTo().getUnclippedBoundsInRoot()
+                compose.onNodeWithTag("tab-settings").assertIsSelected()
+                val lastQuality = compose.onNodeWithTag("choice-MAX_480", useUnmergedTree = true).performScrollTo().getUnclippedBoundsInRoot()
                 assertTrue("Fourth quality must retain readable width", (lastQuality.right - lastQuality.left).value >= 70)
                 assertTrue("Fourth quality cannot become a vertical sliver", (lastQuality.bottom - lastQuality.top).value < 90)
                 compose.waitForIdle()
