@@ -375,4 +375,5 @@
     <string name="login_blank_page">بارگذاری اینستاگرام تمام شده، اما فرم ورود یا بررسی امنیتی نمایش داده نشده است. دوباره تلاش کنید یا نمایش دسکتاپ را امتحان کنید. ورود انجام نشده است.</string>
     <string name="login_desktop_page">امتحان نمایش دسکتاپ</string>
     <string name="login_mobile_page">امتحان نمایش موبایل</string>
+    <string name="anonymous_stories_notice">استوری عمومی از insta-stories-viewer.com (سرویس ثالث). فقط نام کاربری ارسال می‌شود، نه اطلاعات ورود اینستاگرام. این مسیر هنوز هایلایت را پشتیبانی نمی‌کند.</string>
 </resources>

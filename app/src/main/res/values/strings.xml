@@ -375,4 +375,5 @@
     <string name="login_blank_page">Instagram finished loading but did not display a sign-in form or security check. Retry, or explicitly try the desktop page. This is not a signed-in session.</string>
     <string name="login_desktop_page">Try desktop page</string>
     <string name="login_mobile_page">Try mobile page</string>
+    <string name="anonymous_stories_notice">Public stories via insta-stories-viewer.com (third-party service). Sends this username, never your Instagram login. Highlights are not supported by this route.</string>
 </resources>

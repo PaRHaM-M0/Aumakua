@@ -342,6 +342,9 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     )
 
     fun activeStories(username: String): List<StoryItem> {
+        // Anonymous public viewer has its own backend. Never pass account cookies,
+        // and never use it as a fallback after an authenticated privacy/refusal check.
+        if (!session.isLoggedIn()) return AnonymousStories().stories(username)
         val profile = profileByUsername(username)
         val authenticated = privateAccess(profile)
         val json = (if (authenticated) accountClient() else webClient()).storyReels(profile.id)

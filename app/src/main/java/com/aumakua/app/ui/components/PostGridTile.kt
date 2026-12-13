@@ -34,7 +34,7 @@ fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle
         AsyncImage(model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
             .data(urls.getOrNull(attempt))
             .addHeader("User-Agent", com.aumakua.app.engine.Http.WEB_USER_AGENT)
-            .addHeader("Referer", "https://www.instagram.com/").build(),
+            .addHeader("Referer", com.aumakua.app.engine.AnonymousStories.referer(urls.getOrNull(attempt))).build(),
             contentDescription = post.caption?.take(80) ?: post.ownerUsername,
             imageLoader = imageLoader ?: androidx.compose.ui.platform.LocalContext.current.imageLoader,
             modifier = Modifier.fillMaxSize().testTag("profile-post-image").semantics {

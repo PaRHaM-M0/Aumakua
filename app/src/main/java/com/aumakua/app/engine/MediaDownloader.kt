@@ -69,7 +69,7 @@ class MediaDownloader(private val context: Context) {
                 mapOf(
                     "User-Agent" to Http.WEB_USER_AGENT,
                     "Accept" to "*/*",
-                    "Referer" to "https://www.instagram.com/",
+                    "Referer" to AnonymousStories.referer(url),
                 ),
             ).use { resp ->
                 if (!resp.isSuccessful) {
