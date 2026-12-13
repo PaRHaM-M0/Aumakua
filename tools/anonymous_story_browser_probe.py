@@ -30,7 +30,7 @@ def refused(driver):
     text = driver.find_element(By.TAG_NAME, "body").text.lower()[:5000]
     return any(x in title + " " + text for x in (
         "just a moment", "verify you are human", "access denied", "too many requests",
-        "checking your browser", "performing security verification", "captcha",
+        "checking your browser", "performing security verification", "captcha", "403 forbidden", "429 too many",
     ))
 
 
@@ -71,6 +71,7 @@ def main():
         try:
             options = Options()
             options.add_argument("--headless=new")
+            options.set_capability("goog:loggingPrefs", {"performance": "ALL"})
             options.add_argument("--no-sandbox")
             options.add_argument("--disable-dev-shm-usage")
             options.add_argument("--window-size=1280,1000")
@@ -78,6 +79,19 @@ def main():
             driver = webdriver.Chrome(service=service, options=options)
             driver.set_page_load_timeout(30)
             driver.get(url)
+            statuses = []
+            frame = driver.execute_cdp_cmd("Page.getFrameTree", {})["frameTree"]["frame"]["id"]
+            for entry in driver.get_log("performance"):
+                message = json.loads(entry["message"])["message"]
+                params = message.get("params", {})
+                if message.get("method") == "Network.responseReceived" and params.get("type") == "Document" and params.get("frameId") == frame:
+                    statuses.append(int(params["response"]["status"]))
+            result["main_document_statuses"] = statuses
+            if any(code in (401, 403, 429) for code in statuses):
+                result["result"] = "service-http-refusal-stopped"
+                continue
+            WebDriverWait(driver, 20).until(lambda d: refused(d) or d.find_elements(By.CSS_SELECTOR,
+                "form.search-form input.search-form__input, input.search[placeholder='@username or link'], .profile-media-list a.download-btn[href]"))
             if refused(driver):
                 result["result"] = "service-challenge-stopped"
                 continue
