@@ -52,9 +52,9 @@ class PhoneFailureRegressionTest {
             assertEquals("https://i.pinimg.com/a.jpg", feed.entries.single().image)
         }
     }
-    @Test fun `shared uppercase board identity is canonical for RSS resources and widgets`() {
+    @Test fun `shared board identity is preserved for RSS resources and widgets`() {
         val board = ServiceLinks.parse("https://www.pinterest.com/Parhamofficial/cool-crafts/")!!
-        assertEquals("https://www.pinterest.com/parhamofficial/cool-crafts/", board.url)
-        assertEquals("https://www.pinterest.com/parhamofficial/cool-crafts.rss", PinterestRss.rssUrl(board))
+        assertEquals("https://www.pinterest.com/Parhamofficial/cool-crafts/", board.url)
+        assertEquals("https://www.pinterest.com/Parhamofficial/cool-crafts.rss", PinterestRss.rssUrl(board))
     }
 }

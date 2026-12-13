@@ -40,7 +40,7 @@ object ServiceLinks {
             Service.THREADS -> path.matches(Regex("/(?:@[^/]+/post|t)/[A-Za-z0-9_-]+/?"))
         }
         if (!content) return null
-        return Link(service, URI("https", null, host, -1, if (service == Service.PINTEREST && pinterestBoardPath(path)) path.lowercase() else uri.path, null, null).toASCIIString() +
+        return Link(service, URI("https", null, host, -1, uri.path, null, null).toASCIIString() +
             (uri.rawQuery?.let { "?$it" } ?: ""))
     }
     private fun pinterestBoardPath(path: String): Boolean {
