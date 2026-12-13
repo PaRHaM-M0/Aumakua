@@ -5,6 +5,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InstagramAccessPolicyTest {
+    @Test fun `anonymous public stories do not hit account consent or login gates`() {
+        assertFalse(InstagramAccessPolicy.collectionNeedsAccount("story", false))
+        assertFalse(InstagramAccessPolicy.collectionNeedsAccount("stories", false))
+        assertTrue(InstagramAccessPolicy.collectionNeedsAccount("stories", true))
+        assertTrue(InstagramAccessPolicy.collectionNeedsAccount("highlight", false))
+        assertTrue(InstagramAccessPolicy.collectionNeedsAccount("highlights", false))
+    }
     @Test fun `public content never selects account credentials even when logged in and following`() {
         for (loggedIn in listOf(false, true)) for (following in listOf(false, true))
             assertEquals(InstagramAccessPolicy.Route.GUEST, InstagramAccessPolicy.route(true, false, loggedIn, following))

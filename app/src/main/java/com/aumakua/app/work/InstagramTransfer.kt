@@ -78,7 +78,8 @@ object InstagramTransfer {
                     if (expected == null || expected <= 0 || expected != target.length()) {
                         marker.delete()
                         ResumableFile.downloadCancellable(Http.client, url, target, mapOf("User-Agent" to Http.WEB_USER_AGENT,
-                            "Referer" to if (task.kind == "THUMBNAIL") thumbnailReferer(post.permalink) else com.aumakua.app.engine.AnonymousStories.referer(url)), ::check) { bytes, total ->
+                            "Referer" to if (com.aumakua.app.engine.AnonymousStories.isProxy(url)) com.aumakua.app.engine.AnonymousStories.ORIGIN
+                                else if (task.kind == "THUMBNAIL") thumbnailReferer(post.permalink) else "https://www.instagram.com/"), ::check) { bytes, total ->
                             check()
                             val fraction = if (total > 0) bytes.toDouble() / total else 0.0
                             meter.sample(completedBytes + bytes, -1, (done + fraction) / totalItems)

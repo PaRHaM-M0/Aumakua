@@ -107,7 +107,7 @@ fun BrowserScreen(
     var accountTab by remember { mutableStateOf<String?>(null) }
     fun fetch(kind: String, id: String? = null, append: Boolean = false) {
         if (busy) return
-        if (kind in setOf("stories", "highlights") && profile?.isPrivate != true && !container.publicAccountMode()) {
+        if (com.aumakua.app.engine.InstagramAccessPolicy.collectionNeedsAccount(kind, container.session.isLoggedIn()) && profile?.isPrivate != true && !container.publicAccountMode()) {
             if (!container.session.isLoggedIn()) onLogin() else accountTab = kind
             return
         }
