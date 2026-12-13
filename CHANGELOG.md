@@ -1,3 +1,14 @@
+# 1.2.0-beta.18 (code 20) — experimental; authenticated phone acceptance pending
+
+- Preserve semantic Instagram highlight/story-media and carousel slide parameters; reject malformed reserved routes and validate shared-highlight owner hints.
+- Preserve loaded browser/external preview state and selections across post/download navigation; explicit Home resets and Back restores the previous page.
+- Correct full-width profile-grid header overlap; move thumbnail download into wrapping details actions with task-backed capsule progress.
+- Fix Pinterest story-image `image.images` renditions and use only served alternative renditions when advertised originals return 403/404/410. Both phone-reported boards passed live Android tests, including decoding all seven images in the second board.
+- Verify the acting current user within the login WebView, not an id-keyed public profile lookup; narrowly bounded alternative identity endpoint, with no cookie-derived server identity fallback.
+- Add bounded credential-free discovery of linked operation metadata and improve archive continuation handling. Live authenticated stories/highlights and large account archives remain unverified, not implied by offline tests.
+- Final offline CI 49161601991 passed ARM64 build/audit, unit tests and API29/API33 devices. Live CI 49161594178 passed Pinterest regressions; only the existing YouTube verification failure remains on both APIs.
+- Isolated trial package `com.aumakua.app.trial.b20`; no automatic session/data migration. See `research/beta18-delivery.fa.md` for exact artifact identity and limitations.
+
 # 1.2.0-beta.13 (code 15) — experimental; phone acceptance pending
 
 - Verify login within the signed-in WebView, with a 20-second deadline, stable identity-cookie retry guard and identity-only response schema. No password collection or third-party transport.
