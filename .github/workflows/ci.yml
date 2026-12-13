@@ -22,7 +22,7 @@ on:
         default: false
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.diagnostic_only && 'diagnostics' || 'build' }}
   cancel-in-progress: true
 
 jobs:
