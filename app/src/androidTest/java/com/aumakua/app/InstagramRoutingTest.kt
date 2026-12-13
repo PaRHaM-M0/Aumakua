@@ -97,20 +97,27 @@ class InstagramRoutingTest {
             store.save(SessionStore.Session("offline", "999", mapOf("sessionid" to "SYNTHETIC_TEST_ONLY")))
             for (following in listOf(false, true)) {
                 val calls = mutableListOf<String>()
-                val api = SessionApi(store, guest(true)) { url, headers ->
+                val api = SessionApi(store, guest(true), accountWebRequest = { request ->
+                    calls.add(request.url.encodedPath)
+                    assertTrue("Permission must be checked before media query", following)
+                    assertTrue(request.header("Cookie").orEmpty().contains("SYNTHETIC_TEST_ONLY"))
+                    response(request, if (request.method == "GET")
+                        """<script>["DTSGInitialData",[],{"token":"TEST_DTSG"},1];{"IG_USER_EIMU":"456789"}</script>"""
+                    else """{"data":{"xdt_api__v1__feed__user_timeline_graphql_connection":{"edges":[],"page_info":{"has_next_page":false}}}}""")
+                }, accountGet = { url, headers ->
                     val request = Request.Builder().url(url).build()
                     calls.add(request.url.encodedPath)
                     assertTrue(headers["Cookie"].orEmpty().contains("SYNTHETIC_TEST_ONLY"))
-                    response(request, if (url.contains("friendships/show")) """{"following":$following}"""
-                        else """{"items":[],"more_available":false}""")
-                }
+                    assertTrue("Only permission lookup uses this transport", url.contains("friendships/show"))
+                    response(request, """{"following":$following}""")
+                })
                 try {
                     assertTrue(api.allPosts("sample").isEmpty())
                     assertTrue(following)
                 } catch (_: AppError.PrivateContent) { assertFalse(following) }
                 assertEquals("/api/v1/friendships/show/123/", calls.first())
-                assertEquals(if (following) 2 else 1, calls.size)
-                if (following) assertEquals("/api/v1/feed/user/123/", calls.last())
+                assertEquals(if (following) 3 else 1, calls.size)
+                if (following) assertEquals("/api/graphql", calls.last())
             }
         } finally { store.clear() }
     }

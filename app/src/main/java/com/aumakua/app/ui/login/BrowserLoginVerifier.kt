@@ -16,8 +16,8 @@ import kotlin.coroutines.resume
  * password access, arbitrary URL input, or exporting credentials through JS. */
 internal object BrowserLoginVerifier {
     private fun checkOrigin(view: WebView) {
-        val url = view.url?.toHttpUrlOrNull() ?: throw AppError.LoginRequired
-        if (!url.isHttps || url.host != "www.instagram.com" || url.port != 443) throw AppError.LoginRequired
+        val url = view.url?.toHttpUrlOrNull() ?: throw AppError.PublicAccessBlocked("login-browser-origin-missing")
+        if (!url.isHttps || url.host != "www.instagram.com" || url.port != 443) throw AppError.PublicAccessBlocked("login-browser-origin")
     }
     private suspend fun evaluate(view: WebView, script: String): String = suspendCancellableCoroutine { continuation ->
         view.evaluateJavascript(script) { result -> if (continuation.isActive) continuation.resume(result) }
@@ -41,7 +41,7 @@ internal object BrowserLoginVerifier {
                     const dtsg = token('DTSGInitialData'), lsd = token('LSD');
                     const actor = html.match(/"IG_USER_EIMU"\s*:\s*"?([0-9]+)/);
                     if (!dtsg || !lsd || !actor) {
-                        window[key] = JSON.stringify({status:401,body:''}); return;
+                        window[key] = JSON.stringify({status:401,body:'',stage:'tokens'}); return;
                     }
                     const variables = {
                         id:'$expectedId', render_surface:'PROFILE', enable_integrity_filters:true,
@@ -68,6 +68,7 @@ internal object BrowserLoginVerifier {
                 val decoded = runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull()
                 if (decoded != null) {
                     val envelope = JSONObject(decoded)
+                    if (envelope.optString("stage") == "tokens") throw AppError.PublicAccessBlocked("login-browser-tokens-missing")
                     val status = envelope.optInt("status")
                     if (status == 0) throw AppError.Network
                     return@withTimeout LoginIdentity.parse(status, envelope.optString("body"), expectedId)

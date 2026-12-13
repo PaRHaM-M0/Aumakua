@@ -50,7 +50,11 @@ class BrowserLoginVerifierTest {
             }
             try {
                 assertTrue(loaded.await(20, TimeUnit.SECONDS))
-                val profile = runBlocking { withContext(Dispatchers.Main) { BrowserLoginVerifier.verify(browser, "123") } }
+                val profile = try {
+                    runBlocking { withContext(Dispatchers.Main) { BrowserLoginVerifier.verify(browser, "123") } }
+                } catch (e: com.aumakua.app.core.AppError) {
+                    throw AssertionError("Browser verification failed: ${e.messageKey}; stage=${(e as? com.aumakua.app.core.AppError.PublicAccessBlocked)?.stage}; intercepted=${calls.get()}")
+                }
                 assertEquals("sample", profile.username)
                 assertFalse(profile.privacyKnown)
                 assertEquals(2, calls.get())
