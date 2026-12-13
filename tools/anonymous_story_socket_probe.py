@@ -4,6 +4,7 @@ no retries after a refusal, bounded polling, no tokens/URLs/bodies in output.
 """
 import http.cookiejar
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -69,7 +70,16 @@ def main():
                 reels = user.get("reels")
                 if not isinstance(reels, list):
                     raise ValueError("payload")
-                result.update(result="public-result-not-yet-media-proof", items=len(reels),
+                hosts = set()
+                for reel in reels:
+                    for field in ("video_url", "display_url", "thumbnail_src"):
+                        value = reel.get(field)
+                        if isinstance(value, str):
+                            host = urllib.parse.urlsplit(value).hostname
+                            if host and re.fullmatch(r"[a-z0-9.-]{1,253}", host): hosts.add(host)
+                result.update(media_hosts=sorted(hosts),
+                    reel_keys=sorted(key for key in (reels[0] if reels else {}) if key.isidentifier() and len(key) < 60),
+                    result="public-result-not-yet-media-proof", items=len(reels),
                     video_items=sum(str(x.get("is_video")).lower() == "true" for x in reels),
                     items_with_video_url=sum(bool(x.get("video_url")) for x in reels),
                     items_with_image_url=sum(bool(x.get("display_url") or x.get("thumbnail_src")) for x in reels))

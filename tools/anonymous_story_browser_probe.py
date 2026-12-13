@@ -11,12 +11,6 @@ import time
 import urllib.parse
 import urllib.request
 
-from selenium import webdriver
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.chrome.service import Service
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-
 USERNAME = "realrudyreyes"
 SAMPLES = [
     ("anonyig-browser", "https://anonyig.com/en/iganony/"),
@@ -27,7 +21,7 @@ SAMPLES = [
 
 def refused(driver):
     title = driver.title.lower()
-    text = driver.find_element(By.TAG_NAME, "body").text.lower()[:5000]
+    text = driver.find_element("tag name", "body").text.lower()[:5000]
     return any(x in title + " " + text for x in (
         "just a moment", "verify you are human", "access denied", "too many requests",
         "checking your browser", "performing security verification", "captcha", "403 forbidden", "429 too many",
@@ -65,6 +59,11 @@ def media_probe(url):
 
 
 def main():
+    from selenium import webdriver
+    from selenium.webdriver.chrome.options import Options
+    from selenium.webdriver.chrome.service import Service
+    from selenium.webdriver.common.by import By
+    from selenium.webdriver.support.ui import WebDriverWait
     for name, url in SAMPLES:
         result = {"sample": name, "instagram_login": False}
         driver = None
