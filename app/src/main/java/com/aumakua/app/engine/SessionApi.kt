@@ -157,7 +157,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         privatePermissions[key]?.takeIf { System.currentTimeMillis() - it.first < 30_000 }?.let {
             return InstagramAccessPolicy.route(true, true, true, it.second, own) == InstagramAccessPolicy.Route.FOLLOWED_PRIVATE
         }
-        val following = if (own) true else getJson(
+        val following = if (own) true else if (accountGraph != null) accountClient().follows(profile) else getJson(
             "https://i.instagram.com/api/v1/friendships/show/${profile.id}/", web = false)
             .let { (it.optJSONObject("friendship_status") ?: it).optBoolean("following", false) }
         if (privatePermissions.size > 256) privatePermissions.clear()
@@ -378,25 +378,22 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             val it = items.getJSONObject(i)
             val pk = it.optString("pk").ifBlank { it.optString("id") }
             val isVideo = it.optString("media_type") == "2"
-            val image = it.optJSONObject("image_versions2")?.optJSONArray("candidates")
-                ?.let { c -> (0 until c.length()).mapNotNull { j -> c.optJSONObject(j) } }
-                ?.maxByOrNull { it.optLong("width").coerceIn(0, 100_000) * it.optLong("height").coerceIn(0, 100_000) }
-                ?.optString("url")
+            val image = BestImage.from(it)
+            val video = if (isVideo) it.optJSONArray("video_versions")?.let { versions ->
+                (0 until versions.length()).mapNotNull { index -> versions.optJSONObject(index) }
+                    .filter { version -> version.optString("url").startsWith("https://") }
+                    .maxByOrNull { version -> version.optLong("width").coerceIn(0, 100_000) * version.optLong("height").coerceIn(0, 100_000) }
+                    ?.getString("url")
+            } else null
+            if (pk.isBlank() || (if (isVideo) video == null else image == null))
+                throw AppError.PublicAccessBlocked("story-media-rendition-missing")
             out.add(
                 StoryItem(
                     mediaId = pk,
                     takenAt = if (it.has("taken_at")) it.optLong("taken_at") else null,
                     isVideo = isVideo,
                     imageUrl = image, // poster frame for both kinds
-                    videoUrl = if (isVideo) {
-                        it.optJSONArray("video_versions")?.let { versions ->
-                            (0 until versions.length()).mapNotNull { i -> versions.optJSONObject(i) }
-                                .maxByOrNull { v -> v.optLong("width").coerceIn(0, 100_000) * v.optLong("height").coerceIn(0, 100_000) }
-                                ?.optString("url")
-                        }
-                    } else {
-                        null
-                    },
+                    videoUrl = video,
                     expiry = if (it.has("expiring_at")) it.optLong("expiring_at") * 1000 else null,
                 ),
             )

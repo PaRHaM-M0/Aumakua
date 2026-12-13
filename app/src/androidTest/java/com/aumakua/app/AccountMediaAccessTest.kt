@@ -52,6 +52,34 @@ class AccountMediaAccessTest {
         } finally { store.clear() }
     }
 
+    @Test fun followedPrivateStoriesUseBrowserPermissionAndUnfollowedStopsBeforeMedia() {
+        val store = store()
+        try {
+            for (following in listOf(true, false)) {
+                store.save(fixture)
+                var mediaCalls = 0
+                val api = SessionApi(store, publicAccountEnabled = { true },
+                    accountWebRequest = { throw AssertionError("No native browser-cookie replay") },
+                    accountGet = { _, _ -> throw AssertionError("No legacy native friendship API") },
+                    accountGraph = { _, name, _, _ -> org.json.JSONObject(when (name) {
+                        "PolarisAPITopsearchQuery" -> """{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"sample","is_private":true}}]}}}"""
+                        "PolarisProfilePageContentQuery" -> """{"data":{"user":{"pk":"123","username":"sample","is_private":true,"friendship_status":{"following":$following}}}}"""
+                        "PolarisStoriesV3ReelPageStandaloneQuery" -> {
+                            mediaCalls++
+                            """{"data":{"xdt_api__v1__feed__reels_media":{"reels_media":[{"id":"123","items":[$image]}]}}}"""
+                        }
+                        else -> throw AssertionError("Unexpected browser operation")
+                    }) })
+                if (following) assertEquals("55", api.activeStories("sample").single().mediaId)
+                else {
+                    try { api.activeStories("sample"); fail("Unfollowed private profile must not expose media") }
+                    catch (_: AppError.PrivateContent) { }
+                }
+                assertEquals(if (following) 1 else 0, mediaCalls)
+            }
+        } finally { store.clear() }
+    }
+
     @Test fun approvedAccountUsesModernStoriesHighlightsAndAvatarWithoutGuestFallback() {
         val store = store()
         try {

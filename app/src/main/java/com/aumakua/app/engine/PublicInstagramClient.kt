@@ -537,6 +537,26 @@ class PublicInstagramClient(
         }
     }
 
+    /** Follow permissions use the same verified browser as media, not a native-app
+     * friendship endpoint with a different UA/TLS identity. Missing data denies access. */
+    @Synchronized fun follows(profile: SessionApi.Profile): Boolean {
+        require(profile.id.matches(Regex("[0-9]{1,24}")))
+        referer = "$web/${profile.username}/"
+        val variables = JSONObject().put("id", profile.id).put("enable_integrity_filters", true)
+            .put("__relay_internal__pv__PolarisCannesGuardianExperienceEnabledrelayprovider", true)
+            .put("__relay_internal__pv__PolarisCASB976ProfileEnabledrelayprovider", false)
+            .put("__relay_internal__pv__PolarisProfileInformTreatmentBannerEnabledrelayprovider", false)
+            .put("__relay_internal__pv__PolarisWebSchoolsEnabledrelayprovider", false)
+            .put("__relay_internal__pv__PolarisProfileRingsGradientEnabledrelayprovider", true)
+            .put("__relay_internal__pv__PolarisRepostsConsumptionEnabledrelayprovider", true)
+            .put("__relay_internal__pv__PolarisShortDramaEnabledrelayprovider", true)
+        val user = graph("40158838120366999", "PolarisProfilePageContentQuery", variables, webApi = true)
+            .optJSONObject("data")?.optJSONObject("user") ?: throw AppError.PublicAccessBlocked("profile-permission-missing")
+        if (ProfileParser.identity(user) != profile.id || !user.optString("username").equals(profile.username, true))
+            throw AppError.PublicAccessBlocked("profile-permission-identity")
+        return user.optJSONObject("friendship_status")?.optBoolean("following", false) == true
+    }
+
     @Synchronized fun avatarInfo(id: String): JSONObject {
         require(id.isNotBlank() && id.all(Char::isDigit))
         return json("/api/v1/users/$id/info/", "public-avatar-info", isMobile = true)
