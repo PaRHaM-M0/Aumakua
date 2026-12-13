@@ -19,6 +19,23 @@ import java.util.concurrent.TimeUnit
  * same-origin HTTP responses. This is deliberately NOT a real-account login test. */
 @RunWith(AndroidJUnit4::class)
 class LoginCaptureIntegrationTest {
+    @Test fun continueBeforeInstagramIsReadyShowsFeedbackInsteadOfDoingNothing() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val container = (instrumentation.targetContext.applicationContext as AumakuaApp).container
+        val before = container.session.get()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val browser = WebView(activity)
+                try {
+                    val vm = LoginViewModel(container)
+                    vm.onCookiesDetected(browser, retry = true)
+                    assertTrue(vm.state.value is LoginViewModel.State.Failed)
+                    assertEquals(before, container.session.get())
+                } finally { browser.destroy() }
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Test fun browserCookiesBecomeVerifiedEncryptedSessionWithoutImplicitConsent() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

@@ -82,8 +82,13 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
     /** Detect SPA cookie changes too, but never repeatedly retry a rejected candidate. */
     fun onCookiesDetected(view: WebView, retry: Boolean = false) {
         if (_state.value is State.Verifying || _state.value is State.Success) return
-        val origin = view.url?.toHttpUrlOrNull() ?: return
-        if (!origin.isHttps || origin.host != "www.instagram.com" || origin.port != 443) return
+        val origin = view.url?.toHttpUrlOrNull()
+        if (origin == null || !origin.isHttps || origin.host != "www.instagram.com" || origin.port != 443) {
+            // Continue on a Facebook step or a not-yet-loaded browser must not
+            // look like a dead button. It must not capture that origin's cookies.
+            if (retry) _state.value = State.Failed(AppError.LoginRequired)
+            return
+        }
         if (origin.encodedPath.startsWith("/challenge") || origin.encodedPath.startsWith("/accounts/suspended")) {
             if (retry) _state.value = State.Failed(AppError.Challenge)
             return
