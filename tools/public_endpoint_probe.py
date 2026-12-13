@@ -121,13 +121,21 @@ def rss():
             root = ET.fromstring(raw)
             items = root.findall('./channel/item')
             photos = 0
+            shapes = []
             for item in items:
                 text = item.findtext('description', '')
                 for _ in range(3):
                     text = html.unescape(text)
                 if re.search(r'https://i\.pinimg\.com/[^\s<>"\']+', text):
                     photos += 1
-            print(json.dumps({'probe': 'rss-' + slug, 'http': 200, 'items': len(items), 'photos': photos, 'without_photo': len(items) - photos, 'bytes': len(raw)}))
+                pin = urllib.parse.urlparse(item.findtext('link', ''))
+                urls = re.findall(r"<img\b[^>]*\bsrc\s*=\s*['\"]([^'\"]+)['\"]", text, re.I)
+                shapes.append({'link_scheme': pin.scheme, 'link_host': pin.hostname,
+                               'numeric_pin_path': bool(re.fullmatch(r'/pin/[0-9]+/?', pin.path)),
+                               'slug_pin_path': bool(re.fullmatch(r'/pin/[^/]+--[0-9]+/?', pin.path)),
+                               'img_count': len(urls), 'img_schemes': sorted(set(urllib.parse.urlparse(u).scheme for u in urls)),
+                               'img_hosts': sorted(set(urllib.parse.urlparse(u).hostname or '' for u in urls))})
+            print(json.dumps({'probe': 'rss-' + slug, 'http': 200, 'items': len(items), 'photos': photos, 'without_photo': len(items) - photos, 'bytes': len(raw), 'shapes': shapes}))
         except urllib.error.HTTPError as error:
             print(json.dumps({'probe': 'rss-' + slug, 'http': error.code}))
             if error.code == 429:
@@ -148,7 +156,7 @@ def bootstrapped_board():
             raw = response.read(16 * 1024 * 1024 + 1)
             if len(raw) > 16 * 1024 * 1024:
                 raise ValueError('oversize')
-            print(json.dumps({'probe': label, 'http': response.status, 'bytes': len(raw)}))
+            print(json.dumps({'probe': label, 'http': response.status, 'bytes': len(raw), 'shapes': shapes}))
             return raw.decode('utf-8')
     try:
         page = read('bootstrap-board-html', base + source, headers)
@@ -264,4 +272,5 @@ def bootstrapped_board():
 
 
 if __name__ == '__main__':
+    rss()
     bootstrapped_board()
