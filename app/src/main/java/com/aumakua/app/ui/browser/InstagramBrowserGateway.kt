@@ -21,7 +21,8 @@ import kotlin.coroutines.resumeWithException
  * All calls are serialized. A transient browser is destroyed even on timeout/logout/cancel.
  */
 class InstagramBrowserGateway(private val context: Context, private val session: SessionStore,
-    private val createView: (Context) -> WebView = { WebView(it) }) {
+    private val createView: (Context) -> WebView = { WebView(it) },
+    private val intercept: ((WebResourceRequest) -> WebResourceResponse?)? = null) {
     private val mutex = Mutex()
 
     fun graph(id: String, friendly: String?, variables: JSONObject, referer: String): JSONObject {
@@ -35,7 +36,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                         withTimeout(35_000) { execute(saved, id, friendly, variables, referer) }
                     }
                 } catch (e: AppError) {
-                    session.recordRefusal(e)
+                    if (session.get()?.let { it.userId == saved.userId && it.cookies == saved.cookies } == true) session.recordRefusal(e)
                     throw e
                 } catch (_: TimeoutCancellationException) { throw AppError.Network }
             }
@@ -72,6 +73,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
             withTimeout(15_000) {
                 suspendCancellableCoroutine<Unit> { loaded ->
                     view.webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(v: WebView, request: WebResourceRequest): WebResourceResponse? = intercept?.invoke(request)
                         override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                             val url = request.url.toString().toHttpUrlOrNull()
                             if (!request.isForMainFrame) return false
@@ -138,10 +140,11 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                         const match=html.match(new RegExp('"'+name+'",\\[\\],\\{[^{}]*"token":"([^"\\n]+)"'));
                         return match?match[1]:null;
                     };
-                    const dtsg=moduleValue('DTSGInitialData')?.token || htmlToken('DTSGInitialData');
-                    const lsd=moduleValue('LSD')?.token || htmlToken('LSD');
-                    const actor=moduleValue('CurrentUserInitialData')?.IG_USER_EIMU ||
-                        document.documentElement.innerHTML.match(/"IG_USER_EIMU"\s*:\s*"?([0-9]+)/)?.[1];
+                    const dtsgModule=moduleValue('DTSGInitialData'), lsdModule=moduleValue('LSD'), userModule=moduleValue('CurrentUserInitialData');
+                    const actorMatch=document.documentElement.innerHTML.match(/"IG_USER_EIMU"\s*:\s*"?([0-9]+)/);
+                    const dtsg=(dtsgModule && dtsgModule.token) || htmlToken('DTSGInitialData');
+                    const lsd=(lsdModule && lsdModule.token) || htmlToken('LSD');
+                    const actor=(userModule && userModule.IG_USER_EIMU) || (actorMatch && actorMatch[1]);
                     if(!dtsg || !lsd || !actor) { window[key]=JSON.stringify({stage:'browser-operation-tokens-missing'});return; }
                     const headers={'Accept':'application/json','Content-Type':'application/x-www-form-urlencoded',
                         'X-IG-App-ID':'936619743392459','X-Requested-With':'XMLHttpRequest','X-FB-LSD':lsd};
@@ -197,7 +200,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                     error?.optInt("code") == 1675004 || error?.optJSONObject("extensions")?.optInt("code") == 1675004
                 }) throw AppError.RateLimited
             if (message.contains("login_required")) throw AppError.LoginRequired
-            if (status !in 200..299 || root.optString("status") == "fail" || errors != null)
+            if (status !in 200..299 || root.optString("status") == "fail" || errors != null && errors.length() > 0)
                 throw AppError.PublicAccessBlocked("browser-operation-rejected")
             return root
         }
