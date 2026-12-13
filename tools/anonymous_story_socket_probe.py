@@ -39,6 +39,29 @@ def main():
     try:
         token = json.loads(request("/connect/"))["token"]
         root = "/socket.io/?EIO=4&transport=polling"
+        info_handshake = request(root)
+        if not info_handshake.startswith("0"): raise ValueError("handshake")
+        info_sid = json.loads(info_handshake[1:])["sid"]
+        if not isinstance(info_sid, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", info_sid): raise ValueError("handshake")
+        info_path = root + "&sid=" + info_sid
+        request(info_path, "40")
+        request(info_path)
+        request(info_path, "42" + json.dumps(["search", {"username": "realrudyreyes", "date": int(time.time()*1000), "token": token, "serverType": "user-info"}], separators=(",", ":")))
+        for _ in range(6):
+            packets = request(info_path).split("\x1e")
+            info_done = False
+            for packet in packets:
+                if packet == "2": request(info_path, "3"); continue
+                if not packet.startswith("42"): continue
+                event = json.loads(packet[2:])
+                if event[0] != "searchResult": continue
+                info = event[1].get("data") or {}
+                owner = info.get("user") or {}
+                result.update(profile_username_matches=owner.get("username") == "realrudyreyes",
+                    profile_id_matches=str(owner.get("id") or owner.get("pk")) == "1428711664",
+                    profile_private=owner.get("is_private"), profile_schema=sorted(owner.keys())[:30])
+                info_done = True
+            if info_done: break
         handshake = request(root)
         if not handshake.startswith("0"):
             raise ValueError("handshake")
