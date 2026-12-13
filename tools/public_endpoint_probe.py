@@ -131,6 +131,7 @@ def rss():
                 pin = urllib.parse.urlparse(item.findtext('link', ''))
                 urls = re.findall(r"<img\b[^>]*\bsrc\s*=\s*['\"]([^'\"]+)['\"]", text, re.I)
                 shapes.append({'link_scheme': pin.scheme, 'link_host': pin.hostname,
+                               'path_shape': '/'.join(s if s in ('', 'pin', 'sent') else 'numeric' if s.isdigit() else 'opaque-e1' if re.fullmatch(r'e1_[A-Za-z0-9_-]{16,256}', s) else 'other' for s in pin.path.split('/')),
                                'numeric_pin_path': bool(re.fullmatch(r'/pin/[0-9]+/?', pin.path)),
                                'slug_pin_path': bool(re.fullmatch(r'/pin/[^/]+--[0-9]+/?', pin.path)),
                                'img_count': len(urls), 'img_schemes': sorted(set(urllib.parse.urlparse(u).scheme for u in urls)),
