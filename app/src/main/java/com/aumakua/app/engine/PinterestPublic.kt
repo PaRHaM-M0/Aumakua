@@ -162,11 +162,14 @@ object PinterestPublic {
         val images = data.optJSONObject("images") ?: throw AppError.NotFound
         val candidates = images.keys().asSequence().mapNotNull { key -> images.optJSONObject(key) }
             .filter { validImage(it.optString("url")) }
-        val image = candidates.maxByOrNull { it.optLong("width").coerceIn(0, 100_000) * it.optLong("height").coerceIn(0, 100_000) } ?: throw AppError.NotFound
+        val ordered = candidates.sortedByDescending { it.optLong("width").coerceIn(0, 100_000) * it.optLong("height").coerceIn(0, 100_000) }.toList()
+        val image = ordered.firstOrNull() ?: throw AppError.NotFound
+        val preview = ordered.firstOrNull { !java.net.URI(it.getString("url")).path.startsWith("/originals/") } ?: image
         return listOf(ExternalMedia(id = id, title = data.optString("title").ifBlank { "Pinterest $id" },
             owner = owner(data),
-            thumbnail = image.getString("url"), formats = emptyList(), hasAudio = false, isVideo = false,
-            directUrl = image.getString("url"), caption = data.optString("description").takeIf { it.isNotBlank() }))
+            thumbnail = preview.getString("url"), formats = emptyList(), hasAudio = false, isVideo = false,
+            directUrl = image.getString("url"), caption = data.optString("description").takeIf { it.isNotBlank() },
+            imageRenditions = ordered.map { ExternalImage(it.getString("url"), it.optInt("width"), it.optInt("height")) }.distinctBy { it.url }))
     }
 
     /** Use the actual feed payload: opaque IDs cannot be resolved through PinResource. */
@@ -242,18 +245,36 @@ object PinterestPublic {
     suspend fun download(item: ExternalMedia, directory: File, edge: Int? = null, progress: (Float) -> Unit): File {
         // Use exactly the same rendition the engine classified as progressive vs HLS.
         val served = if (item.isVideo) servedVideo(item, edge) else item.directUrl
-        val url = served?.takeIf(::validImage) ?: throw AppError.ExternalAccessBlocked("pinterest-image-origin")
+        val choices = (if (item.isVideo) listOfNotNull(served) else
+            listOfNotNull(served) + item.imageRenditions.map { it.url }).filter(::validImage).distinct()
+        if (choices.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-image-origin")
         val job = currentCoroutineContext()
-        val ext = java.net.URI(url).path.substringAfterLast('.').lowercase().takeIf {
-            it in (if (item.isVideo) setOf("mp4") else setOf("jpg", "jpeg", "png", "webp", "gif"))
-        } ?: if (item.isVideo) "mp4" else "jpg"
-        val file = File(directory, "media.$ext")
-        ResumableFile.downloadCancellable(client, url, file, mapOf("User-Agent" to Http.WEB_USER_AGENT),
-            check = { job.ensureActive() }, acceptContentType = { it?.startsWith(if (item.isVideo) "video/" else "image/") == true }) { bytes, total ->
-            if (total > 0) progress(bytes.toFloat() / total)
+        var refusal: AppError? = null
+        for ((index, url) in choices.withIndex()) {
+            val ext = java.net.URI(url).path.substringAfterLast('.').lowercase().takeIf {
+                it in (if (item.isVideo) setOf("mp4") else setOf("jpg", "jpeg", "png", "webp", "gif"))
+            } ?: if (item.isVideo) "mp4" else "jpg"
+            val file = File(directory, "media.$ext")
+            try {
+                ResumableFile.downloadCancellable(client, url, file,
+                    mapOf("User-Agent" to Http.WEB_USER_AGENT, "Referer" to "https://www.pinterest.com/"),
+                    check = { job.ensureActive() }, acceptContentType = { it?.startsWith(if (item.isVideo) "video/" else "image/") == true }) { bytes, total ->
+                    if (total > 0) progress(bytes.toFloat() / total)
+                }
+                return file
+            } catch (e: AppError) {
+                // Live story-image payloads advertise originals which answer 403 while
+                // their explicitly served 1200px rendition answers 200. Never invent URLs,
+                // fall back to a cover, or retry a rate limit through another rendition.
+                if (item.isVideo || !canTryNextImage(e) || index == choices.lastIndex) throw e
+                refusal = e
+            }
         }
-        return file
+        throw refusal ?: AppError.NotFound
     }
+
+    internal fun canTryNextImage(error: AppError): Boolean = error == AppError.NotFound ||
+        error is AppError.Unknown && error.raw in setOf("HTTP 403", "HTTP 410")
 
     private fun java.io.InputStream.readBytesBounded(maximum: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream()

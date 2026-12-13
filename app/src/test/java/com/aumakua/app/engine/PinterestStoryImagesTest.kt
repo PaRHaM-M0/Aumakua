@@ -6,6 +6,21 @@ import org.junit.Test
 
 /** Shape observed live in pin.it/7pL57llg8; URLs are synthetic, no signed URL fixtures. */
 class PinterestStoryImagesTest {
+    @Test fun `image fallback retains all served renditions and never retries rate limits`() {
+        val data = JSONObject("""{"id":"123","images":{
+            "originals":{"url":"https://i.pinimg.com/originals/a.jpg","width":2000,"height":3000},
+            "1200x":{"url":"https://i.pinimg.com/1200x/a.jpg","width":1200,"height":1800}}}""")
+        val item = PinterestPublic.parseImages(data, "123")!!.single()
+        assertEquals("https://i.pinimg.com/originals/a.jpg", item.directUrl)
+        assertEquals("https://i.pinimg.com/1200x/a.jpg", item.thumbnail)
+        assertEquals(listOf(2000, 1200), item.imageRenditions.map { it.width })
+        assertTrue(PinterestPublic.canTryNextImage(com.aumakua.app.core.AppError.Unknown("HTTP 403")))
+        assertTrue(PinterestPublic.canTryNextImage(com.aumakua.app.core.AppError.NotFound))
+        assertFalse(PinterestPublic.canTryNextImage(com.aumakua.app.core.AppError.RateLimited))
+        assertFalse(PinterestPublic.canTryNextImage(com.aumakua.app.core.AppError.Network))
+        assertFalse(PinterestPublic.canTryNextImage(com.aumakua.app.core.AppError.Challenge))
+    }
+
     @Test fun `story image blocks use nested served renditions not the board cover`() {
         val data = JSONObject("""{"id":"123","images":{"orig":{"url":"https://i.pinimg.com/cover.jpg","width":100,"height":100}},
             "story_pin_data":{"pages":[{"blocks":[{"type":"story_pin_image_block","image":{"dominant_color":"#ffffff","images":{

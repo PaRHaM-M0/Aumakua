@@ -59,7 +59,11 @@ class BrowserRetentionTest {
                     }
                 }
             } } }
-            compose.onNodeWithTag("profile-post-tile").performScrollTo().performClick()
+            compose.waitUntil(10_000) {
+                runCatching { compose.onAllNodesWithTag("profile-post-grid").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
+            }
+            compose.onNodeWithTag("profile-post-grid").performScrollToNode(hasTestTag("profile-post-tile"))
+            compose.onNodeWithTag("profile-post-tile").performClick()
             compose.onNodeWithTag("post-downloads").performClick()
             compose.onNodeWithTag("downloads-back").performClick()
             compose.onNodeWithTag("post-back").performClick()

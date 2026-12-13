@@ -8,6 +8,7 @@ data class ExternalFormat(val id: String, val width: Int, val height: Int, val f
                           val videoCodec: String, val audioCodec: String) {
     val edge: Int get() = if (width > 0 && height > 0) minOf(width, height) else maxOf(width, height)
 }
+data class ExternalImage(val url: String, val width: Int, val height: Int)
 data class ExternalMedia(val id: String, val title: String, val owner: String, val thumbnail: String?,
                          val formats: List<ExternalFormat>, val hasAudio: Boolean,
                          val isVideo: Boolean = true, val directUrl: String? = null,
@@ -16,7 +17,8 @@ data class ExternalMedia(val id: String, val title: String, val owner: String, v
                          val collectionOwner: String? = null, val collectionId: String? = null,
                          val embeddedUrl: String? = null, val embeddedId: String? = null,
                          val pinImageKey: String? = null, val unavailableSources: List<String> = emptyList(), val collectionExpected: Long? = null,
-                         val rssPhoto: Boolean = false, val rssListed: Int = 0, val rssMissing: Int = 0) {
+                         val rssPhoto: Boolean = false, val rssListed: Int = 0, val rssMissing: Int = 0,
+                         val imageRenditions: List<ExternalImage> = emptyList()) {
     fun resolutions(minimum: Int): List<Int> = formats.map { it.edge }.filter { it >= minimum }.distinct().sorted()
 }
 
