@@ -217,7 +217,7 @@ fun LoginScreen(
                 title = { Text(stringResource(R.string.login_title)) },
                 actions = {
                     TextButton(onClick = { loginView?.let { vm.onCookiesDetected(it, retry = true) } },
-                        enabled = loginView != null && !pageBusy && !pageBlank && state !is LoginViewModel.State.Verifying) {
+                        enabled = loginView != null && !pageBusy && !pageBlank && !pageError && state !is LoginViewModel.State.Verifying) {
                         Text(stringResource(R.string.login_continue))
                     }
                 },
@@ -284,17 +284,17 @@ fun LoginScreen(
             if (pageError) Text(stringResource(R.string.error_network), color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(8.dp))
             androidx.compose.runtime.key(desktopMode) {
-            InstagramLoginWebView(
-                desktopMode = desktopMode,
-                onBlank = { pageBlank = true; pageBusy = false },
-                onLoading = { pageBusy = it; if (it) { pageError = false; pageBlank = false } },
-                onError = { pageError = true; pageBusy = false },
-                onSessionDetected = { vm.onCookiesDetected(it) },
-                onViewCreated = { loginView = it },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
+                InstagramLoginWebView(
+                    desktopMode = desktopMode,
+                    onBlank = { pageBlank = true; pageBusy = false },
+                    onLoading = { pageBusy = it; if (it) { pageError = false; pageBlank = false } },
+                    onError = { pageError = true; pageBusy = false },
+                    onSessionDetected = { vm.onCookiesDetected(it) },
+                    onViewCreated = { loginView = it },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
             }
         }
     }
@@ -373,6 +373,12 @@ private fun InstagramLoginWebView(
                     }
                     override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
                         if (request?.isForMainFrame == true) { navigating = false; errorCallback() }
+                    }
+                    override fun onReceivedSslError(view: WebView?, handler: android.webkit.SslErrorHandler?, error: android.net.http.SslError?) {
+                        // Never proceed through certificate failures to make login appear to work.
+                        handler?.cancel()
+                        navigating = false
+                        errorCallback()
                     }
                     override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: android.webkit.WebResourceResponse?) {
                         if (request?.isForMainFrame == true) { navigating = false; errorCallback() }
