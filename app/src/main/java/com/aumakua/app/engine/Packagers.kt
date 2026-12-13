@@ -212,6 +212,7 @@ object Packagers {
         files: List<List<String>>,
         fileNames: List<List<String>>,
         rootName: String,
+        exportNotes: String? = null,
     ) {
         require(posts.size == files.size && posts.size == fileNames.size)
         val numberedNames = fileNames.mapIndexed { pi, names ->
@@ -242,6 +243,11 @@ object Packagers {
             zip.putNextEntry(ZipEntry("$rootName/manifest.json"))
             zip.write(manifestJson(posts, numberedNames).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
+            if (!exportNotes.isNullOrBlank()) {
+                zip.putNextEntry(ZipEntry("$rootName/export-notes.txt"))
+                zip.write(exportNotes.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
         }
     }
 

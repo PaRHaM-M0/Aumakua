@@ -73,11 +73,17 @@ class LiveExternalSamplesTest {
                 }
                 val zip = File(directory, "board.zip")
                 Packagers.writeZip(zip.outputStream(), posts, groups.map { it.map { index -> files[index].path } },
-                    groups.map { it.map { index -> files[index].name } }, Packagers.sanitizeFileName(full.first().collectionName!!))
+                    groups.map { it.map { index -> files[index].name } }, Packagers.sanitizeFileName(full.first().collectionName!!),
+                    exportNotes = full.first().unavailableSources.takeIf { it.isNotEmpty() }?.joinToString("\n"))
                 java.util.zip.ZipFile(zip).use { archive ->
                     val entries = archive.entries().asSequence().toList()
                     val mediaEntries = entries.filter { it.name.substringAfterLast('.') in setOf("jpg", "jpeg", "png", "webp", "gif", "mp4", "mkv", "webm", "mov") }
                     assertEquals("ZIP must contain every resolved attachment", files.size, mediaEntries.size)
+                    if (full.first().unavailableSources.isNotEmpty()) {
+                        val notes = entries.single { it.name.endsWith("/export-notes.txt") }
+                        val text = archive.getInputStream(notes).bufferedReader().use { it.readText() }
+                        for (reference in full.first().unavailableSources) assertTrue(text.contains(reference))
+                    }
                     for (entry in mediaEntries) archive.getInputStream(entry).use { input ->
                         val buffer = ByteArray(8192)
                         var bytes = 0L

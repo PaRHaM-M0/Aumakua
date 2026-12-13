@@ -151,10 +151,10 @@ object ExternalEngine {
                     supplement = { boardId, expected, feed ->
                         val pins = PinterestPublic.widgetPins(resolved.url, boardId)
                         if (pins.size.toLong() < expected) throw AppError.ExternalAccessBlocked("pinterest-board-incomplete:expected=$expected:widget=${pins.size}")
-                        PinterestBoards.recoverWidget(pins, feed) { pin ->
+                        PinterestBoards.recoverWidget(pins, feed, expected = expected) { pin ->
                             val target = ServiceLinks.parse(pin) ?: throw AppError.InvalidLink("pinterest-embed-target")
                             val image = if (target.service == ServiceLinks.Service.PINTEREST)
-                                try { PinterestPublic.imageMetadata(pin) } catch (_: AppError.NotFound) { null } else null
+                                PinterestPublic.imageMetadata(pin) else null
                             image ?: nativeMetadata(context, target)
                         }
                     })

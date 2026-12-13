@@ -364,4 +364,5 @@
     <string name="pinterest_rss_count">Feed entries: %1$d · exportable photos: %2$d · without usable photo: %3$d</string>
     <string name="pinterest_rss_download">Download feed photos</string>
     <string name="profile_avatar_download_action">Download</string>
+    <string name="pinterest_unavailable_references">Resolved pins match the board count (%1$d). %2$d unavailable references from the alternate listing are not downloaded and will be listed in export-notes.txt inside the ZIP.</string>
 </resources>

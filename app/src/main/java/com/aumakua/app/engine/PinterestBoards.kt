@@ -83,28 +83,33 @@ object PinterestBoards {
      * Keep the richer feed renditions and all story pages; never deduplicate distinct
      * saved pins merely because they share a picture. Widget-only pins use served media. */
     internal suspend fun recoverWidget(pins: List<JSONObject>, feed: List<ExternalMedia>,
-                                       resolve: suspend (String) -> List<ExternalMedia>): List<ExternalMedia> {
+                                       expected: Long? = null, resolve: suspend (String) -> List<ExternalMedia>): List<ExternalMedia> {
         val available = mutableMapOf<String, java.util.ArrayDeque<List<ExternalMedia>>>()
         feed.groupBy { it.sourceUrl ?: it.id }.values.forEach { group ->
             PinterestPublic.imageKey(group.first().thumbnail ?: group.first().directUrl)?.let { key ->
                 available.getOrPut(key) { java.util.ArrayDeque() }.add(group)
             }
         }
-        return pins.flatMap { pin ->
+        val recovered = mutableListOf<ExternalMedia>()
+        val unavailable = mutableListOf<String>()
+        var matchedFeed = 0
+        for (pin in pins) {
             currentCoroutineContext().ensureActive()
             val id = pin.getString("id")
             require(id.matches(Regex("[0-9]+")))
             val source = "https://www.pinterest.com/pin/$id/"
             val matching = PinterestPublic.imageKey(PinterestPublic.cover(pin))?.let { available[it]?.pollFirst() }
+            if (matching != null) matchedFeed++
+            val embedded = PinterestPublic.embeddedLink(pin)
             val media = matching?.map { item -> item.copy(id = id + item.id.removePrefix(item.id.substringBefore(':'))) }
                 ?: PinterestPublic.parseFeedMedia(pin, id) ?: try {
-                    val embedded = PinterestPublic.embeddedLink(pin)
                     if (embedded == null) resolve(source) else resolve(embedded.url).map {
                         it.copy(id = "$id:${it.id}", embeddedUrl = embedded.url, embeddedId = it.id)
                     }
                 }
                 catch (e: AppError) {
                     if (e is AppError.RateLimited) throw e
+                    if (e is AppError.NotFound && embedded == null) { unavailable += source; continue }
                     val fields = listOf("images", "videos", "story_pin_data", "embed", "is_video").filter { pin.has(it) }.joinToString(",")
                     val pages = pin.optJSONObject("story_pin_data")?.optJSONArray("pages")?.length() ?: -1
                     val cause = (e as? AppError.ExternalAccessBlocked)?.stage
@@ -114,8 +119,17 @@ object PinterestBoards {
                     throw AppError.ExternalAccessBlocked("pinterest-board-item-unavailable:cause=$cause:fields=$fields:pages=$pages:storyKeys=${pin.optJSONObject("story_pin_data")?.keys()?.asSequence()?.toList()?.sorted()?.joinToString(",")}:video=${pin.opt("is_video")}:embedType=${pin.optJSONObject("embed")?.optString("type")}")
                 }
             if (media.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-widget-media-unavailable")
-            media.map { it.copy(sourceUrl = source) }
+            recovered += media.map { it.copy(sourceUrl = source) }
         }
+        if (unavailable.isNotEmpty()) {
+            val actual = recovered.mapNotNull { it.sourceUrl }.distinct().size.toLong()
+            val groups = feed.groupBy { it.sourceUrl ?: it.id }.size
+            // An alternate listing can retain unavailable references. They may be excluded
+            // only with exact authoritative count AND coverage of every actual feed pin.
+            if (expected == null || expected < 0 || actual != expected || matchedFeed != groups)
+                throw AppError.ExternalAccessBlocked("pinterest-board-unavailable-count-mismatch:expected=$expected:available=$actual:unavailable=${unavailable.size}")
+        }
+        return recovered.map { it.copy(unavailableSources = unavailable.toList(), collectionExpected = expected) }
     }
 
 }

@@ -364,4 +364,5 @@
     <string name="pinterest_rss_count">آیتم فید: %1$d · عکس قابل دریافت: %2$d · بدون عکس قابل استفاده: %3$d</string>
     <string name="pinterest_rss_download">دانلود عکس‌های فید</string>
     <string name="profile_avatar_download_action">دانلود</string>
+    <string name="pinterest_unavailable_references">پین‌های معتبر با تعداد اعلام‌شدهٔ برد (%1$d) برابرند. %2$d مرجع ناموجود در فهرست جایگزین دانلود نمی‌شود و در export-notes.txt داخل ZIP ثبت خواهد شد.</string>
 </resources>

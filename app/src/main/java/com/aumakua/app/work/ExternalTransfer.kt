@@ -135,7 +135,11 @@ object ExternalTransfer {
                                 })
                         }
                         Packagers.writeZip(stream, posts, groups.map { indexes -> indexes.map { files[it].absolutePath } },
-                            groups.map { indexes -> indexes.map { outputNames[it] } }, outputRoot)
+                            groups.map { indexes -> indexes.map { outputNames[it] } }, outputRoot,
+                            exportNotes = first.unavailableSources.takeIf { it.isNotEmpty() }?.let { references ->
+                                "Board reported ${first.collectionExpected} pins; complete resolved collection matched that count.\n" +
+                                    "Unavailable references from alternate listing (not downloaded):\n" + references.joinToString("\n")
+                            })
                     }
                 }
                 checkOwnership(); container.downloader.commit(uri)

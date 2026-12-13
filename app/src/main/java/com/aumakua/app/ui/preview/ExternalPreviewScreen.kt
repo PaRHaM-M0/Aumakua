@@ -79,6 +79,11 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                 }
                 if (rssPhotos) Text(stringResource(R.string.pinterest_rss_warning), style = MaterialTheme.typography.bodySmall)
             }
+            if (media.firstOrNull()?.unavailableSources?.isNotEmpty() == true) item {
+                Text(stringResource(R.string.pinterest_unavailable_references,
+                    media.first().collectionExpected ?: 0L, media.first().unavailableSources.size),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
             if (rssPhotos && media.isNotEmpty()) item {
                 Text(stringResource(R.string.pinterest_rss_count, media.first().rssListed, media.size, media.first().rssMissing))
             }

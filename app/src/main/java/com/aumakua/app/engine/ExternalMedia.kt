@@ -15,6 +15,7 @@ data class ExternalMedia(val id: String, val title: String, val owner: String, v
                          val sourceUrl: String? = null, val collectionName: String? = null,
                          val collectionOwner: String? = null, val collectionId: String? = null,
                          val embeddedUrl: String? = null, val embeddedId: String? = null,
+                         val unavailableSources: List<String> = emptyList(), val collectionExpected: Long? = null,
                          val rssPhoto: Boolean = false, val rssListed: Int = 0, val rssMissing: Int = 0) {
     fun resolutions(minimum: Int): List<Int> = formats.map { it.edge }.filter { it >= minimum }.distinct().sorted()
 }

@@ -12,6 +12,31 @@ class PinterestBoardsTest {
     private fun pin(id: Int) = JSONObject().put("type", "pin").put("id", "$id").put("images",
         JSONObject().put("orig", JSONObject().put("url", "https://i.pinimg.com/originals/$id.jpg").put("width", 1500).put("height", 1000)))
 
+    @Test fun `unavailable alternate reference requires exact board count and complete feed coverage`() = runBlocking {
+        val served = PinterestPublic.parseFeedMedia(pin(1), "1")!!.single().copy(sourceUrl = "board#opaque")
+        val missing = pin(3).put("is_video", true)
+        val recovered = PinterestBoards.recoverWidget(listOf(pin(1), pin(2), missing), listOf(served), expected = 2) {
+            throw AppError.NotFound
+        }
+        assertEquals(2, recovered.size)
+        assertEquals(listOf("https://www.pinterest.com/pin/3/"), recovered.first().unavailableSources)
+        assertEquals(2L, recovered.first().collectionExpected)
+        for (expected in listOf<Long?>(null, 3L)) {
+            try {
+                PinterestBoards.recoverWidget(listOf(pin(1), missing), listOf(served), expected = expected) { throw AppError.NotFound }
+                fail("Unavailable current-board pin must not be silently dropped")
+            } catch (_: AppError.ExternalAccessBlocked) { }
+        }
+        try {
+            PinterestBoards.recoverWidget(listOf(pin(2), missing), listOf(served), expected = 1) { throw AppError.NotFound }
+            fail("Exact count cannot replace identity coverage")
+        } catch (_: AppError.ExternalAccessBlocked) { }
+        try {
+            PinterestBoards.recoverWidget(listOf(pin(1), missing), listOf(served), expected = 1) { throw AppError.RateLimited }
+            fail("Only explicit not-found can be excluded")
+        } catch (_: AppError.RateLimited) { }
+    }
+
     @Test fun `story video on page itself is preserved without requiring blocks`() {
         val pin = JSONObject("""{"id":"1","story_pin_data":{"pages":[{"video":{"video_list":{"V_720P":{"url":"https://v.pinimg.com/videos/a.mp4","width":720,"height":1280}}}}]}}""")
         val media = PinterestPublic.parseFeedMedia(pin, "1")!!.single()
