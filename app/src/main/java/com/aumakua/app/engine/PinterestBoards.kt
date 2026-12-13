@@ -86,7 +86,7 @@ object PinterestBoards {
                                        expected: Long? = null, resolve: suspend (String) -> List<ExternalMedia>): List<ExternalMedia> {
         val available = mutableMapOf<String, java.util.ArrayDeque<List<ExternalMedia>>>()
         feed.groupBy { it.sourceUrl ?: it.id }.values.forEach { group ->
-            PinterestPublic.imageKey(group.first().thumbnail ?: group.first().directUrl)?.let { key ->
+            (group.first().pinImageKey ?: PinterestPublic.imageKey(group.first().thumbnail ?: group.first().directUrl))?.let { key ->
                 available.getOrPut(key) { java.util.ArrayDeque() }.add(group)
             }
         }
@@ -127,7 +127,7 @@ object PinterestBoards {
             // An alternate listing can retain unavailable references. They may be excluded
             // only with exact authoritative count AND coverage of every actual feed pin.
             if (expected == null || expected < 0 || actual != expected || matchedFeed != groups)
-                throw AppError.ExternalAccessBlocked("pinterest-board-unavailable-count-mismatch:expected=$expected:available=$actual:unavailable=${unavailable.size}")
+                throw AppError.ExternalAccessBlocked("pinterest-board-unavailable-count-mismatch:expected=$expected:available=$actual:unavailable=${unavailable.size}:matched=$matchedFeed:feed=$groups")
         }
         return recovered.map { it.copy(unavailableSources = unavailable.toList(), collectionExpected = expected) }
     }

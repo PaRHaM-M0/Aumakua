@@ -12,6 +12,17 @@ class PinterestBoardsTest {
     private fun pin(id: Int) = JSONObject().put("type", "pin").put("id", "$id").put("images",
         JSONObject().put("orig", JSONObject().put("url", "https://i.pinimg.com/originals/$id.jpg").put("width", 1500).put("height", 1000)))
 
+    @Test fun `story children keep parent pin identity for full feed coverage`() = runBlocking {
+        val raw = pin(1).put("id", "opaque")
+            .put("story_pin_data", JSONObject("""{"pages":[{"video":{"video_list":{"V_720P":{"url":"https://v.pinimg.com/a.mp4","width":720,"height":1280}}}}]}"""))
+        val media = PinterestPublic.parseFeedMedia(raw, "opaque")!!.map { it.copy(sourceUrl = "board#opaque") }
+        assertEquals("1", media.first().pinImageKey)
+        val missing = pin(3).put("is_video", true)
+        val result = PinterestBoards.recoverWidget(listOf(pin(1), missing), media, expected = 1) { throw AppError.NotFound }
+        assertTrue(result.single().isVideo)
+        assertEquals(1, result.single().unavailableSources.size)
+    }
+
     @Test fun `unavailable alternate reference requires exact board count and complete feed coverage`() = runBlocking {
         val served = PinterestPublic.parseFeedMedia(pin(1), "1")!!.single().copy(sourceUrl = "board#opaque")
         val missing = pin(3).put("is_video", true)

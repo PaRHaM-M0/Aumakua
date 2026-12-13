@@ -201,7 +201,8 @@ object PinterestPublic {
                 }
             }
             if (result.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-story-empty")
-            return result
+            val pinCover = cover(data)
+            return result.map { it.copy(pinImageKey = imageKey(pinCover), thumbnail = it.thumbnail ?: pinCover) }
         }
         val list = data.optJSONObject("videos")?.optJSONObject("video_list")
         if (list != null) {
