@@ -19,6 +19,10 @@ on:
         description: "Credential-free checks of anonymous story OSS service dependencies and official login HTML"
         type: boolean
         default: false
+      investigate_anonymous_highlight:
+        description: "Validate a source-reviewed public anonymous highlight service"
+        type: boolean
+        default: false
       investigate_anonymous_socket:
         description: "Only validate the source-reviewed public anonymous Socket.IO story service"
         type: boolean
@@ -218,14 +222,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install media validator for anonymous service diagnostics
-        if: ${{ inputs.investigate_anonymous || inputs.investigate_anonymous_socket }}
+        if: ${{ inputs.investigate_anonymous || inputs.investigate_anonymous_socket || inputs.investigate_anonymous_highlight }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
           ffprobe -version | head -1
       - name: Inspect fixed public regression schema
         run: |
-          if [ "${{ inputs.investigate_anonymous_socket }}" = "true" ]; then
+          if [ "${{ inputs.investigate_anonymous_highlight }}" = "true" ]; then
+            python3 tools/anonymous_highlight_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_anonymous_socket }}" = "true" ]; then
             python3 tools/anonymous_story_socket_probe.py | tee endpoint-schema.log
           elif [ "${{ inputs.investigate_anonymous }}" = "true" ]; then
             python3 tools/anonymous_story_probe.py | tee endpoint-schema.log
