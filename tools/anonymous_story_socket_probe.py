@@ -87,6 +87,22 @@ def main():
                     first = reels[0]
                     url = first.get("video_url") if str(first.get("is_video")).lower() == "true" else first.get("display_url") or first.get("thumbnail_src")
                     result["first_transfer"] = media_probe(url) if isinstance(url, str) else "rendition-missing"
+                    poster = first.get("display_url") or first.get("thumbnail_src")
+                    if isinstance(poster, str) and len(poster) <= 20000:
+                        # This exact public proxy contract is in the reviewed MIT
+                        # client; opaque response handles are not direct CDN URLs.
+                        result["poster_transfer"] = media_probe("https://cdn.iqsaved.com/img2.php?url=" + urllib.parse.quote(poster, safe=""))
+                    page = request("/realrudyreyes/")
+                    scripts = re.findall(r'<script[^>]+src=[\"\']([^\"\']+)', page, re.I)
+                    endpoints, surfaces = set(), set()
+                    for src in scripts[:6]:
+                        target = urllib.parse.urlsplit(urllib.parse.urljoin(BASE, src))
+                        if target.scheme != "https" or target.hostname != "insta-stories-viewer.com": continue
+                        script = request(target.path + ("?" + target.query if target.query else ""))
+                        endpoints.update(re.findall(r'cdn\.iqsaved\.com/([a-zA-Z0-9/_.-]+)', script))
+                        surfaces.update(re.findall(r'serverType\s*:\s*[\"\']([a-zA-Z_-]{1,30})', script))
+                    result["public_cdn_endpoint_paths"] = sorted(endpoints)
+                    result["public_server_types"] = sorted(surfaces)
                 return
     except urllib.error.HTTPError as error:
         result.update(http=error.code, result="http-refusal-stopped")

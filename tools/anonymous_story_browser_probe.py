@@ -30,7 +30,7 @@ def refused(driver):
 
 def media_probe(url):
     parsed = urllib.parse.urlsplit(url)
-    allowed = ("cdninstagram.com", "fbcdn.net", "anonyig.com", "storiesig.info", "instanavigation.com")
+    allowed = ("cdninstagram.com", "fbcdn.net", "anonyig.com", "storiesig.info", "instanavigation.com", "cdn.iqsaved.com")
     if parsed.scheme != "https" or parsed.username or parsed.password or parsed.port not in (None, 443) or not any(
         parsed.hostname == host or (parsed.hostname or "").endswith("." + host) for host in allowed
     ):
