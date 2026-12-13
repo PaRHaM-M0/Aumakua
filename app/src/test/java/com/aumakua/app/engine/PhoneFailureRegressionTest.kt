@@ -57,4 +57,16 @@ class PhoneFailureRegressionTest {
         assertEquals("https://www.pinterest.com/Parhamofficial/cool-crafts/", board.url)
         assertEquals("https://www.pinterest.com/Parhamofficial/cool-crafts.rss", PinterestRss.rssUrl(board))
     }
+    @Test fun `opaque RSS identity is valid only for served feed content and trusted origin`() {
+        val url = "https://www.pinterest.com/pin/e1_ABCDEFGHIJKLMNOPQRSTUV/"
+        assertEquals(url, PinterestRss.pinUrl(url + "?tracking=removed"))
+        val feed = PinterestRss.parse("""<rss><channel><item><link>$url</link>
+            <description><![CDATA[<img src="https://i.pinimg.com/236x/a.jpg">]]></description></item></channel></rss>""")
+        assertEquals(1, feed.entries.size)
+        assertEquals(url, feed.entries.single().pin)
+        assertNull(PinterestRss.pinUrl("https://www.pinterest.com.evil.example/pin/e1_ABCDEFGHIJKLMNOPQRSTUV/"))
+        assertNull(PinterestRss.pinUrl("https://www.pinterest.com/login/"))
+        assertNull(PinterestRss.pinUrl("https://www.pinterest.com/pin/e1_short/"))
+    }
+
 }

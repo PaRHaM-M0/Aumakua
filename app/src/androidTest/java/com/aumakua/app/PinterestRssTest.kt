@@ -21,6 +21,18 @@ class PinterestRssTest {
         assertEquals("https://www.pinterest.com/Parhamofficial/cool-crafts.rss",
             PinterestRss.rssUrl(ServiceLinks.parse("https://www.pinterest.com/Parhamofficial/cool-crafts/")!!))
     }
+    @Test fun opaqueGuestRssPinsUseServedImagesWithoutNumericPinResource() {
+        val url = "https://www.pinterest.com/pin/e1_ABCDEFGHIJKLMNOPQRSTUV/"
+        val feed = PinterestRss.parse("""<rss><channel><title>Crafts</title><item>
+            <link>$url</link><description><![CDATA[<img src="https://i.pinimg.com/236x/a.jpg">]]></description>
+            </item></channel></rss>""")
+        assertEquals(1, feed.entries.size)
+        assertEquals(url, feed.entries.single().pin)
+        assertEquals(0, feed.missing)
+        assertNull(PinterestRss.pinUrl("https://www.pinterest.com.evil.example/pin/e1_ABCDEFGHIJKLMNOPQRSTUV/"))
+        assertNull(PinterestRss.pinUrl("https://user@www.pinterest.com/pin/e1_ABCDEFGHIJKLMNOPQRSTUV/"))
+        assertNull(PinterestRss.pinUrl("https://www.pinterest.com/pin/e1_short/"))
+    }
     @Test fun rejectsExternalEntitiesAndNonFeeds() {
         for (xml in listOf("<!DOCTYPE rss [<!ENTITY x SYSTEM 'file:///etc/passwd'>]><rss/>", "<html/>")) {
             assertTrue(runCatching { PinterestRss.parse(xml) }.isFailure)

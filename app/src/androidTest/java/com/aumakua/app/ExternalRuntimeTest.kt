@@ -15,7 +15,7 @@ import java.io.File
 class ExternalRuntimeTest {
     @Test fun pinnedEngineQuickJsAndSeparateAvMuxRunOnAndroid() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("2026.12.06", ExternalEngine.runtimeVersion(context))
+        assertEquals("2026.12.12", ExternalEngine.runtimeVersion(context))
         val directory = File(context.cacheDir, "offline-native-smoke")
         try {
             val merged = ExternalEngine.offlinePipelineSmoke(context, directory)
