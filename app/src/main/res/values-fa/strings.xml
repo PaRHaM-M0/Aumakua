@@ -376,4 +376,5 @@
     <string name="login_desktop_page">امتحان نمایش دسکتاپ</string>
     <string name="login_mobile_page">امتحان نمایش موبایل</string>
     <string name="anonymous_stories_notice">استوری عمومی از insta-stories-viewer.com (سرویس ثالث). فقط نام کاربری ارسال می‌شود، نه اطلاعات ورود اینستاگرام. این مسیر هنوز هایلایت را پشتیبانی نمی‌کند.</string>
+    <string name="anonymous_story_identity_unavailable">این سرویس فایل استوری‌های فعلی را می‌دهد، اما شناسهٔ اصلی اینستاگرام را نمی‌دهد؛ بنابراین تطبیق همان استوریِ داخل لینک ممکن نیست. می‌توانید استوری‌های عمومی فعلی را جداگانه ببینید.</string>
 </resources>

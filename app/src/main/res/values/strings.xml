@@ -376,4 +376,5 @@
     <string name="login_desktop_page">Try desktop page</string>
     <string name="login_mobile_page">Try mobile page</string>
     <string name="anonymous_stories_notice">Public stories via insta-stories-viewer.com (third-party service). Sends this username, never your Instagram login. Highlights are not supported by this route.</string>
+    <string name="anonymous_story_identity_unavailable">This public service supplies current story files but not their original Instagram IDs. The exact linked story cannot be verified. You can browse the current public stories instead.</string>
 </resources>
