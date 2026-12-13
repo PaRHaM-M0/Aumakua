@@ -172,8 +172,9 @@ fun LoginScreen(
         pageError = false; loginView?.reload()
     }
 
-    androidx.activity.compose.BackHandler(enabled = loginView?.canGoBack() == true) { loginView?.goBack() }
     fun goBack() { if (loginView?.canGoBack() == true) loginView?.goBack() else onDone() }
+    // Query live history at the gesture, including SPA pushState without a page reload.
+    androidx.activity.compose.BackHandler(enabled = loginView != null) { goBack() }
 
     LaunchedEffect(state) {
         if (state is LoginViewModel.State.Success) {

@@ -20,7 +20,7 @@
    - https://github.com/InvertedX/instory/blob/f3e8aa410bddb5cc64ee6dc2e823c041cddfe733/lib/utils/api.dart
    - استوری/هایلایت از api.storiesig.com دریافت می‌شود؛ راه‌حل نشست مستقیم نیست. به‌دلیل وابستگی شخص ثالث و نبود تضمین سرویس رد شد؛ اپ به این سرور وصل نمی‌شود.
 5. **instaloader/instaloader — MIT**، instaloadercontext.py، تابع test_login:
-   - https://github.com/instaloader/instaloader/blob/master/instaloader/instaloadercontext.py
+   - https://github.com/instaloader/instaloader/blob/1edcfb49130506d222d53ea283ae94334f99252c/instaloader/instaloadercontext.py
    - مسیر فعلی تأیید: توکن fb_dtsg و profile GraphQL doc27937681195819736 برای ds_user_id؛ این مسیر مدرن از قبل در اپ بود و حفظ شد، نه اینکه به صرف پیدا شدن اپ دیگر حذف شود.
 6. **subzeroid/instagrapi**، commit `1cfc2879f9a65214ace9769b808fe3dbc7b8adbc`:
    - https://github.com/subzeroid/instagrapi/blob/1cfc2879f9a65214ace9769b808fe3dbc7b8adbc/instagrapi/mixins/auth.py
