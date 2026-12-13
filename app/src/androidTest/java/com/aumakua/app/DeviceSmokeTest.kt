@@ -79,6 +79,12 @@ class DeviceSmokeTest {
                 compose.onNodeWithTag("batch-back").performClick()
                 compose.onNodeWithTag("home-title").assertIsDisplayed()
                 compose.onNodeWithTag("tab-settings").performClick()
+                // Navigation transitions can finish after Compose's immediate idle.
+                // Wait for the destination, not a guessed sleep or a retried click.
+                compose.waitUntil(10_000) {
+                    compose.onAllNodes(androidx.compose.ui.test.hasTestTag("choice-MAX_480"))
+                        .fetchSemanticsNodes().size == 1
+                }
                 val lastQuality = compose.onNodeWithTag("choice-MAX_480").performScrollTo().getUnclippedBoundsInRoot()
                 assertTrue("Fourth quality must retain readable width", (lastQuality.right - lastQuality.left).value >= 70)
                 assertTrue("Fourth quality cannot become a vertical sliver", (lastQuality.bottom - lastQuality.top).value < 90)
