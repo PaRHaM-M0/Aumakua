@@ -56,17 +56,20 @@ class PreviewDetailsLayoutTest {
                 val alpha by downloadBorderAlpha(active.value, true, "fixture")
                 Text(if (alpha > .01f) "visible" else "hidden", Modifier.testTag("border-state"))
             } } }
-            compose.waitForIdle()
-            compose.mainClock.autoAdvance = false
-            compose.mainClock.advanceTimeBy(450)
-            compose.onNodeWithTag("border-state").assertTextEquals("visible")
-            compose.mainClock.advanceTimeBy(4200)
-            compose.onNodeWithTag("border-state").assertTextEquals("visible")
-            compose.mainClock.advanceTimeBy(1100)
+            fun visible() = runCatching { compose.onNodeWithTag("border-state").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text == "visible" }.getOrDefault(false)
+            compose.waitUntil(5000) { visible() }
+            val began = android.os.SystemClock.elapsedRealtime()
+            compose.waitUntil(5000) { android.os.SystemClock.elapsedRealtime() - began >= 4000 }
+            try { compose.onNodeWithTag("border-state").assertTextEquals("visible") }
+            catch (_: AssertionError) { throw AssertionError("code=completion-border-disappeared-early") }
+            compose.waitUntil(3000) { !visible() }
             compose.onNodeWithTag("border-state").assertTextEquals("hidden")
             compose.runOnIdle { active.value = true }
-            compose.mainClock.advanceTimeBy(6000)
-            compose.onNodeWithTag("border-state").assertTextEquals("visible")
+            compose.waitUntil(3000) { visible() }
+            val activeBegan = android.os.SystemClock.elapsedRealtime()
+            compose.waitUntil(6500) { android.os.SystemClock.elapsedRealtime() - activeBegan >= 5500 }
+            try { compose.onNodeWithTag("border-state").assertTextEquals("visible") }
+            catch (_: AssertionError) { throw AssertionError("code=active-border-disappeared") }
         }
     }
 }

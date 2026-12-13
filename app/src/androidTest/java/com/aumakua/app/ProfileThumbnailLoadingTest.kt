@@ -44,8 +44,13 @@ class ProfileThumbnailLoadingTest {
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { it.setContent { MaterialTheme { Box(Modifier.size(100.dp)) { PostGridTile(post, false, {}, {}, loader) } } } }
-                compose.waitUntil(15000) {
-                    runCatching { compose.onNodeWithTag("profile-post-image").fetchSemanticsNode().config[SemanticsProperties.StateDescription] == "loaded" }.getOrDefault(false)
+                try {
+                    compose.waitUntil(15000) {
+                        runCatching { compose.onNodeWithTag("profile-post-image", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.StateDescription] == "loaded" }.getOrDefault(false)
+                    }
+                } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
+                    val state = runCatching { compose.onNodeWithTag("profile-post-image", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.StateDescription] }.getOrDefault("no-node")
+                    throw AssertionError("code=fixture-grid-$state-requests-${requests.size}")
                 }
                 assertEquals(listOf("https://cdn.invalid/first.png?signature=fixture", "https://cdn.invalid/fallback.png?signature=fixture"), requests.toList())
             }

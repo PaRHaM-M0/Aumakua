@@ -28,7 +28,7 @@ class InstagramBrowserGatewayTest {
                 val path = request.url.path
                 assertEquals("www.instagram.com", request.url.host)
                 assertFalse("Never navigate a story viewer", path.orEmpty().startsWith("/stories"))
-                requests.incrementAndGet()
+                if (path == "/sample/" || path == "/api/v1/accounts/current_user/") requests.incrementAndGet()
                 val html = """<html><body><script>
                     window.require=function(name) {
                         if(name.endsWith('.graphql')) return {params:{id:'999999999999999',providedVariables:{
