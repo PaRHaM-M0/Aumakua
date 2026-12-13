@@ -19,48 +19,61 @@ import com.aumakua.app.engine.*
 import com.aumakua.app.ui.components.errorMessage
 import com.aumakua.app.ui.theme.GlassPage
 import com.aumakua.app.work.DownloadLauncher
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+/** Extraction survives a temporary trip to downloads; explicit reload/mode changes refetch. */
+internal class ExternalPreviewState : androidx.lifecycle.ViewModel() {
+    var activeLink by mutableStateOf<ServiceLinks.Link?>(null)
+    var rssPhotos by mutableStateOf(false)
+    var media by mutableStateOf(emptyList<ExternalMedia>())
+    var selected by mutableStateOf(emptySet<String>())
+    var choices by mutableStateOf(emptyMap<String, Int>())
+    var busy by mutableStateOf(true)
+    var error by mutableStateOf<AppError?>(null)
+    var retry by mutableIntStateOf(0)
+    var qualityOpen by mutableStateOf(false)
+    var zip by mutableStateOf(false)
+    private var request: Pair<Int, Boolean>? = null
+    private var job: kotlinx.coroutines.Job? = null
+    fun load(container: AppContainer, url: String) {
+        val key = retry to rssPhotos
+        if (request == key) return
+        request = key
+        job?.cancel()
+        busy = true; error = null; media = emptyList()
+        job = viewModelScope.launch {
+            try {
+                if (activeLink == null) activeLink = ExternalEngine.resolveLink(ServiceLinks.parse(url) ?: throw AppError.InvalidLink(url))
+                media = ExternalEngine.metadata(container.appContext, activeLink!!, key.second)
+                selected = emptySet(); choices = emptyMap()
+                if (media.firstOrNull()?.collectionId != null) zip = true
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { error = AppError.fromThrowable(e) }
+            finally { busy = false }
+        }
+    }
+}
 
 /** Choices come only from this extraction, with per-item semantic resolutions and no 8K cap. */
 @Composable
 fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Unit, onDownloads: () -> Unit, onSearch: (String) -> Unit = {}) {
     val link = remember(url) { ServiceLinks.parse(url) }
-    var activeLink by remember(url) { mutableStateOf(link) }
-    var ready by remember(url) { mutableStateOf(link?.service != ServiceLinks.Service.PINTEREST || java.net.URI(link.url).host != "pin.it") }
-    var rssPhotos by remember(url) { mutableStateOf(false) }
-    var media by remember(url) { mutableStateOf(emptyList<ExternalMedia>()) }
-    var selected by remember(url) { mutableStateOf(emptySet<String>()) }
-    var choices by remember(url) { mutableStateOf(emptyMap<String, Int>()) }
-    var busy by remember(url) { mutableStateOf(true) }
-    var error by remember(url) { mutableStateOf<AppError?>(null) }
-    var retry by remember(url) { mutableIntStateOf(0) }
-    var qualityOpen by remember(url) { mutableStateOf(false) }
-    var zip by remember(url) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    // One post's carousel shares one caption; do not repeat it for every attachment.
+    val retained: ExternalPreviewState = androidx.lifecycle.viewmodel.compose.viewModel(key = "external:$url")
+    var activeLink by retained::activeLink
+    var rssPhotos by retained::rssPhotos
+    var media by retained::media
+    var selected by retained::selected
+    var choices by retained::choices
+    var busy by retained::busy
+    var error by retained::error
+    var retry by retained::retry
+    var qualityOpen by retained::qualityOpen
+    var zip by retained::zip
+    val scope = retained.viewModelScope
     val sharedCaption = media.mapNotNull { it.caption?.takeIf(String::isNotBlank) }.distinct().singleOrNull()
-    LaunchedEffect(url, retry) {
-        if (ready) return@LaunchedEffect
-        busy = true; error = null
-        try {
-            activeLink = ExternalEngine.resolveLink(link ?: throw AppError.InvalidLink(url))
-            rssPhotos = false
-            ready = true
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { error = AppError.fromThrowable(e); busy = false }
-    }
-    LaunchedEffect(url, retry, ready, rssPhotos) {
-        if (!ready) return@LaunchedEffect
-        busy = true; error = null; media = emptyList()
-        try {
-            media = ExternalEngine.metadata(container.appContext, activeLink ?: throw AppError.InvalidLink(url), rssPhotos)
-            selected = emptySet(); choices = emptyMap()
-            if (media.firstOrNull()?.collectionId != null) zip = true
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { error = AppError.fromThrowable(e) }
-        finally { busy = false }
-    }
+    LaunchedEffect(url, retry, rssPhotos) { retained.load(container, url) }
     com.aumakua.app.ui.components.PageReloadEffect(busy) {
         if (!busy) { ExternalEngine.invalidateMetadata(); retry++ }
     }

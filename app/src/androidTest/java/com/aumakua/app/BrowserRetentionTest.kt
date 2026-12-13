@@ -1,0 +1,76 @@
+package com.aumakua.app
+
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.*
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.aumakua.app.engine.*
+import com.aumakua.app.ui.browser.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Real Compose disposal/back-stack restoration with a preloaded offline profile. */
+@RunWith(AndroidJUnit4::class)
+class BrowserRetentionTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun returningFromPostAndDownloadsKeepsLoadedProfileAndCursor() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        lateinit var initial: BrowserRetainedState
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent { MaterialTheme {
+                val nav = rememberNavController()
+                NavHost(nav, startDestination = "profile") {
+                    composable("profile") {
+                        val retained: BrowserRetainedState = viewModel()
+                        SideEffect { initial = retained }
+                        if (!retained.initialized) {
+                            retained.initialized = true
+                            retained.viewerId = container.session.userId()
+                            retained.profile = SessionApi.Profile("123", "fixture", "Offline profile", null, false, 1)
+                            retained.posts = listOf(ThumbnailMedia.from(ExternalMedia("55", "Fixture", "fixture",
+                                "https://invalid.example/thumb.jpg", emptyList(), false), "https://www.instagram.com/p/fixture/")!!)
+                            retained.nextPostsCursor = "next-page"
+                            retained.tab = "posts"
+                            retained.selected = setOf(0)
+                        }
+                        BrowserScreen(container, "fixture", {}, {}, { nav.navigate("post") }, {}, { nav.navigate("downloads") })
+                    }
+                    composable("post") {
+                        Column {
+                            Button({ nav.popBackStack() }, Modifier.testTag("post-back")) { Text("Back") }
+                            Button({ nav.navigate("downloads") }, Modifier.testTag("post-downloads")) { Text("Downloads") }
+                        }
+                    }
+                    composable("downloads") {
+                        Button({ nav.popBackStack() }, Modifier.testTag("downloads-back")) { Text("Back") }
+                    }
+                }
+            } } }
+            compose.onNodeWithTag("profile-post-tile").performClick()
+            compose.onNodeWithTag("post-downloads").performClick()
+            compose.onNodeWithTag("downloads-back").performClick()
+            compose.onNodeWithTag("post-back").performClick()
+            compose.onNodeWithTag("profile-post-tile").assertExists()
+            compose.runOnIdle {
+                assertEquals("123", initial.profile?.id)
+                assertEquals(1, initial.posts.size)
+                assertEquals("next-page", initial.nextPostsCursor)
+                assertEquals(setOf(0), initial.selected)
+                assertEquals("No reload on return", 0, initial.fetchGeneration)
+            }
+        }
+    }
+}

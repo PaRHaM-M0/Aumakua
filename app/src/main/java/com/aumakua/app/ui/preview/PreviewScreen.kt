@@ -102,12 +102,12 @@ fun PreviewScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var selectionMode by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf(setOf<Int>()) }
-    var zipMode by remember { mutableStateOf(false) }
+    var selectionMode by vm::selectionMode
+    var selected by vm::selected
+    var zipMode by vm::zipMode
     var showDetails by remember { mutableStateOf(true) }
     var qualityOpen by remember(url) { mutableStateOf(false) }
-    var qualityChoices by remember(url) { mutableStateOf(emptyMap<String, Int>()) }
+    var qualityChoices by vm::qualityChoices
     var privateOwner by remember(url) { mutableStateOf("") }
     var showQualityNote by remember { mutableStateOf(false) }
 

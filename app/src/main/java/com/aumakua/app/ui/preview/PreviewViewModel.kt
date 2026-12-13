@@ -1,5 +1,7 @@
 package com.aumakua.app.ui.preview
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -35,6 +37,11 @@ class PreviewViewModel(
 
     private val _started = MutableStateFlow(false)
     val started: StateFlow<Boolean> = _started
+
+    var selectionMode by androidx.compose.runtime.mutableStateOf(false)
+    var selected by androidx.compose.runtime.mutableStateOf(setOf<Int>())
+    var zipMode by androidx.compose.runtime.mutableStateOf(false)
+    var qualityChoices by androidx.compose.runtime.mutableStateOf(emptyMap<String, Int>())
 
     val quality: SettingsRepository.Quality get() = container.settings.defaultQuality
 
