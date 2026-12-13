@@ -77,7 +77,12 @@ def main():
                         if isinstance(value, str):
                             host = urllib.parse.urlsplit(value).hostname
                             if host and re.fullmatch(r"[a-z0-9.-]{1,253}", host): hosts.add(host)
-                result.update(media_hosts=sorted(hosts),
+                ids = [x.get("id") for x in reels]
+                result.update(id_shapes=[{"type": type(value).__name__, "length": len(str(value)),
+                    "decimal": bool(re.fullmatch(r"[0-9]+(?:_[0-9]+)?", str(value))),
+                    "shortcode": bool(re.fullmatch(r"[A-Za-z0-9_-]{5,20}", str(value))),
+                    "has_colon": ":" in str(value), "has_equals": "=" in str(value),
+                    "has_space": " " in str(value)} for value in ids[:3]], media_hosts=sorted(hosts),
                     reel_keys=sorted(key for key in (reels[0] if reels else {}) if key.isidentifier() and len(key) < 60),
                     result="public-result-not-yet-media-proof", items=len(reels),
                     video_items=sum(str(x.get("is_video")).lower() == "true" for x in reels),
