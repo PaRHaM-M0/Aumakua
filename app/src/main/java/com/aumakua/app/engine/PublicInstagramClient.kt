@@ -409,7 +409,7 @@ class PublicInstagramClient(
             .put("__relay_internal__pv__PolarisSEOIsCrawlerrelayprovider", false)
             .put("__relay_internal__pv__PolarisThreadsStyleCommentsEnabledrelayprovider", false)
             .put("__relay_internal__pv__PolarisReelsRecoDebugOverlayEnabledrelayprovider", false)
-        val root = graph("29104886249145907", "PolarisProfilePostsTabContentQuery_connection", variables, webApi = true)
+        val root = graph("39527599490219966", "PolarisProfilePostsTabContentQuery_connection", variables, webApi = true)
         val timeline = root.optJSONObject("data")?.optJSONObject("xdt_api__v1__feed__user_timeline_graphql_connection")
             ?: throw AppError.PublicAccessBlocked("account-feed-connection-missing")
         return normalizeTimeline(timeline, summaries = false)
@@ -474,7 +474,9 @@ class PublicInstagramClient(
         }
         catch (e: AppError) { if (e is AppError.RateLimited || e is AppError.PublicAccessBlocked &&
             e.stage == "profile-enrichment-identity") throw e else refusal = e }
-        if (!hasLargeAvatar || result.mediaCount == null) {
+        // A cosmetic header enrichment must never replay this browser session
+        // through the native mobile info endpoint and pause all subsequent media.
+        if ((!hasLargeAvatar || result.mediaCount == null) && !(account != null && accountGraph != null)) {
             try { avatarInfo(profile.id).optJSONObject("user")?.let(::merge) }
             catch (e: AppError) { if (e is AppError.RateLimited || e is AppError.PublicAccessBlocked &&
                 e.stage == "profile-enrichment-identity") throw e else refusal = e }

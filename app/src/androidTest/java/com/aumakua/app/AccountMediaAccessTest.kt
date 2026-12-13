@@ -107,7 +107,7 @@ class AccountMediaAccessTest {
                         """{"data":{"xdt_api__v1__feed__reels_media":{"reels_media":[{"id":"$id","items":[$image]}]}}}"""
                     }
                     form.contains("40158838120366999") -> """{"data":{"user":{"pk":"123","username":"sample","is_private":false,"media_count":1,"hd_profile_pic_url_info":{"url":"https://cdn.example/full.jpg","width":1080,"height":1080}}}}"""
-                    form.contains("29104886249145907") -> """{"data":{"xdt_api__v1__feed__user_timeline_graphql_connection":{"edges":[],"page_info":{"has_next_page":false}}}}"""
+                    form.contains("39527599490219966") -> """{"data":{"xdt_api__v1__feed__user_timeline_graphql_connection":{"edges":[],"page_info":{"has_next_page":false}}}}"""
                     else -> throw AssertionError("Unexpected account query")
                 })
             }, accountGet = { url, headers ->

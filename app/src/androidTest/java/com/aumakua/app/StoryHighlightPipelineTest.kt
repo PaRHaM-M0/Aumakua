@@ -74,6 +74,8 @@ class StoryHighlightPipelineTest {
     }
 
     @Test fun usernameDiscoversBothCollectionsAndDownloadsImagesAndVideos() = fixture { api, names ->
+        val profile = api.profileByUsername("realrudyreyes")
+        assertEquals(profile.id, api.enrichProfile(profile).id)
         val stories = api.activeStories("realrudyreyes")
         assertEquals(2, stories.size)
         assertEquals("18149629162594703", api.highlights("realrudyreyes").single().id)
