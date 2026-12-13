@@ -20,7 +20,7 @@ class AccountMediaAccessTest {
     private fun reply(request: Request, text: String) = Response.Builder().request(request)
         .protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
         .body(text.toResponseBody("application/json".toMediaType())).build()
-    private fun html(private: Boolean = false) = """<script>["DTSGInitialData",[],{"token":"FAKE_DTSG"},1];</script>
+    private fun html(private: Boolean = false) = """<script>["DTSGInitialData",[],{"token":"FAKE_DTSG"},1];{"IG_USER_EIMU":"456789"}</script>
         <script type="application/json">{"xig_user_by_username":{"pk":"123","username":"sample","is_private":$private,"media_count":1,"profile_pic_url":"https://cdn.example/s150x150/avatar.jpg"}}</script>"""
     private val image = """{"pk":"55","id":"55","media_type":1,"user":{"pk":"123","username":"sample"},"image_versions2":{"candidates":[{"url":"https://cdn.example/story.jpg","width":1080,"height":1920}]}}"""
     private fun store() = SessionStore(InstrumentationRegistry.getInstrumentation().targetContext)
@@ -39,8 +39,9 @@ class AccountMediaAccessTest {
                 requests += form
                 if (request.method == "POST") {
                     assertTrue(form.contains("fb_dtsg=FAKE_DTSG"))
-                    assertTrue(form.contains("__user=999"))
-                    assertTrue(form.contains("av=999"))
+                    assertFalse(form.contains("__user="))
+                    assertTrue(form.contains("av=456789"))
+                    assertFalse(form.contains("av=999"))
                     assertEquals("FAKE_CSRF", request.header("X-CSRFToken"))
                 }
                 reply(request, when {
@@ -51,6 +52,7 @@ class AccountMediaAccessTest {
                         """{"data":{"xdt_api__v1__feed__reels_media":{"reels_media":[{"id":"$id","items":[$image]}]}}}"""
                     }
                     form.contains("27937681195819736") -> """{"data":{"user":{"pk":"123","username":"sample","is_private":false,"media_count":1,"hd_profile_pic_url_info":{"url":"https://cdn.example/full.jpg","width":1080,"height":1080}}}}"""
+                    form.contains("29104886249145907") -> """{"data":{"xdt_api__v1__feed__user_timeline_graphql_connection":{"edges":[],"page_info":{"has_next_page":false}}}}"""
                     else -> throw AssertionError("Unexpected account query")
                 })
             }, accountGet = { url, headers ->
@@ -64,8 +66,8 @@ class AccountMediaAccessTest {
             assertEquals("https://cdn.example/story.jpg", api.highlightMedia("42").single().items.single().imageUrl)
             assertEquals("https://cdn.example/full.jpg", api.avatarMedia(profile).items.single().imageUrl)
             assertTrue(api.profilePostsPage(profile).posts.isEmpty())
-            assertEquals(1, feedCalls)
-            assertEquals(5, requests.size)
+            assertEquals("Do not use legacy mobile feed for web session", 0, feedCalls)
+            assertEquals(6, requests.size)
         } finally { store.clear() }
     }
 

@@ -36,6 +36,9 @@ class PublicInstagramClient(
                 cookies.filter { it.expiresAt > System.currentTimeMillis() && it.matches(url) }
         }).callTimeout(25, java.util.concurrent.TimeUnit.SECONDS).build()
 
+        internal fun webActor(html: String): String? = Regex(""""IG_USER_EIMU"\s*:\s*"?([0-9]+)""")
+            .find(html)?.groupValues?.get(1)
+
         internal fun module(html: String, name: String): JSONObject? {
             val marker = Regex("\\[\\s*\"${Regex.escape(name)}\"\\s*,\\s*\\[.*?]\\s*,\\s*(\\{)")
                 .find(html) ?: return null
@@ -186,15 +189,16 @@ class PublicInstagramClient(
         if (account != null && context.isBlank()) prepare("/")
         val values = mutableMapOf("doc_id" to id, "variables" to variables.toString(),
             "fb_api_caller_class" to "RelayModern",
-            "server_timestamps" to "true", "__a" to "1", "__user" to "0", "av" to "0")
+            "server_timestamps" to "true")
+        if (webApi) webActor(context)?.let { values["av"] = it }
         account?.let { store ->
             store.assertRequestsAllowed()
-            val saved = store.get() ?: throw AppError.LoginRequired
+            store.get() ?: throw AppError.LoginRequired
             val token = module(context, "DTSGInitialData")?.optString("token")
                 ?.takeIf { it.isNotBlank() && it != "null" } ?: throw AppError.LoginRequired
             values["fb_dtsg"] = token
-            values["__user"] = saved.userId
-            values["av"] = saved.userId
+            // IG_USER_EIMU is the web actor, NOT ds_user_id / numeric profile pk.
+            values["av"] = webActor(context) ?: throw AppError.PublicAccessBlocked("account-web-actor-missing")
         }
         if (friendly != null) values["fb_api_req_friendly_name"] = friendly
         module(context, "LSD")?.optString("token")?.takeIf { it.isNotBlank() }?.let { values["lsd"] = it }
@@ -304,6 +308,27 @@ class PublicInstagramClient(
         val root = json("/graphql/query/?query_hash=e7e2f4da4b02303f74f0841279e52d76&variables=$query", "public-feed")
         val timeline = findObject(root, { it.has("edges") && it.has("page_info") })
             ?: throw AppError.PublicAccessBlocked("public-feed-payload")
+        return normalizeTimeline(timeline, summaries = false)
+    }
+
+    /** Current signed-in posts-tab query; private permission is checked by SessionApi first. */
+    @Synchronized fun accountFeed(username: String, cursor: String?): JSONObject {
+        if (account == null) throw AppError.LoginRequired
+        require(LinkParser.looksLikeUsername(username) == username)
+        referer = "$web/$username/"
+        val variables = JSONObject().put("username", username).put("first", 12)
+            .put("after", cursor ?: JSONObject.NULL).put("before", JSONObject.NULL).put("last", JSONObject.NULL)
+            .put("include_multi_captions", true)
+            .put("data", JSONObject().put("count", 12).put("include_reel_media_seen_timestamp", true)
+                .put("include_relationship_info", true).put("latest_besties_reel_media", true).put("latest_reel_media", true))
+            .put("__relay_internal__pv__PolarisMultiCaptionCarouselEnabledrelayprovider", true)
+            .put("__relay_internal__pv__PolarisShortDramaEnabledrelayprovider", true)
+            .put("__relay_internal__pv__PolarisSEOIsCrawlerrelayprovider", false)
+            .put("__relay_internal__pv__PolarisThreadsStyleCommentsEnabledrelayprovider", false)
+            .put("__relay_internal__pv__PolarisReelsRecoDebugOverlayEnabledrelayprovider", false)
+        val root = graph("29104886249145907", "PolarisProfilePostsTabContentQuery_connection", variables, webApi = true)
+        val timeline = root.optJSONObject("data")?.optJSONObject("xdt_api__v1__feed__user_timeline_graphql_connection")
+            ?: throw AppError.PublicAccessBlocked("account-feed-connection-missing")
         return normalizeTimeline(timeline, summaries = false)
     }
 

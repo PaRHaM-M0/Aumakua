@@ -220,9 +220,8 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
      * metadata request per post. Summary nodes are explicitly non-downloadable. */
     fun profilePostsPage(profile: Profile, cursor: String? = null): ProfilePostsPage {
         val authenticated = mediaAccess(profile)
-        val suffix = cursor?.let { "&max_id=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
-        val json = if (!authenticated) publicClient.feed(profile.id, cursor) else getJson(
-            "https://i.instagram.com/api/v1/feed/user/${profile.id}/?count=12$suffix", web = false)
+        val json = if (!authenticated) publicClient.feed(profile.id, cursor)
+            else accountClient().accountFeed(profile.username, cursor)
         val items = json.optJSONArray("items") ?: throw AppError.PublicAccessBlocked("profile-page-items")
         val posts = (0 until items.length()).map { i ->
             val node = items.getJSONObject(i)
@@ -255,11 +254,8 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val seenCursors = mutableSetOf<String>()
         var cursor: String? = null
         do {
-            val suffix = cursor?.let { "&max_id=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: ""
-            val json = if (!authenticated) publicClient.feed(userId, cursor) else getJson(
-                "https://i.instagram.com/api/v1/feed/user/$userId/?count=${minOf(limit, 50)}$suffix",
-                web = false,
-            )
+            val json = if (!authenticated) publicClient.feed(userId, cursor)
+                else accountClient().accountFeed(username, cursor)
             val items = json.optJSONArray("items") ?: throw AppError.Unknown("Missing feed items")
             for (i in 0 until items.length()) {
                 val node = items.getJSONObject(i)
