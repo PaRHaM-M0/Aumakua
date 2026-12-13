@@ -27,6 +27,11 @@ class BrowserRetentionTest {
 
     @Test fun returningFromPostAndDownloadsKeepsLoadedProfileAndCursor() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        // This test runs before DeviceSmokeTest on a clean API33 install.
+        // An OS notification permission dialog can hide the entire Compose tree;
+        // navigation retention must not depend on another test granting it first.
+        if (android.os.Build.VERSION.SDK_INT >= 33) InstrumentationRegistry.getInstrumentation()
+            .uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
         val container = (context.applicationContext as AumakuaApp).container
         compose.mainClock.autoAdvance = true
         lateinit var initial: BrowserRetainedState
