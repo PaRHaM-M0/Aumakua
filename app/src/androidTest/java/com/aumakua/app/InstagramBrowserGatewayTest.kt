@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 @RunWith(AndroidJUnit4::class)
 class InstagramBrowserGatewayTest {
-    private fun fixture(identity: String = "123", status: Int = 200, action: (InstagramBrowserGateway, SessionStore, AtomicInteger) -> Unit) {
+    private fun fixture(identity: String = "123", status: Int = 200, optionalTokens: Boolean = true, action: (InstagramBrowserGateway, SessionStore, AtomicInteger) -> Unit) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = SessionStore(context)
         val previous = store.get()
@@ -34,8 +34,8 @@ class InstagramBrowserGatewayTest {
                         if(name.endsWith('.graphql')) return {params:{id:'999999999999999',providedVariables:{
                             __relay_internal__pv__NewFlag:{get:()=>true},__relay_internal__pv__KeptFlag:{get:()=>false}}}};
                         if(name==='DTSGInitialData') return {token:'FAKE_DTSG'};
-                        if(name==='LSD') return {token:'FAKE_LSD'};
-                        if(name==='CurrentUserInitialData') return {IG_USER_EIMU:'456789'};
+                        if(name==='LSD' && $optionalTokens) return {token:'FAKE_LSD'};
+                        if(name==='CurrentUserInitialData' && $optionalTokens) return {IG_USER_EIMU:'456789'};
                         throw new Error('module missing');
                     };
                     const nativeFetch=window.fetch;
@@ -69,6 +69,13 @@ class InstagramBrowserGatewayTest {
         assertTrue(actual.getBoolean("__relay_internal__pv__KeptFlag"))
         assertFalse(data.toString().contains("FAKE_DTSG"))
         assertEquals(2, requests.get())
+    }
+
+    @Test fun verifiedMobileSessionDoesNotRequireDesktopLsdOrActorFields() = fixture(optionalTokens = false) { gateway, _, _ ->
+        val data = gateway.graph("29341065465524437", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(),
+            "https://www.instagram.com/sample/").getJSONObject("data")
+        assertEquals("999999999999999", data.getString("doc"))
+        assertTrue(data.isNull("actor"))
     }
 
     @Test fun mismatchedBrowserViewerStopsBeforeMediaAndDoesNotReturnEmptyContent() = fixture(identity = "456") { gateway, _, requests ->

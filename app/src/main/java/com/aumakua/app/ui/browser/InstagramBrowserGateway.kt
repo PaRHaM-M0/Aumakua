@@ -145,23 +145,39 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                         } catch(_) { /* module not loaded: keep the complete pinned contract */ }
                     }
                     const moduleValue=name=>{try{return window.require(name);}catch(_){return null;}};
-                    const htmlToken=name=>{
-                        const html=document.documentElement.innerHTML;
+                    const tokenFrom=(html,name)=>{
                         const match=html.match(new RegExp('"'+name+'",\\[\\],\\{[^{}]*"token":"([^"\\n]+)"'));
                         return match?match[1]:null;
                     };
+                    const html=document.documentElement.innerHTML;
                     const dtsgModule=moduleValue('DTSGInitialData'), lsdModule=moduleValue('LSD'), userModule=moduleValue('CurrentUserInitialData');
-                    const actorMatch=document.documentElement.innerHTML.match(/"IG_USER_EIMU"\s*:\s*"?([0-9]+)/);
-                    const dtsg=(dtsgModule && dtsgModule.token) || htmlToken('DTSGInitialData');
-                    const lsd=(lsdModule && lsdModule.token) || htmlToken('LSD');
+                    const actorMatch=html.match(/"IG_USER_EIMU"\s*:\s*"?([0-9]+)/);
+                    let dtsg=(dtsgModule && dtsgModule.token) || tokenFrom(html,'DTSGInitialData');
+                    const lsd=(lsdModule && lsdModule.token) || tokenFrom(html,'LSD');
                     const actor=(userModule && userModule.IG_USER_EIMU) || (actorMatch && actorMatch[1]);
-                    if(!dtsg || !lsd || !actor) { window[key]=JSON.stringify({stage:'browser-operation-tokens-missing'});return; }
+                    // A mobile profile may omit Relay bootstrap modules. One plain HTML
+                    // fetch of official home may provide DTSG; no inbox or story viewer.
+                    if(!dtsg) {
+                        const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),7000);
+                        try {
+                            const home=await fetch('/',{credentials:'same-origin',redirect:'error',signal:controller.signal});
+                            const text=await home.text();
+                            if(!home.ok) {window[key]=JSON.stringify({status:home.status,body:''});return;}
+                            if(text.length<=20971520) dtsg=tokenFrom(text,'DTSGInitialData');
+                        } finally { clearTimeout(timer); }
+                    }
+                    if(!dtsg) { window[key]=JSON.stringify({stage:'browser-operation-dtsg-missing'});return; }
+                    // DTSG is required for these same-origin operations; optional desktop
+                    // LSD/actor fields must not make an otherwise verified mobile session fail.
                     const headers={'Accept':'application/json','Content-Type':'application/x-www-form-urlencoded',
-                        'X-IG-App-ID':'936619743392459','X-Requested-With':'XMLHttpRequest','X-FB-LSD':lsd};
+                        'X-IG-App-ID':'936619743392459','X-Requested-With':'XMLHttpRequest'};
+                    if(lsd) headers['X-FB-LSD']=lsd;
                     const csrf=document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
                     if(csrf) headers['X-CSRFToken']=csrf[1];
-                    const form=new URLSearchParams({doc_id:doc,variables:JSON.stringify(vars),av:String(actor),
-                        fb_dtsg:dtsg,lsd:lsd,fb_api_caller_class:'RelayModern',server_timestamps:'true'});
+                    const form=new URLSearchParams({doc_id:doc,variables:JSON.stringify(vars),
+                        fb_dtsg:dtsg,fb_api_caller_class:'RelayModern',server_timestamps:'true'});
+                    if(lsd) form.set('lsd',lsd);
+                    if(actor && /^[0-9]+${'$'}/.test(String(actor))) form.set('av',String(actor));
                     if(input.name) form.set('fb_api_req_friendly_name',input.name);
                     const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),10000);
                     try {
@@ -210,8 +226,9 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                     error?.optInt("code") == 1675004 || error?.optJSONObject("extensions")?.optInt("code") == 1675004
                 }) throw AppError.RateLimited
             if (message.contains("login_required")) throw AppError.LoginRequired
-            if (status !in 200..299 || root.optString("status") == "fail" || errors != null && errors.length() > 0)
-                throw AppError.PublicAccessBlocked("browser-operation-rejected")
+            if (status !in 200..299) throw AppError.PublicAccessBlocked("browser-operation-http-$status")
+            if (root.optString("status") == "fail" || errors != null && errors.length() > 0)
+                throw AppError.PublicAccessBlocked("browser-operation-graphql-rejected")
             return root
         }
     }
