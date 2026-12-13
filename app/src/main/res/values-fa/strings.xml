@@ -371,4 +371,5 @@
     <string name="login_access_accept">استفاده از حساب</string>
     <string name="login_access_guest">ادامه در حالت مهمان</string>
     <string name="download_thumbnail">دانلود تصویر بندانگشتی</string>
+    <string name="preview_linked_item_unavailable">آیتم اشاره‌شده در لینک در دسترس نیست؛ سایر آیتم‌های مجموعه نمایش داده شده‌اند.</string>
 </resources>

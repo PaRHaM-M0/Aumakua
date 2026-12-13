@@ -208,6 +208,7 @@ fun PreviewScreen(
                 is PreviewViewModel.State.Loaded -> LoadedContent(
                     post = s.post,
                     initialItem = com.aumakua.app.engine.LinkParser.initialItem(url, s.post.items),
+                    requestedItemUnavailable = s.requestedItemUnavailable,
                     container = container,
                     selectionMode = selectionMode,
                     selected = selected,
@@ -246,7 +247,8 @@ fun PreviewScreen(
             }
         }
 
-        // Profile links route to the Monitor "add page" flow.
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { SnackbarHost(snackbar) }
+        // Profile links route to the profile browser.
         if (state is PreviewViewModel.State.ProfileRedirect) {
             LaunchedEffect(state) {
                 val username = (state as PreviewViewModel.State.ProfileRedirect).username
@@ -260,6 +262,7 @@ fun PreviewScreen(
 private fun LoadedContent(
     post: PostInfo,
     initialItem: Int?,
+    requestedItemUnavailable: Boolean,
     container: AppContainer,
     selectionMode: Boolean,
     selected: Set<Int>,
@@ -286,6 +289,7 @@ private fun LoadedContent(
                 .padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (requestedItemUnavailable) Text(stringResource(R.string.preview_linked_item_unavailable), color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onSelectAll) { Text(stringResource(R.string.select_all)) }
                 TextButton(onClearSelection, enabled = selected.isNotEmpty()) { Text(stringResource(R.string.clear_selection)) }

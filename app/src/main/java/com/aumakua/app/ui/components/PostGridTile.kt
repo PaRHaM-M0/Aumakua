@@ -14,11 +14,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.imageLoader
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.aumakua.app.engine.PostInfo
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle: () -> Unit) {
+fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle: () -> Unit, imageLoader: coil.ImageLoader? = null) {
     Box(Modifier.fillMaxWidth().aspectRatio(1f).testTag("profile-post-tile")
         .background(MaterialTheme.colorScheme.surfaceVariant)
         .combinedClickable(onClick = onOpen, onLongClick = onToggle)) {
@@ -28,11 +31,15 @@ fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle
         var attempt by remember(urls) { mutableIntStateOf(0) }
         var loading by remember(urls) { mutableStateOf(true) }
         var failed by remember(urls) { mutableStateOf(urls.isEmpty()) }
-        AsyncImage(coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+        AsyncImage(model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
             .data(urls.getOrNull(attempt))
             .addHeader("User-Agent", com.aumakua.app.engine.Http.WEB_USER_AGENT)
             .addHeader("Referer", "https://www.instagram.com/").build(),
-            post.caption?.take(80) ?: post.ownerUsername, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+            contentDescription = post.caption?.take(80) ?: post.ownerUsername,
+            imageLoader = imageLoader ?: androidx.compose.ui.platform.LocalContext.current.imageLoader,
+            modifier = Modifier.fillMaxSize().testTag("profile-post-image").semantics {
+                stateDescription = if (failed) "unavailable" else if (loading) "loading" else "loaded"
+            }, contentScale = ContentScale.Crop,
             onLoading = { loading = true; failed = false },
             onSuccess = { loading = false; failed = false },
             onError = {

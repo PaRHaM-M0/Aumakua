@@ -371,4 +371,5 @@
     <string name="login_access_accept">Use account</string>
     <string name="login_access_guest">Keep guest mode</string>
     <string name="download_thumbnail">Download thumbnail</string>
+    <string name="preview_linked_item_unavailable">The linked item is unavailable; the remaining collection is shown.</string>
 </resources>

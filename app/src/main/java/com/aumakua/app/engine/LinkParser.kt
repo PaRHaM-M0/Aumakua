@@ -80,6 +80,12 @@ object LinkParser {
         }
     }
 
+    fun sameMediaId(left: String?, right: String?): Boolean {
+        if (left == null || right == null) return false
+        val pattern = Regex("[0-9]{1,24}(?:_[0-9]{1,24})?")
+        return pattern.matches(left) && pattern.matches(right) && left.substringBefore('_') == right.substringBefore('_')
+    }
+
     /** Initial visible item only; never a download-selection filter. */
     fun initialItem(input: String, items: List<MediaItem>): Int? = when (val parsed = parse(input)) {
         is Parsed.Post -> parsed.initialItem?.takeIf { requested -> items.any { it.index == requested } }

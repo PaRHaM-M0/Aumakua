@@ -27,7 +27,7 @@ class PreviewViewModel(
 
     sealed class State {
         data object Loading : State()
-        data class Loaded(val post: PostInfo) : State()
+        data class Loaded(val post: PostInfo, val requestedItemUnavailable: Boolean = false) : State()
         data class Failed(val error: AppError) : State()
         data class ProfileRedirect(val username: String) : State()
     }
@@ -124,7 +124,7 @@ class PreviewViewModel(
 
     private fun resolveStory(parsed: LinkParser.Parsed.Story): State {
         val stories = container.sessionApi.activeStories(parsed.username)
-        val story = stories.find { it.mediaId.substringBefore('_') == parsed.mediaId?.substringBefore('_') }
+        val story = stories.find { LinkParser.sameMediaId(it.mediaId, parsed.mediaId) }
             ?: return State.Failed(AppError.ExpiredStory)
         return State.Loaded(container.sessionApi.storyAsPost(parsed.username, story))
     }
@@ -135,8 +135,7 @@ class PreviewViewModel(
         // Show the whole highlight as one collection so the user can pick items.
         val items = media.flatMap { p -> p.items.map { it.copy(mediaId = it.mediaId ?: p.mediaId) } }
             .mapIndexed { i, item -> item.copy(index = i + 1) }
-        if (parsed.mediaId != null && items.none { it.mediaId?.substringBefore('_') == parsed.mediaId })
-            return State.Failed(AppError.NotFound)
+        val missingRequestedItem = parsed.mediaId != null && items.none { LinkParser.sameMediaId(it.mediaId, parsed.mediaId) }
         val first = media.first()
         return State.Loaded(
             first.copy(
@@ -147,6 +146,7 @@ class PreviewViewModel(
                     .takeIf { it.isNotBlank() },
                 takenAt = media.maxOfOrNull { it.takenAt ?: 0L }?.takeIf { it > 0 },
             ),
+            requestedItemUnavailable = missingRequestedItem,
         )
     }
 

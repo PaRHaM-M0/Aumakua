@@ -22,6 +22,7 @@ class EmbedResolver(private val publicClient: PublicInstagramClient = PublicInst
 
     internal fun postFromJson(root: JSONObject, code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo? {
         val node = findMediaNode(root, code) ?: return null
+        if (!completeChildren(node)) return null
         val post = nodeToPost(node, LinkParser.permalink(code, kind), code, kind)
         return post.takeIf { it.items.isNotEmpty() && it.items.all { media ->
             if (media.isVideo) media.videoVariants.isNotEmpty() else !media.imageUrl.isNullOrBlank()
@@ -43,13 +44,22 @@ class EmbedResolver(private val publicClient: PublicInstagramClient = PublicInst
             val actualCode = node.optString("shortcode").ifBlank { node.optString("code") }
             if (actualCode.isNotBlank() && actualCode != code) return null
             val post = nodeToPost(node, permalink, code, kind)
-            if (post.items.isNotEmpty() && post.items.all {
+            if (completeChildren(node) && post.items.isNotEmpty() && post.items.all {
                 if (it.isVideo) it.videoVariants.isNotEmpty() else !it.imageUrl.isNullOrBlank()
             }) return post
         }
         // A video poster is not a downloadable reel. Never return it as the video.
         if (kind == LinkParser.Parsed.Post.Kind.REEL && !html.contains("og:video")) return null
         return if (allowOg) ogFallback(html, permalink, code, kind) else null
+    }
+
+    private fun completeChildren(node: JSONObject): Boolean {
+        val mobile = node.optJSONArray("carousel_media")?.length() ?: 0
+        val web = node.optJSONObject("edge_sidecar_to_children")?.optJSONArray("edges")?.length() ?: 0
+        val count = maxOf(mobile, web)
+        val carousel = node.optInt("media_type") == 8 || node.optString("__typename") == "GraphSidecar"
+        val expected = maxOf(node.optInt("carousel_media_count"), node.optJSONObject("edge_sidecar_to_children")?.optInt("count") ?: 0)
+        return (!carousel || count > 0) && (expected <= 0 || count >= expected)
     }
 
     // ------------------------------------------------------------------
