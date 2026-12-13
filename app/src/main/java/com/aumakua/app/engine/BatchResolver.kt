@@ -14,13 +14,17 @@ object BatchResolver {
         is LinkParser.Parsed.Profile -> listOf(container.sessionApi.avatarMedia(container.sessionApi.profileByUsername(parsed.username)))
         is LinkParser.Parsed.Highlight -> container.sessionApi.highlightMedia(parsed.highlightId).ifEmpty { throw AppError.NotFound }
         is LinkParser.Parsed.Story -> {
-            val media = container.sessionApi.activeStories(parsed.username)
-                .filter { when {
+            val allStories = container.sessionApi.activeStories(parsed.username)
+            val media = allStories.filter { when {
                     parsed.providerKey != null -> it.providerKey == parsed.providerKey
                     parsed.mediaId != null -> LinkParser.sameMediaId(it.mediaId, parsed.mediaId)
                     else -> true
                 } }
-            if (media.isEmpty()) throw AppError.ExpiredStory
+            if (media.isEmpty()) {
+                if (parsed.mediaId != null && allStories.any { it.providerKey != null })
+                    throw AppError.PublicAccessBlocked("anonymous-original-story-id-unavailable")
+                throw AppError.ExpiredStory
+            }
             media.map { container.sessionApi.storyAsPost(parsed.username, it) }
         }
         is LinkParser.Parsed.Share -> {
