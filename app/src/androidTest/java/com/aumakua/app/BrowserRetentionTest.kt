@@ -72,7 +72,9 @@ class BrowserRetentionTest {
             }
             val star = compose.onNodeWithTag("profile-favorite").fetchSemanticsNode().boundsInRoot
             val avatar = compose.onNodeWithTag("profile-avatar", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            assertTrue("Favorite star must be at the physical upper right: star=$star avatar=$avatar", star.left > avatar.right && star.top <= avatar.top + 2f)
+            // Material's 40dp semantic icon button is centered in its 48dp
+            // minimum touch target, so its visual top has a normal 4dp inset.
+            assertTrue("Favorite star must be at the physical upper right: star=$star avatar=$avatar", star.left > avatar.right && star.center.y < avatar.center.y && star.bottom < avatar.bottom)
             compose.onNodeWithTag("profile-post-grid").performScrollToNode(hasTestTag("profile-post-tile"))
             compose.onNodeWithTag("profile-post-tile").performClick()
             compose.onNodeWithTag("post-downloads").performClick()

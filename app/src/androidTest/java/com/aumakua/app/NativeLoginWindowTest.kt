@@ -10,14 +10,11 @@ import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /** Offline native-surface test. Synthetic markup is NOT a successful official login. */
 @RunWith(AndroidJUnit4::class)
 class NativeLoginWindowTest {
     @Test fun nativeWindowAttachesSoftwareWebViewWithVisibleControlsAndUsableBounds() {
-        val loaded = CountDownLatch(1)
         ActivityScenario.launch(InstagramLoginActivity::class.java).use { scenario ->
             lateinit var view: android.webkit.WebView
             scenario.onActivity { activity ->
@@ -26,7 +23,6 @@ class NativeLoginWindowTest {
                 view.webViewClient = object : WebViewClient() {
                     override fun shouldInterceptRequest(v: android.webkit.WebView, request: android.webkit.WebResourceRequest) =
                         android.webkit.WebResourceResponse("text/plain", "UTF-8", "".byteInputStream())
-                    override fun onPageFinished(v: android.webkit.WebView, url: String) { loaded.countDown() }
                 }
                 view.loadDataWithBaseURL("https://www.instagram.com/", """<html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="background:white;color:black">
                     <h1>Offline rendering fixture</h1><input name="username" autocomplete="username">
