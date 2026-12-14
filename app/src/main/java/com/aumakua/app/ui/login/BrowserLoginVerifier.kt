@@ -54,7 +54,7 @@ internal object BrowserLoginVerifier {
                     }
                     const polaris=modules.PolarisViewer;
                     if (polaris && polaris.id && polaris.data && polaris.data.id && String(polaris.id)!==String(polaris.data.id)) {
-                        window[key]=JSON.stringify({status:401,body:'{}',authenticatedUsername:null});
+                        window[key]=JSON.stringify({stage:'identity-conflict'});
                         return;
                     }
                     let viewer=polaris && polaris.data && Object.assign({},polaris.data,{id:polaris.data.id || polaris.id});
@@ -108,6 +108,7 @@ internal object BrowserLoginVerifier {
                 val decoded = runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull()
                 if (decoded != null) {
                     val envelope = JSONObject(decoded)
+                    if (envelope.optString("stage") == "identity-conflict") throw AppError.LoginRequired
                     if (envelope.optString("stage") == "tokens") throw AppError.PublicAccessBlocked("login-browser-tokens-missing")
                     val status = envelope.optInt("status")
                     if (status == 0) throw AppError.Network
