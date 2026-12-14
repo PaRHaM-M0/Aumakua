@@ -28,6 +28,44 @@ class PublicCollectionsUiLiveTest {
     @get:Rule val compose = createEmptyComposeRule()
     private fun requireLive() = assumeTrue(InstrumentationRegistry.getArguments().getString("liveAnonymous") == "true")
 
+    @Test fun newlyReportedNazaninListsExactStoryAndSharedHighlightAndTransfersImage() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveReported") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        assertFalse(container.session.isLoggedIn())
+        val provider = com.aumakua.app.engine.StoryNavigation()
+        val profile = provider.profile("nazanin.aygani")
+        assertEquals("1136775254", profile.id)
+        assertTrue(profile.privacyKnown && !profile.isPrivate)
+        val stories = container.sessionApi.activeStories("nazanin.aygani")
+        assertTrue(stories.any { it.mediaId == "4052080003335373681" })
+        assertTrue(container.sessionApi.highlights("nazanin.aygani").any { it.id == "18045354923250558" })
+        val collection = provider.highlightForUser("nazanin.aygani", "18045354923250558")
+        assertTrue(collection.isNotEmpty())
+        lateinit var model: PreviewViewModel
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            model = PreviewViewModel(container, "https://www.instagram.com/stories/nazanin.aygani/4052080003335373681?utm_source=ig_story_item_share&lqvp=MXZkZ3A4Z3BtOWYwYw==")
+            model.load()
+        }
+        val result = runBlocking { withTimeout(120_000) { model.state.first { it !is PreviewViewModel.State.Loading } } }
+        assertTrue("Exact story failed: ${(result as? PreviewViewModel.State.Failed)?.error?.messageKey}", result is PreviewViewModel.State.Loaded)
+        val post = (result as PreviewViewModel.State.Loaded).post
+        assertEquals("4052080003335373681", post.mediaId?.substringBefore('_'))
+        val item = post.items.single()
+        val file = java.io.File.createTempFile("nazanin-exact-", ".jpg", context.cacheDir)
+        try {
+            assertFalse(item.isVideo)
+            com.aumakua.app.engine.ResumableFile.download(com.aumakua.app.engine.Http.client.newBuilder()
+                .followRedirects(false).followSslRedirects(false).build(), item.imageUrl!!, file,
+                headers = mapOf("Referer" to "https://www.instagram.com/"),
+                acceptContentType = { it?.startsWith("image/") == true },
+                progress = { done, _ -> assertTrue(done <= 30_000_000) })
+            val bitmap = android.graphics.BitmapFactory.decodeFile(file.path)
+            assertNotNull("Exact story image must decode on Android", bitmap)
+            bitmap.recycle()
+        } finally { file.delete() }
+    }
+
     @Test fun profileButtonsFetchStoriesThenHighlightsThenOpenCollectionWithoutLogin() {
         requireLive()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
