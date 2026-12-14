@@ -9,6 +9,21 @@ import java.io.File
 import java.util.concurrent.CancellationException
 
 class ResumableFileTest {
+    @Test fun `continuing one kilobit stream ignores original total and read deadlines`() {
+        MockWebServer().use { server ->
+            val data = "x".repeat(256)
+            server.enqueue(MockResponse().setBody(data).throttleBody(128, 1, java.util.concurrent.TimeUnit.SECONDS))
+            val directory = java.nio.file.Files.createTempDirectory("slow-media").toFile()
+            try {
+                val file = File(directory, "image")
+                val client = OkHttpClient.Builder().readTimeout(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    .callTimeout(100, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+                ResumableFile.download(client, server.url("/slow").toString(), file)
+                assertEquals(data, file.readText())
+            } finally { directory.deleteRecursively() }
+        }
+    }
+
     @Test fun `pause preserves bytes and continues only with matching validator and range`() {
         MockWebServer().use { server ->
             val dir = java.nio.file.Files.createTempDirectory("range-test").toFile()

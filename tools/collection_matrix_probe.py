@@ -32,6 +32,14 @@ for username,exact in [('maneliaygani','4051570549670178876'),('nazanin.aygani',
             root=json.loads(request('/mystorysaver-data/get-user-profile',{'userName':username},csrf))
             info=root.get('accountInfo') or {}
             row['lazy_returned_username']=info.get('username');row['lazy_found']=root.get('found');row['lazy_private']=root.get('isPrivate')
+        if info.get('username','').lower()!=username:
+            req=urllib.request.Request('https://www.instagram.com/api/v1/users/web_profile_info/?username='+username,headers={'User-Agent':'Mozilla/5.0','X-IG-App-ID':'936619743392459'})
+            with urllib.request.build_opener(NoRedirect()).open(req,timeout=90) as r:
+                official=json.loads(r.read(3_000_000))['data']['user']
+            row['official_matches']=official.get('username','').lower()==username
+            row['official_private']=official.get('is_private')
+            if row['official_matches'] and official.get('is_private') is False:
+                info={'username':username,'isPrivate':False,'id':official['id']}
         if info.get('username','').lower()!=username or info.get('isPrivate') is not False:raise ValueError('privacy-owner')
         owner=str(info['id'])
         stories=json.loads(request('/mystorysaver-data/get-user-last-stories',{'userName':username,'isPrivate':False,'instagramUserId':owner},csrf))

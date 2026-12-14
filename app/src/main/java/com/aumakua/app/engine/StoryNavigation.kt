@@ -21,7 +21,8 @@ import java.util.concurrent.TimeUnit
  * The exact highlight is requested, not a different/current profile collection.
  */
 class StoryNavigation(private val base: String = "https://storynavigation.com",
-    private val transport: ((Request) -> Response)? = null) {
+    private val transport: ((Request) -> Response)? = null,
+    private val profileLookup: ((String) -> SessionApi.Profile)? = null) {
     private val host = base.toHttpUrl().host
     private val jar = object : CookieJar {
         private val cookies = mutableListOf<Cookie>()
@@ -89,6 +90,16 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
         val infoText = page.getAllElements().asSequence().flatMap { it.attributes().asSequence() }
             .firstOrNull { it.key == "v-bind:user-info-prop" || it.key == ":user-info-prop" }?.value
         val missing = infoText.isNullOrBlank() || infoText.trim() in setOf("[]", "{}", "null")
+        val embedded = if (missing) null else runCatching { JSONObject(infoText!!) }.getOrNull()
+        if (embedded != null && !embedded.optString("username").equals(username, true)) {
+            // A provider may return another account's cached page. Never accept it.
+            // Independent guest metadata must bind identity AND explicit privacy;
+            // every returned media owner is subsequently checked against that id.
+            val verified = profileLookup?.invoke(username) ?: throw AppError.PublicAccessBlocked("storynav-owner")
+            if (!verified.username.equals(username, true) || !verified.privacyKnown || verified.isPrivate ||
+                !verified.id.matches(Regex("[0-9]{1,24}"))) throw AppError.PublicAccessBlocked("storynav-independent-owner")
+            return verified to csrf
+        }
         val info = if (missing) {
             // Reviewed app.js getUserProfile: [] is a lazy placeholder.
             val root = try { JSONObject(exchange("/mystorysaver-data/get-user-profile",
