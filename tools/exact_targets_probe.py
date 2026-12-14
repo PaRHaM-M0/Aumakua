@@ -83,6 +83,10 @@ def main():
                 result['profile_user_info_type'] = type(info).__name__
                 if isinstance(info, dict):
                     result['profile_user_info_keys'] = sorted(info)[:40]
+                    result['story_owner_matches'] = str(info.get('username', '')).lower() == 'nealsoltani'
+                    result['story_owner_private'] = info.get('isPrivate') if isinstance(info.get('isPrivate'), bool) else None
+                    if not result['story_owner_matches'] or result['story_owner_private'] is not False:
+                        raise ValueError('story-owner-or-privacy-not-verified')
                     for key in ('id', 'pk', 'userId', 'instagramUserId'):
                         value = str(info.get(key, ''))
                         if re.fullmatch(r'\d{1,24}', value): ids.append(value)
@@ -93,13 +97,14 @@ def main():
             if isinstance(stories, dict):
                 result['stories_root_keys'] = sorted(stories)[:30]
                 result['stories_nested_schema'] = {k: sorted(v)[:20] if isinstance(v, dict) else {'count': len(v), 'item_keys': sorted({a for x in v if isinstance(x, dict) for a in x})[:25]} for k,v in stories.items() if isinstance(v, (dict, list))}
-                lists = [v for k,v in stories.items() if k in ('stories', 'items', 'data') and isinstance(v, list)]
+                lists = [v for k,v in stories.items() if k in ('stories', 'items', 'data', 'lastStories') and isinstance(v, list)]
                 if len(lists) == 1: stories = lists[0]
             if isinstance(stories, list):
                 result['stories_count'] = len(stories)
                 result['story_item_keys'] = sorted({k for x in stories if isinstance(x, dict) for k in x})[:40]
                 matches = [x for x in stories if isinstance(x, dict) and any(str(x.get(k, '')).split('_')[0] == STORY for k in ('id', 'pk', 'media_id'))]
                 result['exact_story_matches'] = len(matches)
+                result['exact_story_owner_matches'] = len(matches) == 1 and str(matches[0].get('owner_id', '')) == ids[0]
                 if len(matches) == 1:
                     url = decode(matches[0].get('videoUrl') or matches[0].get('thumbnailUrl'))
                     if url: result['exact_story_transfer'] = media_probe(url)
