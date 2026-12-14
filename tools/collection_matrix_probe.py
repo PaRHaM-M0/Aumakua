@@ -32,6 +32,13 @@ for username,exact in [('maneliaygani','4051570549670178876'),('nazanin.aygani',
             root=json.loads(request('/mystorysaver-data/get-user-profile',{'userName':username},csrf))
             info=root.get('accountInfo') or {}
             row['lazy_returned_username']=info.get('username');row['lazy_found']=root.get('found');row['lazy_private']=root.get('isPrivate')
+        prefix='/mystorysaver-data'
+        if info.get('username','').lower()!=username:
+            alternate=json.loads(request('/get-user-profile',{'userName':username},csrf))
+            row['alternate_found']=alternate.get('found');row['alternate_private']=alternate.get('isPrivate')
+            alt=alternate.get('accountInfo') or {};row['alternate_username']=alt.get('username')
+            if alt.get('username','').lower()==username and alternate.get('isPrivate') is False and alternate.get('found') is True:
+                info=alt;prefix=''
         if info.get('username','').lower()!=username:
             req=urllib.request.Request('https://www.instagram.com/api/v1/users/web_profile_info/?username='+username,headers={'User-Agent':'Mozilla/5.0','X-IG-App-ID':'936619743392459'})
             with urllib.request.build_opener(NoRedirect()).open(req,timeout=90) as r:
@@ -42,16 +49,16 @@ for username,exact in [('maneliaygani','4051570549670178876'),('nazanin.aygani',
                 info={'username':username,'isPrivate':False,'id':official['id']}
         if info.get('username','').lower()!=username or info.get('isPrivate') is not False:raise ValueError('privacy-owner')
         owner=str(info['id'])
-        stories=json.loads(request('/mystorysaver-data/get-user-last-stories',{'userName':username,'isPrivate':False,'instagramUserId':owner},csrf))
+        stories=json.loads(request(prefix+'/get-user-last-stories',{'userName':username,'isPrivate':False,'instagramUserId':owner},csrf))
         row['story_root_type']=type(stories).__name__;row['story_keys']=sorted(stories) if isinstance(stories,dict) else []
         items=stories.get('lastStories',[]) if isinstance(stories,dict) else stories
         row['stories']=len(items);row['exact_present']=any(str(x.get('id','')).split('_')[0]==exact for x in items)
         row['story_types']=sorted({str(x.get('type')) for x in items});row['owner_mismatches']=sum(str(x.get('owner_id',''))!=owner for x in items)
-        tray=json.loads(request('/mystorysaver-data/get-user-highlights',{'userName':username,'userId':owner},csrf))
+        tray=json.loads(request(prefix+'/get-user-highlights',{'userName':username,'userId':owner},csrf))
         row['highlight_type']=type(tray).__name__;row['highlights']=len(tray)
         row['highlight_item_keys']=sorted(tray[0]) if isinstance(tray,list) and tray else []
         if isinstance(tray,list) and tray:
-            playlist=json.loads(request('/mystorysaver-data/get-highlight-stories',{'highlightId':'highlight:'+str(tray[0]['id']).removeprefix('highlight:')},csrf))
+            playlist=json.loads(request(prefix+'/get-highlight-stories',{'highlightId':'highlight:'+str(tray[0]['id']).removeprefix('highlight:')},csrf))
             row['first_highlight_items']=len(playlist);row['playlist_keys']=sorted(playlist[0]) if playlist else []
     except Exception as e:row['error']=type(e).__name__
     print(json.dumps(row))
