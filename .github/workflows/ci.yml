@@ -263,6 +263,7 @@ jobs:
           ffprobe -version | head -1
       - name: Inspect fixed public regression schema
         run: |
+          set -o pipefail
           if [ "${{ inputs.investigate_reported_profile }}" = "true" ]; then
             python3 tools/reported_profile_probe.py | tee endpoint-schema.log
           elif [ "${{ inputs.investigate_archive_page }}" = "true" ]; then

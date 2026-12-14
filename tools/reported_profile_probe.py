@@ -1,6 +1,8 @@
 """Bounded schema checks for user-reported public links. No account cookies or secrets.
 Site-issued CSRF cookies stay in this origin's in-memory jar. Never logs bodies/media URLs.
 """
+import base64
+import urllib.parse
 import http.cookiejar
 import json
 import re
@@ -87,7 +89,6 @@ def main():
                     row['exact_story_present'] = any(str(x.get('id','')).split('_')[0] == EXACT for x in items if isinstance(x,dict))
                     row['shared_highlight_present'] = any(str(x.get('id','')).removeprefix('highlight:') == HIGHLIGHT for x in items if isinstance(x,dict))
                     if kind == 'stories':
-                        import base64, urllib.parse
                         mismatches = 0
                         for item in items:
                             if not isinstance(item,dict): continue
