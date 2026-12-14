@@ -1,4 +1,6 @@
-# 1.2.0-beta.23 (code 25) — login viewport fix, honest story results, resilient public collection routes
+# 1.2.0-beta.25 (code 27) — login viewport fix, honest story results, resilient public collection routes
+
+> Independent-branch numbering: 1.2.0-beta.23 (code 25, package `trial.b25`) and 1.2.0-beta.24 (code 26) are already taken by the main line's isolated-verification and beta24 builds, so this branch's release is numbered beta.25 (code 27, package `com.aumakua.app.trial.b27`). It contains beta.22 plus this branch's fixes only — not the main line's beta23/beta24 work.
 
 - Login root cause: the sign-in WebView was created without layout params, so Compose measured it wrap-content and Instagram's login screen — sized by 100vh/100dvh — resolved its viewport to 0 and laid the whole form into a 0px box: logo, then a black shell. The view is now pinned to MATCH_PARENT inside the AndroidView factory (same fix as an independently reported identical defect in another app, verified there on an emulator). The blank-page detector now also fires when a form exists in the DOM but no control is visible, so Retry/desktop-page recovery surfaces instead of a silent black screen. Phone confirmation is still pending.
 - Exact story links now report the real outcome: a provider response that resolves the profile but not the media, or HTTP 404 from the story endpoint, maps to the existing expired-story message instead of the generic public-access paragraph. A foreign profile tray is still a hard refusal, and the tray never substitutes for the requested link.
