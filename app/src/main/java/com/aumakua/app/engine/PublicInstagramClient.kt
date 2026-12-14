@@ -263,6 +263,10 @@ class PublicInstagramClient(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, SessionApi.Profile>>): Boolean = size > 32
     }
 
+    @Synchronized fun cachedProfile(username: String): SessionApi.Profile? = profileCache[username]?.takeIf {
+        System.currentTimeMillis() - it.first < if (it.second.isPrivate) 30_000L else 300_000L
+    }?.second
+
     @Synchronized fun profileMetadata(username: String): SessionApi.Profile {
         require(LinkParser.looksLikeUsername(username) == username)
         referer = "$web/$username/"

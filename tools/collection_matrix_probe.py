@@ -1,5 +1,5 @@
 """Credential-free fixed regression matrix. Aggregate schemas only, no media URLs."""
-import json, http.cookiejar, urllib.request, re
+import json, http.cookiejar, urllib.request, urllib.error, re
 from html.parser import HTMLParser
 from exact_targets_probe import NoRedirect
 BASE='https://storynavigation.com'
@@ -40,13 +40,16 @@ for username,exact in [('maneliaygani','4051570549670178876'),('nazanin.aygani',
             if alt.get('username','').lower()==username and alternate.get('isPrivate') is False and alternate.get('found') is True:
                 info=alt;prefix=''
         if info.get('username','').lower()!=username:
-            req=urllib.request.Request('https://www.instagram.com/api/v1/users/web_profile_info/?username='+username,headers={'User-Agent':'Mozilla/5.0','X-IG-App-ID':'936619743392459'})
-            with urllib.request.build_opener(NoRedirect()).open(req,timeout=90) as r:
-                official=json.loads(r.read(3_000_000))['data']['user']
-            row['official_matches']=official.get('username','').lower()==username
-            row['official_private']=official.get('is_private')
-            if row['official_matches'] and official.get('is_private') is False:
-                info={'username':username,'isPrivate':False,'id':official['id']}
+            import urllib.parse
+            form=urllib.parse.urlencode({'url':username,'scope':'storyDownloader','locale':'en','viewerVersion':'profile-r3'}).encode()
+            req=urllib.request.Request('https://snapinsta.im/process',data=form,headers={'User-Agent':'Mozilla/5.0','Content-Type':'application/x-www-form-urlencoded','Origin':'https://snapinsta.im','Referer':'https://snapinsta.im/','X-Requested-With':'XMLHttpRequest'})
+            try:
+                with urllib.request.build_opener(NoRedirect()).open(req,timeout=90) as r:
+                    alt=r.read(3_000_001).decode()
+                row['alternate_viewer_owner_matches']=bool(re.search(r'data-viewer-username=["\']'+re.escape(username)+r'["\']',alt,re.I))
+                row['alternate_highlights']=len(re.findall('data-highlight-id=',alt))
+                row['alternate_media_cards']=len(re.findall('data-profile-play=',alt))
+            except urllib.error.HTTPError as exc: row['alternate_http']=exc.code
         if info.get('username','').lower()!=username or info.get('isPrivate') is not False:raise ValueError('privacy-owner')
         owner=str(info['id'])
         stories=json.loads(request(prefix+'/get-user-last-stories',{'userName':username,'isPrivate':False,'instagramUserId':owner},csrf))

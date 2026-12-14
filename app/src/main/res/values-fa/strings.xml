@@ -281,7 +281,7 @@
 <string name="watch_options">انتخاب موارد پایش</string>
 <string name="watch_removed_highlights">%1$d هایلایت حذف شد</string>
 <string name="saved_all">همهٔ ذخیره‌شده‌ها</string>
-    <string name="err_public_access_blocked">اینستاگرام دادهٔ عمومی درخواستی را روی اتصال مهمان برنگرداند. از حساب واردشدهٔ شما به‌عنوان جایگزین استفاده نشد. بعداً دوباره امتحان کنید؛ مشخصات دریافت‌شدهٔ پروفایل همچنان نمایش داده می‌شود.</string>
+    <string name="err_public_access_blocked">دادهٔ درخواستی بارگیری نشد. دوباره امتحان کنید.</string>
     <string name="profile_posts">پست</string>
     <string name="profile_followers">دنبال‌کننده</string>
     <string name="profile_following">دنبال‌شونده</string>
