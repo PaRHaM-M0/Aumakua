@@ -76,12 +76,12 @@ fun FavoriteCategoriesDialog(repository: FavoritesRepository, profile: Favorites
             }
         }
     }
-    if (create) AlertDialog(onDismissRequest = { create = false }, title = { Text(stringResource(R.string.category_new)) },
+    if (create) AlertDialog(onDismissRequest = { create = false; if (profile == null) onDismiss() }, title = { Text(stringResource(R.string.category_new)) },
         text = { OutlinedTextField(name, { name = it.take(60) }, singleLine = true, label = { Text(stringResource(R.string.category_name)) }, modifier = Modifier.testTag("category-name")) },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
+        confirmButton = { TextButton(enabled = name.isNotBlank() && snapshot.categories.size < 200, onClick = {
             val id = repository.createCategory(name)
             if (profile != null) repository.setCategory(profile, id, true)
-            name = ""; create = false
+            name = ""; create = false; if (profile == null) onDismiss()
         }, modifier = Modifier.testTag("category-save")) { Text(stringResource(R.string.save)) } },
-        dismissButton = { TextButton({ create = false }) { Text(stringResource(R.string.cancel)) } })
+        dismissButton = { TextButton({ create = false; if (profile == null) onDismiss() }) { Text(stringResource(R.string.cancel)) } })
 }

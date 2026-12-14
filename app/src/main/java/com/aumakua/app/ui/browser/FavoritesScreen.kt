@@ -37,7 +37,7 @@ fun FavoritesScreen(container: AppContainer, onBack: () -> Unit, onProfile: (Str
     var manager by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(container.settings.favoritesSort) }
     val profiles = remember(snapshot, category, sort) {
-        FavoritesRepository.sorted(snapshot.profiles.filter { category == null || category in it.categories }, sort)
+        FavoritesRepository.sorted(snapshot.profiles.filter { category == null || category in it.categories }, sort, category)
     }
     if (manager) FavoriteCategoriesDialog(container.favorites, null) { manager = false }
     val sortLabels = listOf(R.string.sort_newest, R.string.sort_oldest, R.string.sort_az, R.string.sort_za)

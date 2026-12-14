@@ -400,4 +400,6 @@
     <string name="backup_done">Done</string>
     <string name="backup_failed">Could not read or save this backup.</string>
     <string name="backup_replace">Replace settings, %1$d profiles and %2$d categories?</string>
+    <string name="access_account">Account</string>
+    <string name="access_guest">Guest</string>
 </resources>

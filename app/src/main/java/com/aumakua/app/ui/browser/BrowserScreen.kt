@@ -229,6 +229,14 @@ fun BrowserScreen(
     }
 
 
+    var accountChoice by remember { mutableStateOf(false) }
+    if (accountChoice) com.aumakua.app.ui.login.LoginAccessChoice(onUseAccount = {
+        container.settings.publicAccountUserId = container.session.userId()
+        accountChoice = false; fetch(tab)
+    }, onKeepGuest = {
+        container.settings.publicAccountUserId = null
+        accountChoice = false; fetch(tab)
+    })
     var categoriesOpen by remember { mutableStateOf(false) }
     if (categoriesOpen) profile?.let { p ->
         com.aumakua.app.ui.components.FavoriteCategoriesDialog(container.favorites,
@@ -299,7 +307,11 @@ fun BrowserScreen(
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(container.session.username().orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                    Text(container.session.username().orEmpty(), Modifier.weight(1f), maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
+                    FilterChip(selected = container.publicAccountMode(), onClick = { accountChoice = true }, enabled = !busy,
+                        label = { Text(stringResource(if (container.publicAccountMode()) R.string.access_account else R.string.access_guest)) },
+                        modifier = Modifier.testTag("profile-access-mode"))
                     TextButton(onClick = { confirmLogout = true }) { Text(stringResource(R.string.login_logout)) }
                 }
 

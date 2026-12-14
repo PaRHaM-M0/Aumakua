@@ -400,4 +400,6 @@
     <string name="backup_done">انجام شد</string>
     <string name="backup_failed">خواندن یا ذخیرهٔ پشتیبان ممکن نشد.</string>
     <string name="backup_replace">جایگزینی تنظیمات، %1$d پروفایل و %2$d دسته؟</string>
+    <string name="access_account">حساب</string>
+    <string name="access_guest">مهمان</string>
 </resources>

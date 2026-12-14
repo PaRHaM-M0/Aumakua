@@ -85,9 +85,9 @@ class FavoritesRepository(context: Context) {
     fun export(): JSONObject = encode(mutable.value)
 
     companion object {
-        fun sorted(profiles: List<Profile>, sort: Sort): List<Profile> = when (sort) {
-            Sort.NEWEST -> profiles.sortedByDescending { it.addedAt }
-            Sort.OLDEST -> profiles.sortedBy { it.addedAt }
+        fun sorted(profiles: List<Profile>, sort: Sort, category: String? = null): List<Profile> = when (sort) {
+            Sort.NEWEST -> profiles.sortedByDescending { category?.let { id -> it.categoryAddedAt[id] } ?: it.addedAt }
+            Sort.OLDEST -> profiles.sortedBy { category?.let { id -> it.categoryAddedAt[id] } ?: it.addedAt }
             Sort.AZ -> profiles.sortedBy { it.username.lowercase(Locale.ROOT) }
             Sort.ZA -> profiles.sortedByDescending { it.username.lowercase(Locale.ROOT) }
         }

@@ -33,6 +33,12 @@ class PersonalizationBackupTest {
         )
         for (root in bad) try { PersonalizationBackup.prepare(root.toString()); fail("Invalid backup accepted") } catch (_: IllegalArgumentException) { }
     }
+    @Test fun categorySortUsesMembershipDateRatherThanOriginalFavoriteDate() {
+        val a = FavoritesRepository.Profile("alpha", "A", null, 1, setOf("one"), mapOf("one" to 50))
+        val b = FavoritesRepository.Profile("beta", "B", null, 40, setOf("one"), mapOf("one" to 45))
+        assertEquals("beta", FavoritesRepository.sorted(listOf(a, b), FavoritesRepository.Sort.NEWEST).first().username)
+        assertEquals("alpha", FavoritesRepository.sorted(listOf(a, b), FavoritesRepository.Sort.NEWEST, "one").first().username)
+    }
     @Test fun settingsValidatorExcludesConsentAndIdentity() {
         SettingsRepository.validatePersonalization(settings())
         try { SettingsRepository.validatePersonalization(settings().put("public_account_user_id", "123")); fail() } catch (_: IllegalArgumentException) { }
