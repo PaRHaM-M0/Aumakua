@@ -96,14 +96,17 @@ class CompactMediaControlsTest {
         val original = instrumentation.uiAutomation.takeScreenshot()!!
         val small = android.graphics.Bitmap.createScaledBitmap(original, 360, original.height * 360 / original.width, true)
         val filename = "$name-${android.os.Build.VERSION.SDK_INT}-LIGHT.jpg"
-        val file = java.io.File(instrumentation.targetContext.cacheDir, filename)
+        val directory = requireNotNull(instrumentation.targetContext.getExternalFilesDir("smoke"))
+        check(directory.isDirectory || directory.mkdirs())
+        val file = java.io.File(directory, filename)
         try {
             file.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, it) }
             instrumentation.uiAutomation.executeShellCommand("mkdir -p /data/local/tmp/aumakua-smoke").use {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
             }
-            instrumentation.uiAutomation.executeShellCommand("cp ${file.absolutePath} /data/local/tmp/aumakua-smoke/$filename").use {
-                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+            instrumentation.uiAutomation.executeShellCommand("cp ${file.absolutePath} /data/local/tmp/aumakua-smoke/$filename && echo copied").use {
+                val output = android.os.ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().readText()
+                assertTrue("Offline screenshot could not be preserved: $output", output.contains("copied"))
             }
         } finally { small.recycle(); original.recycle(); file.delete() }
     }
