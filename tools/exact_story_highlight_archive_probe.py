@@ -16,11 +16,15 @@ from anonymous_story_browser_probe import media_probe
 
 BASE = 'https://storynavigation.com'
 WANTED = '4051165640632907614'
+# Completed exact collection, plus explicit empty responses in run49295219786.
+# Never request these again while examining the remaining archive entries.
+ALREADY_INSPECTED = {'17924033100182948', '18445143160131672', '18149629162594703',
+                     '18124132405851334', '18066523676525539', '18024869876738900'}
 
 
 def main():
     result = {'sample': 'exact-nealsoltani-public-highlight-archive', 'account_login_verified': False}
-    deadline = time.monotonic() + 100
+    deadline = time.monotonic() + 180
     opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     def request(path, payload=None, csrf=None):
         headers = {'User-Agent': 'Mozilla/5.0', 'Origin': BASE, 'Referer': BASE + '/', 'Accept': 'application/json,text/html'}
@@ -51,7 +55,7 @@ def main():
         csrf = re.search(r'<meta\s+name=[\"\']csrf-token[\"\']\s+content=[\"\']([^\"\']+)', page).group(1)
         tray = json.loads(request('/mystorysaver-data/get-user-highlights', {'userName': 'nealsoltani', 'userId': owner}, csrf))
         if not isinstance(tray, list): raise ValueError('tray-schema')
-        result.update(tray_count=len(tray), attempted_collections=0, scanned_collections=0, scanned_items=0, exact_matches=0, empty_collections=[])
+        result.update(tray_count=len(tray), previously_inspected=0, attempted_collections=0, scanned_collections=0, scanned_items=0, exact_matches=0, empty_collections=[])
         matches = []
         for highlight in tray[:20]:
             if not isinstance(highlight, dict): raise ValueError('tray-item')
@@ -59,6 +63,9 @@ def main():
             if 'user_id' in highlight and str(highlight['user_id']) != owner: raise ValueError('tray-owner-id')
             reel = str(highlight.get('id', '')).removeprefix('highlight:')
             if not re.fullmatch(r'\d{1,24}', reel): raise ValueError('tray-id')
+            if reel in ALREADY_INSPECTED:
+                result['previously_inspected'] += 1
+                continue
             raw_items = request('/mystorysaver-data/get-highlight-stories', {'highlightId': highlight['id']}, csrf)
             result['attempted_collections'] += 1
             if not raw_items.strip():
@@ -72,7 +79,7 @@ def main():
                 poster = decode(item.get('thumbnailUrl'))
                 if identity(poster) == WANTED:
                     matches.append((reel, decode(item.get('videoUrl')) if item.get('type') == 'video' else poster))
-        result.update(result='archive-inspected', exact_matches=len(matches), scan_complete=result['attempted_collections'] == len(tray),
+        result.update(result='archive-inspected', exact_matches=len(matches), scan_complete=result['attempted_collections'] + result['previously_inspected'] == len(tray),
             matching_highlights=[reel for reel, _ in matches])
         if len(matches) == 1: result['exact_transfer'] = media_probe(matches[0][1])
     except urllib.error.HTTPError as error: result.update(result='http-refusal-stopped', http=error.code)
