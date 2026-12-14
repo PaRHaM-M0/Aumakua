@@ -53,6 +53,10 @@ internal object BrowserLoginVerifier {
                         try { visit(JSON.parse(text),0); } catch (_) {}
                     }
                     const polaris=modules.PolarisViewer;
+                    if (polaris && polaris.id && polaris.data && polaris.data.id && String(polaris.id)!==String(polaris.data.id)) {
+                        window[key]=JSON.stringify({status:401,body:'{}',authenticatedUsername:null});
+                        return;
+                    }
                     let viewer=polaris && polaris.data && Object.assign({},polaris.data,{id:polaris.data.id || polaris.id});
                     if (!viewer && modules.XIGSharedData && typeof modules.XIGSharedData.raw === 'string') {
                         try { const shared=JSON.parse(modules.XIGSharedData.raw); viewer=shared.config && shared.config.viewer; } catch (_) {}

@@ -41,6 +41,9 @@ class BrowserLoginVerifierTest {
     @Test fun namedViewerCannotAuthenticateDifferentCookieAccount() = verifyFixture(false, 200, "456", com.aumakua.app.core.AppError.LoginRequired, viewerModule = "json")
     @Test fun arbitraryProfileDataDoesNotProveActingViewer() = verifyFixture(false, 200, "123", viewerModule = "untrusted")
 
+    @Test fun conflictingNamedViewerIdsCannotAuthenticate() = verifyFixture(false, 200, "123", com.aumakua.app.core.AppError.LoginRequired, viewerModule = "conflict")
+    @Test fun topLevelNamedViewerIdIsSupported() = verifyFixture(false, 200, "123", viewerModule = "top")
+
     private fun verifyFixture(tokens: Boolean, status: Int, id: String, expectedError: com.aumakua.app.core.AppError? = null,
                               currentStatus: Int = 200, formOnly: Boolean = false, profileUsername: String = "sample", viewerModule: String = "") {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -70,6 +73,8 @@ class BrowserLoginVerifierTest {
                         }
                     }
                     val module = when (viewerModule) {
+                        "conflict" -> """<script>window.require=function(n){if(n==='PolarisViewer')return {id:'456',data:{id:'$id',username:'sample'}};throw Error('absent');};</script>"""
+                        "top" -> """<script>window.require=function(n){if(n==='PolarisViewer')return {id:'$id',data:{username:'sample'}};throw Error('absent');};</script>"""
                         "runtime" -> """<script>window.require=function(n){if(n==='PolarisViewer')return {data:{id:'$id',username:'sample'}};throw Error('absent');};</script>"""
                         "json" -> """<script type="application/json">{"require":[["ScheduledServerJS",[],{"__bbox":{"define":[["PolarisViewer",[],{"data":{"id":"$id","username":"sample"}},123]]}}]]}</script>"""
                         "untrusted" -> """<script type="application/json">{"data":{"user":{"id":"456","username":"someone_else"}}}</script>"""
@@ -84,13 +89,13 @@ class BrowserLoginVerifierTest {
                 val profile = try {
                     runBlocking { withContext(Dispatchers.Main) { BrowserLoginVerifier.verify(browser, "123") } }
                 } catch (e: com.aumakua.app.core.AppError) {
-                    if (expectedError != null) { assertEquals(expectedError, e); assertEquals(if (viewerModule in listOf("runtime", "json")) 0 else if (formOnly || currentStatus in listOf(404, 405)) 2 else 1, calls.get()); return }
+                    if (expectedError != null) { assertEquals(expectedError, e); assertEquals(if (viewerModule in listOf("runtime", "json", "conflict", "top")) 0 else if (formOnly || currentStatus in listOf(404, 405)) 2 else 1, calls.get()); return }
                     throw AssertionError("Browser verification failed: ${e.messageKey}; stage=${(e as? com.aumakua.app.core.AppError.PublicAccessBlocked)?.stage}; intercepted=${calls.get()}")
                 }
                 assertNull("Expected verifier to reject this candidate", expectedError)
                 assertEquals("sample", profile.username)
                 assertFalse(profile.privacyKnown)
-                assertEquals(if (viewerModule in listOf("runtime", "json")) 0 else if (formOnly || currentStatus in listOf(404, 405)) 2 else 1, calls.get())
+                assertEquals(if (viewerModule in listOf("runtime", "json", "conflict", "top")) 0 else if (formOnly || currentStatus in listOf(404, 405)) 2 else 1, calls.get())
             } finally { scenario.onActivity { browser.destroy() } }
         }
     }
