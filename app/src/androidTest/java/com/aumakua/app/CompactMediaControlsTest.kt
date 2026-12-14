@@ -55,7 +55,7 @@ class CompactMediaControlsTest {
                 var open by remember { mutableStateOf(true) }
                 if (open) AvatarPreviewDialog(null, { closes++; open = false }, {}, true)
             } } }
-            compose.onNodeWithTag("avatar-dialog-image").performTouchInput { click(center) }
+            compose.onNodeWithTag("avatar-dialog-image", useUnmergedTree = true).performTouchInput { click(center) }
             compose.onNodeWithTag("avatar-dialog").assertExists()
             compose.onNodeWithTag("avatar-backdrop").performTouchInput { click(androidx.compose.ui.geometry.Offset(1f, 1f)) }
             compose.onNodeWithTag("avatar-dialog").assertDoesNotExist()
@@ -72,7 +72,7 @@ class CompactMediaControlsTest {
                 if (open) AvatarPreviewDialog(null, { closes++; open = false }, { downloads++ }, true)
             } } }
             val dialog = compose.onNodeWithTag("avatar-dialog").fetchSemanticsNode().boundsInRoot
-            val image = compose.onNodeWithTag("avatar-dialog-image").fetchSemanticsNode().boundsInRoot
+            val image = compose.onNodeWithTag("avatar-dialog-image", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val download = compose.onNodeWithTag("avatar-dialog-download").fetchSemanticsNode().boundsInRoot
             val close = compose.onNodeWithTag("avatar-dialog-close").fetchSemanticsNode().boundsInRoot
             assertEquals(dialog.center.x, image.center.x, 1f)

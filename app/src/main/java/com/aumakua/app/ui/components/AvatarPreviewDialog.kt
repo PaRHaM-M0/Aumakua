@@ -26,10 +26,11 @@ fun AvatarPreviewDialog(imageUrl: String?, onDismiss: () -> Unit, onDownload: ()
                         downloadEnabled: Boolean) {
     Dialog(onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = true)) {
-        Box(Modifier.fillMaxSize().testTag("avatar-backdrop").clickable(
+        BoxWithConstraints(Modifier.fillMaxSize().testTag("avatar-backdrop").clickable(
             interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
             contentAlignment = Alignment.Center) {
-        Surface(Modifier.padding(12.dp).widthIn(max = 560.dp).fillMaxWidth().testTag("avatar-dialog").clickable(
+        val contentWidth = minOf(maxWidth - 24.dp, maxHeight - 72.dp, 560.dp).coerceAtLeast(0.dp)
+        Surface(Modifier.width(contentWidth).testTag("avatar-dialog").clickable(
                 interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
             shape = RoundedCornerShape(12.dp)) {
             Column(Modifier.padding(4.dp)) {

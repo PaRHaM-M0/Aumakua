@@ -105,7 +105,7 @@ class InstagramLoginActivity : ComponentActivity() {
         lastFailureCode = null
         val view = LoginWebViews.create(this, desktop,
             onLoading = { progress.visibility = if (it) View.VISIBLE else View.GONE },
-            onError = { showError(R.string.error_network) },
+            onError = { showError(if (lastFailureCode == "http:429") R.string.err_rate_limited else R.string.error_network) },
             onSessionDetected = { vm.onCookiesDetected(it) },
             onFailureCode = { lastFailureCode = it })
         // Explicit software rendering avoids device-specific black hardware surfaces.
