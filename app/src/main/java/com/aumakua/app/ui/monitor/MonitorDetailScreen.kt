@@ -625,6 +625,8 @@ private fun HighlightItemsDialog(
                 } else if (list.isEmpty()) {
                     Text(stringResource(R.string.empty_generic))
                 } else {
+                    com.aumakua.app.ui.components.SelectionActions(
+                        { selected = list.indices.toSet() }, { selected = emptySet() }, selected.isNotEmpty())
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
                         modifier = Modifier
@@ -647,9 +649,6 @@ private fun HighlightItemsDialog(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        com.aumakua.app.ui.components.SelectionActions(
-                            { selected = list.indices.toSet() }, { selected = emptySet() },
-                            selected.isNotEmpty(), modifier = Modifier.weight(1f))
                         Button(
                             onClick = {
                                 val chosen = selected.sorted().mapNotNull { list.getOrNull(it) }
