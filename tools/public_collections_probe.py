@@ -107,6 +107,19 @@ def main():
                 routes.update(re.findall(r'[\"\'](/(?:api/|profile/|process|ajax)[a-zA-Z0-9_./-]{0,100})[\"\']', script))
             result['same_origin_scripts'] = script_paths
             result['public_routes'] = sorted(routes)
+            if name == 'snapinsta-exact-story':
+                result['target_numeric_id_in_html'] = bool(re.search(r'(?<!\d)4051471733541466264(?!\d)', html))
+                result['media_owner_values'] = [a['data-media-owner'] for _, a in attrs if re.fullmatch(r'[A-Za-z0-9_.]{1,50}', a.get('data-media-owner', ''))]
+                playback = [a.get('data-playback-url', '') for _, a in attrs if a.get('data-profile-play') == 'video']
+                result['video_count'] = len(playback)
+                if playback:
+                    target = urllib.parse.urlsplit(playback[0])
+                    host = target.hostname or ''
+                    if target.scheme == 'https' and not target.username and not target.password and not target.port and any(host == h or host.endswith('.' + h) for h in ('cdninstagram.com', 'fbcdn.net')):
+                        with opener.open(urllib.request.Request(playback[0], headers={'Range': 'bytes=0-65535', 'Referer': 'https://snapinsta.im/'}), timeout=18) as response:
+                            prefix = response.read(65536)
+                            result['media_probe'] = 'mp4-prefix-only' if prefix[4:8] == b'ftyp' else 'not-mp4-prefix'
+                            result['media_prefix_bytes'] = len(prefix)
             if name == 'snapinsta-profile':
                 viewers = [a for _, a in attrs if a.get('data-viewer-username', '').lower() == 'realrudyreyes']
                 if len(viewers) != 1:
@@ -116,7 +129,9 @@ def main():
                     raise ValueError('missing-public-viewer-session')
                 # The site's reviewed profile-viewer script uses this exact public form.
                 # Session is provider-issued, ephemeral and never printed or persisted.
-                for section, highlight_id in [('stories', ''), ('highlight', '18149629162594703')]:
+                tray_ids = list(dict.fromkeys(a['data-highlight-id'] for _, a in attrs if re.fullmatch(r'\d{1,24}', a.get('data-highlight-id', ''))))
+                result['highlight_ids'] = tray_ids
+                for section, highlight_id in [('stories', ''), ('highlight', tray_ids[0] if tray_ids else '18149629162594703')]:
                     section_body, _ = request('https://snapinsta.im/viewer-api', {
                         'username': 'realrudyreyes', 'session': session, 'section': section,
                         'highlightId': highlight_id, 'cursor': '', 'locale': 'en', 'format': 'html',
