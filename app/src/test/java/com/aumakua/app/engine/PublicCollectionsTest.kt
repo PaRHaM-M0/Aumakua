@@ -79,7 +79,40 @@ class PublicCollectionsTest {
             try {
                 PublicCollections(server.url("/").toString().trimEnd('/')).story("realrudyreyes", "4051471733541466264")
                 fail("A tray must never substitute for an exact link")
+            } catch (_: AppError.ExpiredStory) { }
+            // A tray for a different profile stays a hard access refusal, not an expiry claim.
+            server.enqueue(MockResponse().setBody("<div data-viewer-username='someone_else'></div>"))
+            try {
+                PublicCollections(server.url("/").toString().trimEnd('/')).story("realrudyreyes", "4051471733541466264")
+                fail("A foreign tray must never substitute for an exact link")
             } catch (_: AppError.PublicAccessBlocked) { }
+        }
+    }
+    @Test fun exactStoryGoneAtProviderReportsExpiredNotGenericBlock() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(404))
+            try {
+                PublicCollections(server.url("/").toString().trimEnd('/')).story("nealsoltani", "4051165640632907614")
+                fail("A vanished story must be reported as expired")
+            } catch (_: AppError.ExpiredStory) { }
+        }
+    }
+    @Test fun storiesSurviveHighlightTrayPaginationFailure() {
+        MockWebServer().use { server ->
+            val profile = """<section data-viewer-username="realrudyreyes" data-viewer-session="PUBLIC_EPHEMERAL">""" +
+                """<div data-profile-section="stories">$card</div>""" +
+                """<button data-highlight-id="1">One</button>""" +
+                """<button data-profile-load="highlights" data-profile-cursor="next"></button></section>"""
+            server.enqueue(MockResponse().setBody(profile))
+            val provider = PublicCollections(server.url("/").toString().trimEnd('/'))
+            // Stories come from the section already returned on the profile page.
+            assertEquals(1, provider.stories("realrudyreyes").size)
+            assertEquals(1, server.requestCount)
+            // Only highlight consumers pay for the tray's section route, and it fails closed.
+            server.enqueue(MockResponse().setResponseCode(503))
+            try { provider.highlights("realrudyreyes"); fail("Tray pagination must fail closed") }
+            catch (_: AppError.PublicAccessBlocked) { }
+            assertEquals(3, server.requestCount)
         }
     }
     @Test fun highlightsUsePublicSessionAndPaginateWithoutCookies() {

@@ -89,23 +89,33 @@ fun SectionCard(
 
 /** Maps a typed error to its localized message. */
 @Composable
-fun errorMessage(error: AppError): String = stringResource(
-    when (error.messageKey) {
-        "err_invalid_link" -> R.string.err_invalid_link
-        "err_private" -> R.string.err_private
-        "err_deleted" -> R.string.err_deleted
-        "err_not_found" -> R.string.err_not_found
-        "err_login_required" -> R.string.err_login_required
-        "err_external_access_blocked" -> R.string.external_access_error
-        "err_public_access_blocked" -> if ((error as? AppError.PublicAccessBlocked)?.stage == "highlight-owner-required-for-account")
-            R.string.account_highlight_owner_required else R.string.err_public_access_blocked
-        "err_rate_limited" -> R.string.err_rate_limited
-        "err_expired_story" -> R.string.err_expired_story
-        "login_challenge" -> R.string.login_challenge
-        "error_network" -> R.string.error_network
-        else -> R.string.err_unknown
-    },
-)
+fun errorMessage(error: AppError): String {
+    val base = stringResource(
+        when (error.messageKey) {
+            "err_invalid_link" -> R.string.err_invalid_link
+            "err_private" -> R.string.err_private
+            "err_deleted" -> R.string.err_deleted
+            "err_not_found" -> R.string.err_not_found
+            "err_login_required" -> R.string.err_login_required
+            "err_external_access_blocked" -> R.string.external_access_error
+            "err_public_access_blocked" -> if ((error as? AppError.PublicAccessBlocked)?.stage == "highlight-owner-required-for-account")
+                R.string.account_highlight_owner_required else R.string.err_public_access_blocked
+            "err_rate_limited" -> R.string.err_rate_limited
+            "err_expired_story" -> R.string.err_expired_story
+            "login_challenge" -> R.string.login_challenge
+            "error_network" -> R.string.error_network
+            else -> R.string.err_unknown
+        },
+    )
+    // Surface the internal stage next to the localized sentence so a report or
+    // screenshot identifies the exact refusal instead of only the generic text.
+    val stage = when (error) {
+        is AppError.PublicAccessBlocked -> error.stage
+        is AppError.ExternalAccessBlocked -> error.stage
+        else -> null
+    }
+    return if (stage.isNullOrBlank()) base else "$base\n[$stage]"
+}
 
 /** Localized status label for download states. */
 @Composable

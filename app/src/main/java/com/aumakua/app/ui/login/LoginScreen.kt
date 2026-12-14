@@ -343,6 +343,16 @@ private fun InstagramLoginWebView(
         modifier = modifier,
         factory = { context ->
             WebView(context).apply {
+                // A WebView created without layout params is measured wrap-content
+                // inside Compose's AndroidView: it then derives its own height from
+                // the page, where Instagram's login screen sized by 100vh/100dvh
+                // resolves to 0 and lays the whole form into a 0px box — logo only,
+                // then a black shell. Pin the view to the space the Modifier already
+                // reserved so the viewport has a real height.
+                layoutParams = android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                )
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW

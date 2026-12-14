@@ -455,10 +455,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             throw AppError.InvalidLink("highlight-username")
         val knownOwner = usernameHint ?: highlightOwners[highlightId]
         if (!session.isLoggedIn()) {
-            val provider = PublicCollections()
-            val (username, items) = if (knownOwner != null)
-                knownOwner to provider.highlight(knownOwner, highlightId)
-                else "" to StoryNavigation().highlight(highlightId)
+            val (username, items) = guestHighlight(highlightId, knownOwner)
             // ownerHint is only URL metadata, not account permission or verified attribution.
             // Request the exact collection; never replace it with a different tray entry.
             return items.map { item -> storyAsPost(username, item).copy(type = PostType.HIGHLIGHT,
@@ -625,4 +622,30 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         }
         return NotesParser.snapshot(JSONObject(body), userId)
     }
+}
+
+/** Guest resolution of one exact highlight collection.
+ * When the profile owner is known the owner-scoped public section route runs
+ * first; a refusal or transport failure of that route falls back to the
+ * independent reviewed provider instead of leaving the collection unopenable
+ * (the section route has been observed returning 502/503 while the exact
+ * highlight is still available elsewhere). Both routes request this exact
+ * collection — never a different tray entry — and the fallback returns no
+ * fabricated owner identity. */
+internal fun guestHighlight(
+    highlightId: String,
+    knownOwner: String?,
+    provider: PublicCollections = PublicCollections(),
+    navigation: StoryNavigation = StoryNavigation(),
+): Pair<String, List<SessionApi.StoryItem>> {
+    if (knownOwner != null) {
+        try {
+            return knownOwner to provider.highlight(knownOwner, highlightId)
+        } catch (_: AppError) {
+            // Independent provider below requests the same exact collection.
+        } catch (_: IOException) {
+            // Independent provider below requests the same exact collection.
+        }
+    }
+    return "" to navigation.highlight(highlightId)
 }

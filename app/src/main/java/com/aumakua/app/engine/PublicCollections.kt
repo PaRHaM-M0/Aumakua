@@ -63,7 +63,7 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
             }.distinctBy { it.mediaId }
         }
     }
-    private data class Viewer(val username: String, val session: String, val highlights: List<SessionApi.Highlight>, val initialStories: org.jsoup.nodes.Element?)
+    private data class Viewer(val username: String, val session: String, val initialHighlights: List<SessionApi.Highlight>, val initialStories: org.jsoup.nodes.Element?, val root: org.jsoup.nodes.Element)
     private fun exchange(path: String, fields: Map<String, String>, allowBusyRetry: Boolean = true): String {
         val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
         val req = Request.Builder().url(base + path).post(form).header("User-Agent", Http.WEB_USER_AGENT)
@@ -107,14 +107,23 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
         val root = roots.first()!!
         val session = root.attr("data-viewer-session")
         if (session.length !in 1..8192) throw AppError.PublicAccessBlocked("collections-session")
-        fun parseHighlights(page: org.jsoup.nodes.Element) = page.select("[data-highlight-id]").map { node ->
+        return Viewer(username, session, parseHighlights(root), root.selectFirst("[data-profile-section=stories]"), root)
+    }
+
+    private fun parseHighlights(page: org.jsoup.nodes.Element): List<SessionApi.Highlight> =
+        page.select("[data-highlight-id]").map { node ->
             val id = node.attr("data-highlight-id")
             if (!id.matches(Regex("[0-9]{1,24}"))) throw AppError.PublicAccessBlocked("collections-highlight-id")
             SessionApi.Highlight(id, node.text().trim(), node.selectFirst("img")?.let { preview(it.attr("src")) }, 0)
         }.distinctBy { it.id }
-        val highlights = parseHighlights(root).associateBy { it.id }.toMutableMap()
+
+    /** Exhaust the highlight tray's explicit cursors. Only highlight consumers
+     * pay this cost: profile stories come from the section already returned on
+     * the profile page, so a tray/page failure must not take them down too. */
+    private fun tray(viewer: Viewer): List<SessionApi.Highlight> {
+        val highlights = viewer.initialHighlights.associateBy { it.id }.toMutableMap()
         if (highlights.size > 500) throw AppError.PublicAccessBlocked("collections-size")
-        var page: org.jsoup.nodes.Element = root
+        var page: org.jsoup.nodes.Element = viewer.root
         val cursors = mutableSetOf<String>()
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(100)
         while (true) {
@@ -124,17 +133,17 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
             if (next.size != 1 || !cursors.add(next.single()) || cursors.size > 25 || next.single().length > 8192)
                 throw AppError.PublicAccessBlocked("collections-tray-pagination")
             if (System.nanoTime() > deadline) throw AppError.Network
-            val json = JSONObject(exchange("/viewer-api", mapOf("username" to username,
-                "session" to session, "section" to "highlights", "highlightId" to "",
+            val json = JSONObject(exchange("/viewer-api", mapOf("username" to viewer.username,
+                "session" to viewer.session, "section" to "highlights", "highlightId" to "",
                 "cursor" to next.single(), "locale" to "en", "format" to "html")))
             if (!json.has("html")) throw AppError.PublicAccessBlocked("collections-tray-payload")
             page = Jsoup.parse(json.getString("html"))
             parseHighlights(page).forEach { highlights[it.id] = it }
             if (highlights.size > 500) throw AppError.PublicAccessBlocked("collections-size")
         }
-        return Viewer(username, session, highlights.values.toList(), root.selectFirst("[data-profile-section=stories]"))
+        return highlights.values.toList()
     }
-    fun highlights(username: String): List<SessionApi.Highlight> = viewer(username).highlights
+    fun highlights(username: String): List<SessionApi.Highlight> = tray(viewer(username))
 
     fun highlight(username: String, id: String): List<SessionApi.StoryItem> {
         return collection(username, "highlight", id)
@@ -144,7 +153,7 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
 
     private fun collection(username: String, section: String, id: String): List<SessionApi.StoryItem> {
         val viewer = viewer(username)
-        if (section == "highlight" && viewer.highlights.none { it.id == id }) throw AppError.NotFound
+        if (section == "highlight" && tray(viewer).none { it.id == id }) throw AppError.NotFound
         val out = linkedMapOf<String, SessionApi.StoryItem>()
         val cursors = mutableSetOf<String>()
         var cursor = ""
@@ -198,8 +207,21 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
     fun story(username: String, id: String): SessionApi.StoryItem {
         if (LinkParser.looksLikeUsername(username) != username || !id.matches(Regex("[0-9]{1,24}")))
             throw AppError.InvalidLink("collections-story")
-        val doc = process("https://www.instagram.com/stories/$username/$id/")
-        if (doc.select("[data-viewer-username]").isNotEmpty()) throw AppError.PublicAccessBlocked("collections-unscoped-story")
+        val doc = try {
+            process("https://www.instagram.com/stories/$username/$id/")
+        } catch (error: AppError.PublicAccessBlocked) {
+            // The provider's story endpoint reports a vanished link as HTTP 404.
+            if (error.stage == "collections-http-404") throw AppError.ExpiredStory
+            throw error
+        }
+        if (doc.select("[data-viewer-username]").isNotEmpty()) {
+            // The provider resolved the profile but not this media: the story is
+            // no longer publicly retrievable (expired or removed). Never let the
+            // tray substitute for the exact link, but report the real reason.
+            val resolved = doc.selectFirst("[data-viewer-username]")?.attr("data-viewer-username")
+            if (resolved.equals(username, true)) throw AppError.ExpiredStory
+            throw AppError.PublicAccessBlocked("collections-unscoped-story")
+        }
         val owners = doc.select("[data-media-owner]").map { it.attr("data-media-owner") }.distinct()
         if (owners.size != 1 || !owners.single().equals(username, true)) throw AppError.PublicAccessBlocked("collections-owner")
         val items = items(doc)
