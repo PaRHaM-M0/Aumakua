@@ -46,9 +46,9 @@ class StoryNavigationTest {
             assertEquals(1, server.requestCount)
         }
     }
-    private fun profile(username: String = "nealsoltani", private: Boolean = false) =
+    private fun profile(username: String = "nealsoltani", isPrivate: Boolean = false) =
         "<meta name='csrf-token' content='PUBLIC_CSRF'><div v-bind:user-info-prop='" +
-            JSONObject().put("id", "1428711664").put("username", username).put("isPrivate", private) + "'></div>"
+            JSONObject().put("id", "1428711664").put("username", username).put("isPrivate", isPrivate) + "'></div>"
 
     private fun stories() = JSONObject().put("lastStories", playlist().also {
         it.getJSONObject(0).put("id", "4051165640632907614_1428711664")
@@ -73,7 +73,7 @@ class StoryNavigationTest {
     }
 
     @Test fun mismatchedOrPrivateOwnerStopsBeforeMediaRequest() {
-        for (page in listOf(profile(private = true), profile("another_owner"))) MockWebServer().use { server ->
+        for (page in listOf(profile(isPrivate = true), profile("another_owner"))) MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody(page))
             try { StoryNavigation(server.url("/").toString().trimEnd('/')).stories("nealsoltani"); fail("owner gate") }
             catch (_: AppError.PublicAccessBlocked) { }
