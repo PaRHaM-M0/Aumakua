@@ -1,3 +1,13 @@
+# 3.0.0-beta.28 (code 30) — unified discovery and personal library
+
+- Replace the duplicate signed-in search box with one home input for account lookup and link preview; preserve guest username lookup, signed-in debounced account search, paste and keyboard submission. Full web account search uses the reviewed current PolarisSearchBoxRefetchableQuery contract inside the verified login browser, not the obsolete native search URL.
+- Keep account tray/profile/feed reads in verified same-origin Chromium. Approved account profile feeds provide complete image candidates to the existing decoding/fallback grid pipeline; no username-specific workarounds, native cookie replay, or transport fallback after refusal. Surface the current Account/Guest mode directly on profiles with the existing explicit account consent choice.
+- Add local multi-category favorites: long-press the profile star, select categories immediately, create with +, close with ×. Rounded rows include member counts and an avatar from the earliest membership. No network, image-loading completion or disk fsync is awaited to save a selection; persist only changed profile rows.
+- Favorites title dropdown filters by category. Four persistent sort choices cover newest/oldest and A–Z/Z–A; category date order uses the time added to that category, not the original favorite date.
+- Add versioned JSON personalization export/import through Android document pickers, with size/schema validation and replacement confirmation. Include appearance, language/calendar/timezone, download/notification preferences, favorite sorting, profiles, category memberships and dates. Never export/import cookies, account identity, account-use consent, download payloads or media.
+- Avatar preview downloads stay in place with the existing thin progress-border button, without navigating to Downloads.
+- Advance to 3.0.0-beta.28 at the user's request; code30 / isolated trial b30. Both artifact ZIP and contained phone APK include the version. This is still a feedback beta: real-account request acceptance on the user's phone, the previously unresolved maneliaygani provider failure, and native16KB readiness are not inferred from synthetic fixtures or a successful build.
+
 # 1.2.0-beta.27 (code 29) — slow-network and phone-feedback candidate
 
 - Same-number revision requested by the user: use bundled Damion Regular only for the home application-name wordmark, leaving global typography unchanged.
