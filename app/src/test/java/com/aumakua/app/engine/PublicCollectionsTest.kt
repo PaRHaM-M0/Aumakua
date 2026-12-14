@@ -109,6 +109,7 @@ class PublicCollectionsTest {
             assertEquals(1, provider.stories("realrudyreyes").size)
             assertEquals(1, server.requestCount)
             // Only highlight consumers pay for the tray's section route, and it fails closed.
+            server.enqueue(MockResponse().setBody(profile))
             server.enqueue(MockResponse().setResponseCode(503))
             try { provider.highlights("realrudyreyes"); fail("Tray pagination must fail closed") }
             catch (_: AppError.PublicAccessBlocked) { }
