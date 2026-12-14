@@ -1,3 +1,11 @@
+# 1.2.0-beta.23 (code 25) — isolated phone verification candidate
+
+- Use the verified current public user-page protocol for anonymous profile stories and highlight browsing, keeping Instagram account cookies out of third-party requests and verifying owner/privacy before media access.
+- Recover original highlight item IDs from allowlisted CDN poster cache keys. The supplied highlight17924033100182948 now identifies the exact selected item3970819258341071671 rather than treating a content hash as an original ID.
+- Strict live source5d3b2d0/run49296554319 passed actual profile buttons, direct highlight preview and all28 reported-highlight downloads/Android validation/MediaStore readback on both APIs; API33 passed80/81 tests. Exact nealsoltani4051165640632907614 remains a failing acceptance test; no substitute story is returned.
+- Add a real production Android WebView official-login-form gate, separate from synthetic cookie-capture tests and from actual account authentication. Form rendering passed on API33 in that run but has also encountered upstream/transport refusals. Successful account login must be verified by the account owner, never inferred from the form.
+- Isolated package com.aumakua.app.trial.b25, label Aumakua beta23; does not overwrite beta22 or reuse its stored session. This is a phone-test candidate, not a declaration of complete story/login acceptance.
+
 # 1.2.0-beta.22 (code 24) — real collection UI route corrections; reported new links/login unresolved
 
 - Phone feedback rejects beta21 highlight/profile acceptance. Find and remove stale logged-out highlight login gates in PreviewViewModel and profile access policy; replace the unit assertion that incorrectly required anonymous highlights to log in. Preserve signed-in consent/privacy boundaries.
