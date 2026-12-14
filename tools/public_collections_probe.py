@@ -167,7 +167,14 @@ def main():
                                 result[section + '_media_prefix_bytes'] = len(prefix)
                                 result[section + '_media_content_type'] = response.headers.get_content_type()
         except urllib.error.HTTPError as error:
-            result.update(result='http-refusal', http=error.code)
+            # Refusal headers decide whether a bounded, polite retry is even
+            # protocol-possible (never credentials or session values).
+            result.update(result='http-refusal', http=error.code,
+                retry_after=error.headers.get('Retry-After'),
+                viewer_retry_reason=error.headers.get('X-Viewer-Retry-Reason'),
+                viewer_session_expired=error.headers.get('X-Viewer-Session-Expired'),
+                cf_ray=bool(error.headers.get('CF-RAY')),
+                content_type_header=error.headers.get('Content-Type'))
         except Exception as error:
             result.update(result='transport-or-protocol-unavailable', error_type=type(error).__name__)
         finally:
