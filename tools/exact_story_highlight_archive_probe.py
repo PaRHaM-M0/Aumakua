@@ -51,7 +51,7 @@ def main():
         csrf = re.search(r'<meta\s+name=[\"\']csrf-token[\"\']\s+content=[\"\']([^\"\']+)', page).group(1)
         tray = json.loads(request('/mystorysaver-data/get-user-highlights', {'userName': 'nealsoltani', 'userId': owner}, csrf))
         if not isinstance(tray, list): raise ValueError('tray-schema')
-        result.update(tray_count=len(tray), scanned_collections=0, scanned_items=0, exact_matches=0)
+        result.update(tray_count=len(tray), attempted_collections=0, scanned_collections=0, scanned_items=0, exact_matches=0, empty_collections=[])
         matches = []
         for highlight in tray[:20]:
             if not isinstance(highlight, dict): raise ValueError('tray-item')
@@ -59,7 +59,12 @@ def main():
             if 'user_id' in highlight and str(highlight['user_id']) != owner: raise ValueError('tray-owner-id')
             reel = str(highlight.get('id', '')).removeprefix('highlight:')
             if not re.fullmatch(r'\d{1,24}', reel): raise ValueError('tray-id')
-            items = json.loads(request('/mystorysaver-data/get-highlight-stories', {'highlightId': highlight['id']}, csrf))
+            raw_items = request('/mystorysaver-data/get-highlight-stories', {'highlightId': highlight['id']}, csrf)
+            result['attempted_collections'] += 1
+            if not raw_items.strip():
+                result['empty_collections'].append(reel)
+                continue  # Explicit empty successful response; not a retry or substitute.
+            items = json.loads(raw_items)
             if not isinstance(items, list): raise ValueError('playlist-schema')
             result['scanned_collections'] += 1
             result['scanned_items'] += len(items)
@@ -67,7 +72,7 @@ def main():
                 poster = decode(item.get('thumbnailUrl'))
                 if identity(poster) == WANTED:
                     matches.append((reel, decode(item.get('videoUrl')) if item.get('type') == 'video' else poster))
-        result.update(result='archive-inspected', exact_matches=len(matches), scan_complete=result['scanned_collections'] == len(tray),
+        result.update(result='archive-inspected', exact_matches=len(matches), scan_complete=result['attempted_collections'] == len(tray),
             matching_highlights=[reel for reel, _ in matches])
         if len(matches) == 1: result['exact_transfer'] = media_probe(matches[0][1])
     except urllib.error.HTTPError as error: result.update(result='http-refusal-stopped', http=error.code)
