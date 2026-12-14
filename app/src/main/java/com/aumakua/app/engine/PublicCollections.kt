@@ -192,9 +192,8 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
         return owners.single() to items
     }
 
-    /** Exact-link extraction, never a tray fallback. Require one media result and matching owner.
-     * The response is scoped to the requested link; provider does not independently echo its numeric ID.
-     */
+    /** Exact-link extraction requires independent numeric item evidence, not just
+     * an owner-scoped single card (which could be a stale/current substitute). */
     fun story(username: String, id: String): SessionApi.StoryItem {
         if (LinkParser.looksLikeUsername(username) != username || !id.matches(Regex("[0-9]{1,24}")))
             throw AppError.InvalidLink("collections-story")
@@ -204,6 +203,11 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
         if (owners.size != 1 || !owners.single().equals(username, true)) throw AppError.PublicAccessBlocked("collections-owner")
         val items = items(doc)
         if (items.size != 1) throw AppError.PublicAccessBlocked("collections-ambiguous-story")
-        return items.single().copy(mediaId = id, providerKey = null)
+        val item = items.single()
+        val original = StoryNavigation.originalMediaId(item.imageUrl.orEmpty())
+        val echoed = doc.select("[data-story-id]").map { it.attr("data-story-id").substringBefore('_') }.distinct()
+        if ((original != null && original != id) || (echoed.isNotEmpty() && echoed != listOf(id)) ||
+            (original == null && echoed != listOf(id))) throw AppError.PublicAccessBlocked("collections-story-identity")
+        return item.copy(mediaId = id, providerKey = null)
     }
 }

@@ -66,9 +66,17 @@ class PublicCollectionsTest {
         assertNotNull(first.providerKey)
         assertTrue(first.isVideo)
     }
-    @Test fun exactLinkRequiresSingleOwnerScopedMediaNotProfileTray() {
+    @Test fun exactLinkRejectsAnOwnerScopedCardWithoutNumericIdentityProof() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("<section data-media-owner='realrudyreyes'>$card</section>"))
+            try { PublicCollections(server.url("/").toString().trimEnd('/')).story("realrudyreyes", "4051471733541466264"); fail("Cannot stamp a requested ID onto an unidentified card") }
+            catch (error: AppError.PublicAccessBlocked) { assertEquals("collections-story-identity", error.stage) }
+        }
+    }
+
+    @Test fun exactLinkRequiresSingleOwnerScopedMediaNotProfileTray() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("<section data-media-owner='realrudyreyes' data-story-id='4051471733541466264'>$card</section>"))
             val result = PublicCollections(server.url("/").toString().trimEnd('/')).story("realrudyreyes", "4051471733541466264")
             assertEquals("4051471733541466264", result.mediaId)
             val request = server.takeRequest()
