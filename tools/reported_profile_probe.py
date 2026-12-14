@@ -1,0 +1,66 @@
+"""Bounded schema checks for user-reported public links. No account cookies or secrets.
+Site-issued CSRF cookies stay in this origin's in-memory jar. Never logs bodies/media URLs.
+"""
+import http.cookiejar
+import json
+import re
+import urllib.request
+import urllib.error
+from html.parser import HTMLParser
+from exact_targets_probe import NoRedirect
+
+BASE = 'https://storynavigation.com'
+USER = 'nazanin.aygani'
+EXACT = '4052080003335373681'
+HIGHLIGHT = '18045354923250558'
+
+class Attributes(HTMLParser):
+    def __init__(self): super().__init__(); self.values = []
+    def handle_starttag(self, tag, attrs): self.values.extend(attrs)
+
+def main():
+    opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    def request(path, body=None, token=None):
+        headers = {'User-Agent':'Mozilla/5.0', 'Accept':'application/json,text/html', 'Origin':BASE, 'Referer':BASE+'/'}
+        if token: headers['X-CSRF-TOKEN'] = token
+        if body is not None: headers.update({'Content-Type':'application/json', 'X-Requested-With':'XMLHttpRequest'})
+        with opener.open(urllib.request.Request(BASE+path, data=json.dumps(body).encode() if body is not None else None, headers=headers), timeout=30) as response:
+            raw = response.read(3_000_001)
+            if len(raw) > 3_000_000: raise ValueError('size')
+            text = raw.decode()
+            if re.search(r'cf-chl-|challenge-platform|<title>Just a moment', text, re.I): raise ValueError('challenge-stopped')
+            return text
+    result = {'sample':'reported-nazanin-profile', 'authenticated':False}
+    try:
+        page = request('/en/user/'+USER)
+        parser = Attributes(); parser.feed(page)
+        info = next(json.loads(v) for k,v in parser.values if k in (':user-info-prop','v-bind:user-info-prop'))
+        result['profile_keys'] = sorted(info)
+        if info.get('username','').lower() != USER or info.get('isPrivate') is not False: raise ValueError('owner-privacy')
+        owner = str(info.get('id',''))
+        if not re.fullmatch(r'\d{1,24}', owner): raise ValueError('owner-id')
+        token = re.search(r'<meta\s+name=[\"\']csrf-token[\"\']\s+content=[\"\']([^\"\']+)', page).group(1)
+        for kind,path,body in [
+            ('stories','/mystorysaver-data/get-user-last-stories',{'userName':USER,'isPrivate':False,'instagramUserId':owner}),
+            ('highlights','/mystorysaver-data/get-user-highlights',{'userName':USER,'userId':owner}),
+            ('direct-highlight','/get-highlight-stories',{'highlightId':'highlight:'+HIGHLIGHT})]:
+            row = {'sample':'reported-nazanin-'+kind}
+            try:
+                data = json.loads(request(path,body,token))
+                row['root_type'] = type(data).__name__
+                if isinstance(data,dict): row['root_keys'] = sorted(data)
+                items = data.get('lastStories') if kind == 'stories' and isinstance(data,dict) else data
+                if isinstance(items,list):
+                    row['count'] = len(items)
+                    row['item_keys'] = sorted({k for x in items if isinstance(x,dict) for k in x})
+                    row['exact_story_present'] = any(str(x.get('id','')).split('_')[0] == EXACT for x in items if isinstance(x,dict))
+                    row['shared_highlight_present'] = any(str(x.get('id','')).removeprefix('highlight:') == HIGHLIGHT for x in items if isinstance(x,dict))
+                    row['owner_mismatches'] = sum(str(x.get('owner_id','')) != owner for x in items if isinstance(x,dict)) if kind == 'stories' else None
+                    row['field_types'] = {k:sorted({type(x.get(k)).__name__ for x in items if isinstance(x,dict)}) for k in ('id','owner_id','type','thumbnailUrl','imageThumbnail','image','videoUrl')}
+                else: row['collection_type'] = type(items).__name__
+            except Exception as exc: row['error'] = type(exc).__name__; row['http'] = getattr(exc,'code',None)
+            print(json.dumps(row))
+    except Exception as exc: result.update(error=type(exc).__name__,http=getattr(exc,'code',None))
+    print(json.dumps(result))
+
+if __name__ == '__main__': main()

@@ -11,6 +11,10 @@ on:
         description: "Only inspect fixed public Pinterest response schemas; no APK build"
         type: boolean
         default: false
+      investigate_reported_profile:
+        description: "Inspect the newly reported nazanin public profile/story/highlight schemas"
+        type: boolean
+        default: false
       investigate_instagram:
         description: "Inspect only the newly reported public Instagram URLs, without account credentials"
         type: boolean
@@ -259,7 +263,9 @@ jobs:
           ffprobe -version | head -1
       - name: Inspect fixed public regression schema
         run: |
-          if [ "${{ inputs.investigate_archive_page }}" = "true" ]; then
+          if [ "${{ inputs.investigate_reported_profile }}" = "true" ]; then
+            python3 tools/reported_profile_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_archive_page }}" = "true" ]; then
             python3 tools/exact_story_storiesdown_probe.py | tee endpoint-schema.log
           elif [ "${{ inputs.investigate_exact_targets }}" = "true" ]; then
             python3 tools/exact_targets_probe.py | tee endpoint-schema.log
