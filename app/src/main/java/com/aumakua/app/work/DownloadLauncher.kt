@@ -211,6 +211,7 @@ object DownloadLauncher {
     private fun request(context: Context, taskId: Long, mode: String, quality: SettingsRepository.Quality, notify: Boolean) =
         OneTimeWorkRequestBuilder<DownloadWorker>()
             .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+            .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 15, java.util.concurrent.TimeUnit.SECONDS)
             .setInputData(Data.Builder().putLong(DownloadWorker.KEY_TASK_ID, taskId)
                 .putString(DownloadWorker.KEY_MODE, mode).putString(DownloadWorker.KEY_QUALITY, quality.name)
                 .putBoolean(DownloadWorker.KEY_NOTIFY, notify).build())
