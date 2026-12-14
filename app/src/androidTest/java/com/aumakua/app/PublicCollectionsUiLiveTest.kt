@@ -42,6 +42,18 @@ class PublicCollectionsUiLiveTest {
         assertTrue(container.sessionApi.highlights("nazanin.aygani").any { it.id == "18045354923250558" })
         val collection = provider.highlightForUser("nazanin.aygani", "18045354923250558")
         assertTrue(collection.isNotEmpty())
+        lateinit var highlightModel: PreviewViewModel
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            highlightModel = PreviewViewModel(container, "https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MDQ1MzU0OTIzMjUwNTU4?story_media_id=3570833841587609056_1136775254&bqrl=NzA0dTI3dGhqdGgx")
+            highlightModel.load()
+        }
+        val shared = runBlocking { withTimeout(120_000) { highlightModel.state.first { it !is PreviewViewModel.State.Loading } } }
+        assertTrue("Exact shared highlight must open through the app preview", shared is PreviewViewModel.State.Loaded)
+        val sharedPost = (shared as PreviewViewModel.State.Loaded).post
+        assertTrue(sharedPost.permalink.contains("18045354923250558"))
+        assertTrue(sharedPost.items.isNotEmpty())
+        assertFalse("Requested shared item cannot silently disappear", shared.requestedItemUnavailable)
+        assertTrue(sharedPost.items.any { it.mediaId?.substringBefore('_') == "3570833841587609056" })
         lateinit var model: PreviewViewModel
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             model = PreviewViewModel(container, "https://www.instagram.com/stories/nazanin.aygani/4052080003335373681?utm_source=ig_story_item_share&lqvp=MXZkZ3A4Z3BtOWYwYw==")
