@@ -56,6 +56,7 @@ def main():
         ('fabula-story-link', 'https://api-ig.storiesig.info/api/story?' + urllib.parse.urlencode({'url': STORY}), None),
         ('fabula-tray', 'https://api-ig.storiesig.info/api/highlights/1428711664', None),
         ('snapinsta-profile', 'https://snapinsta.im/process', {'url': 'realrudyreyes', 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
+        ('snapinsta-exact-story', 'https://snapinsta.im/process', {'url': STORY, 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
         ('saveig-highlight', 'https://saveig.app/api/ajaxSearch', {'q': HIGHLIGHT, 't': 'media', 'lang': 'en'}),
         ('instanon-page', 'https://www.insta-stories.com/en/realrudyreyes', None),
         ('snapinsta-page', 'https://snapinsta.im/', None),
@@ -106,6 +107,43 @@ def main():
                 routes.update(re.findall(r'[\"\'](/(?:api/|profile/|process|ajax)[a-zA-Z0-9_./-]{0,100})[\"\']', script))
             result['same_origin_scripts'] = script_paths
             result['public_routes'] = sorted(routes)
+            if name == 'snapinsta-profile':
+                viewers = [a for _, a in attrs if a.get('data-viewer-username', '').lower() == 'realrudyreyes']
+                if len(viewers) != 1:
+                    raise ValueError('ambiguous-profile')
+                session = viewers[0].get('data-viewer-session', '')
+                if not session:
+                    raise ValueError('missing-public-viewer-session')
+                # The site's reviewed profile-viewer script uses this exact public form.
+                # Session is provider-issued, ephemeral and never printed or persisted.
+                for section, highlight_id in [('stories', ''), ('highlight', '18149629162594703')]:
+                    section_body, _ = request('https://snapinsta.im/viewer-api', {
+                        'username': 'realrudyreyes', 'session': session, 'section': section,
+                        'highlightId': highlight_id, 'cursor': '', 'locale': 'en', 'format': 'html',
+                    })
+                    section_json = json.loads(section_body)
+                    section_parser = Schema()
+                    section_parser.feed(section_json.get('html', ''))
+                    section_attrs = section_parser.attrs
+                    groups = [a.get('data-profile-group', '') for _, a in section_attrs if 'data-profile-group' in a]
+                    result[section + '_groups_count'] = len(groups)
+                    result[section + '_numeric_groups'] = [g for g in groups if re.fullmatch(r'\d+(?:_\d+)?', g)][:100]
+                    result[section + '_cursor_present'] = any(a.get('data-profile-cursor') for _, a in section_attrs)
+                    playback = [a.get('data-playback-url', '') for _, a in section_attrs if a.get('data-profile-play') == 'video']
+                    result[section + '_video_count'] = len(playback)
+                    if playback:
+                        target = urllib.parse.urlsplit(playback[0])
+                        host = target.hostname or ''
+                        allowed = any(host == h or host.endswith('.' + h) for h in ('cdninstagram.com', 'fbcdn.net'))
+                        if target.scheme != 'https' or target.username or target.password or target.port or not allowed:
+                            result[section + '_media_probe'] = 'host-not-reviewed'
+                        else:
+                            media_req = urllib.request.Request(playback[0], headers={'Range': 'bytes=0-65535', 'Referer': 'https://snapinsta.im/'})
+                            with opener.open(media_req, timeout=18) as response:
+                                prefix = response.read(65536)
+                                result[section + '_media_probe'] = 'mp4-prefix-only' if prefix[4:8] == b'ftyp' else 'not-mp4-prefix'
+                                result[section + '_media_prefix_bytes'] = len(prefix)
+                                result[section + '_media_content_type'] = response.headers.get_content_type()
         except urllib.error.HTTPError as error:
             result.update(result='http-refusal', http=error.code)
         except Exception as error:
