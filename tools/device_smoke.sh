@@ -48,10 +48,27 @@ else
   result=$?
 fi
 tail -80 device-smoke/gradle-device.log
-python3 - <<'PY'
+python3 - <<'PY' || result=1
 from pathlib import Path
+import os
 import xml.etree.ElementTree as ET
-for report in Path('app/build/outputs/androidTest-results').rglob('TEST-*.xml'):
+reports = list(Path('app/build/outputs/androidTest-results').rglob('TEST-*.xml'))
+if os.environ.get('LIVE_ANONYMOUS') == 'true':
+    expected = {
+        'profileButtonsFetchStoriesThenHighlightsThenOpenCollectionWithoutLogin',
+        'directHighlightPreviewDoesNotStopAtLoginGate',
+    }
+    cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
+             if case.get('classname') == 'com.aumakua.app.PublicCollectionsUiLiveTest']
+    names = {case.get('name') for case in cases}
+    passed = names == expected and len(cases) == len(expected) and all(
+        not any(case.find(tag) is not None for tag in ('failure', 'error', 'skipped')) for case in cases)
+    if not passed:
+        print('::error title=Live collection UI acceptance::Required actual profile-button and preview tests missing, skipped or failed')
+        raise SystemExit(1)
+    # Emit before per-case notices: Actions caps notices per step, hiding later classes.
+    print('::notice title=Live collection UI acceptance::PublicCollectionsUiLiveTest: both actual profile-button and preview tests executed, skipped=False, failures=0')
+for report in reports:
     root = ET.parse(report).getroot()
     for case in root.iter('testcase'):
         print(f'::notice title=Executed device test::{case.get("classname")}#{case.get("name")} skipped={case.find("skipped") is not None}')
