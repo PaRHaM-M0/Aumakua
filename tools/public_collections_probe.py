@@ -52,6 +52,8 @@ def main():
             if error.code in (401, 403, 429, 451): stopped.add(origin)
             raise
     samples = [
+        ('instacognito-page', 'https://instacognito.com/en/story-viewer', None),
+        ('instacognito-profile', 'https://instacognito.com/api/profile', {'_u': 'nealsoltani'}),
         ('fabula-highlight', 'https://api-ig.storiesig.info/api/highlightStories/17924033100182948', None),
         ('fabula-story-link', 'https://api-ig.storiesig.info/api/story?' + urllib.parse.urlencode({'url': STORY}), None),
         ('fabula-tray', 'https://api-ig.storiesig.info/api/highlights/1428711664', None),
