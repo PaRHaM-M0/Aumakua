@@ -7,6 +7,8 @@ import com.aumakua.app.work.NotificationHelper
 
 class AumakuaApp : Application(), coil.ImageLoaderFactory {
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .okHttpClient { com.aumakua.app.engine.Http.client.newBuilder()
+            .readTimeout(0, java.util.concurrent.TimeUnit.SECONDS).callTimeout(0, java.util.concurrent.TimeUnit.SECONDS).build() }
         .diskCache { coil.disk.DiskCache.Builder().directory(java.io.File(cacheDir, "image_cache"))
             .maxSizeBytes(24L * 1024 * 1024).build() }
         .build()

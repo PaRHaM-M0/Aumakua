@@ -41,7 +41,8 @@ object ResumableFile {
         headers.forEach { (k, v) -> req.header(k, v) }
         if (offset > 0) req.header("Range", "bytes=$offset-").header("If-Range", validator)
         check()
-        val call = client.newCall(req.build())
+        val call = client.newBuilder().callTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .readTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS).build().newCall(req.build())
         onCall(call)
         call.execute().use { response ->
             if (response.code == 416 && offset > 0) {

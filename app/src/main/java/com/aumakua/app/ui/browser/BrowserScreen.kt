@@ -131,7 +131,7 @@ fun BrowserScreen(
         val generation = ++fetchGeneration
         fetchJob = scope.launch {
             try {
-                kotlinx.coroutines.withTimeout(120_000) {
+                kotlinx.coroutines.coroutineScope {
                 withContext(Dispatchers.IO) {
                     when (kind) {
                         "posts", "profile" -> {
@@ -346,8 +346,8 @@ fun BrowserScreen(
                                 }
                             }
                         }
-                        Text(p.biography)
-                        if (p.externalUrl.isNotBlank()) Text(p.externalUrl, color = MaterialTheme.colorScheme.primary)
+                        com.aumakua.app.ui.components.ProfileBiography(p.biography, onPreview)
+                        if (p.externalUrl.isNotBlank()) Text(p.externalUrl, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (!p.isPrivate) Button(onClick = { onMonitor(p.username) }, modifier = Modifier.weight(1f)) {
                                 Text(stringResource(R.string.watch_start), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

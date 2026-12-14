@@ -26,6 +26,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CheckCircle
@@ -164,7 +169,11 @@ private fun <A, B, C, R> kotlinx.coroutines.flow.Flow<Triple<A, B, C>>.flatMapLa
 @Composable
 fun ArchiveScreen(container: AppContainer) {
     val vm: ArchiveViewModel = viewModel(factory = ArchiveViewModel.factory(container))
-    val items by vm.items.collectAsStateWithLifecycle()
+    val allItems by vm.items.collectAsStateWithLifecycle()
+    val favorites by container.favorites.profiles.collectAsStateWithLifecycle()
+    var favoritesOnly by remember { mutableStateOf(false) }
+    val favoriteNames = favorites.map { it.username.lowercase(java.util.Locale.ROOT) }.toSet()
+    val items = if (favoritesOnly) allItems.filter { it.pageUsername.lowercase(java.util.Locale.ROOT) in favoriteNames } else allItems
     val query by vm.query.collectAsStateWithLifecycle()
     val sortBy by vm.sortBy.collectAsStateWithLifecycle()
     val desc by vm.desc.collectAsStateWithLifecycle()
@@ -307,6 +316,13 @@ fun ArchiveScreen(container: AppContainer) {
                 onValueChange = { vm.setQuery(it) },
                 placeholder = { Text(stringResource(R.string.archive_search_hint)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    IconButton(onClick = { favoritesOnly = !favoritesOnly; selected = emptySet() },
+                        modifier = Modifier.semantics { toggleableState = if (favoritesOnly) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off }.testTag("archive-favorites-filter")) {
+                        Icon(if (favoritesOnly) Icons.Default.Star else Icons.Outlined.StarBorder,
+                            stringResource(R.string.favorites_title), tint = if (favoritesOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()

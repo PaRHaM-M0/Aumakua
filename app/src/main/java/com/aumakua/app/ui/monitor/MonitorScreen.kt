@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -263,6 +265,8 @@ fun MonitorScreen(
     val saving by vm.saving.collectAsStateWithLifecycle()
     var configuring by remember { mutableStateOf(false) }
     var watchSelection by remember { mutableStateOf(WatchOptions.selected(WatchOptions.DEFAULT)) }
+    val favorites by container.favorites.profiles.collectAsStateWithLifecycle()
+    var chooseFavorite by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     var addText by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<MonitoredPageEntity?>(null) }
@@ -296,6 +300,20 @@ fun MonitorScreen(
         }
     }
 
+    if (chooseFavorite) {
+        AlertDialog(onDismissRequest = { chooseFavorite = false }, title = { Text(stringResource(R.string.favorites_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (favorites.isEmpty()) Text(stringResource(R.string.favorites_empty))
+                    favorites.forEach { favorite ->
+                        TextButton(onClick = {
+                            addText = favorite.username; configuring = false; chooseFavorite = false
+                            vm.search(favorite.username)
+                        }, modifier = Modifier.fillMaxWidth()) { Text("@${favorite.username}") }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { chooseFavorite = false }) { Text(stringResource(R.string.close)) } })
+    }
     if (showAdd) {
         AlertDialog(
             onDismissRequest = { showAdd = false },
@@ -306,6 +324,10 @@ fun MonitorScreen(
                         value = addText,
                         onValueChange = { addText = it; vm.searchResult.value = null; configuring = false },
                         label = { Text(stringResource(R.string.monitor_username_hint)) },
+                        trailingIcon = { IconButton(onClick = { chooseFavorite = true }, enabled = !searching && !saving,
+                            modifier = Modifier.testTag("monitor-favorites-picker")) {
+                            Icon(Icons.Default.Star, stringResource(R.string.favorites_title), tint = MaterialTheme.colorScheme.primary)
+                        } },
                         singleLine = true,
                         enabled = !searching && !saving,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
