@@ -234,14 +234,11 @@ fun BrowserScreen(
             accountTab = null; fetch(requested)
         }, onKeepGuest = { accountTab = null })
     }
-    if (avatarOpen) AlertDialog(onDismissRequest = { avatarOpen = false },
-        title = { Text(stringResource(R.string.profile_avatar_preview)) },
-        text = { AsyncImage(profile?.avatarUrl, null, Modifier.fillMaxWidth().aspectRatio(1f),
-            contentScale = androidx.compose.ui.layout.ContentScale.Fit) },
-        confirmButton = { TextButton(onClick = {
-            profile?.let { download(listOf(com.aumakua.app.engine.ProfileMedia.avatar(it)), false) }
-        }, enabled = !busy && profile?.avatarUrl != null) { Text(stringResource(R.string.profile_avatar_download_action)) } },
-        dismissButton = { TextButton(onClick = { avatarOpen = false }) { Text(stringResource(R.string.quality_done)) } })
+    if (avatarOpen) com.aumakua.app.ui.components.AvatarPreviewDialog(
+        imageUrl = profile?.avatarUrl, onDismiss = { avatarOpen = false },
+        onDownload = { profile?.let { download(listOf(com.aumakua.app.engine.ProfileMedia.avatar(it)), false) } },
+        downloadEnabled = !busy && profile?.avatarUrl != null)
+
 
     com.aumakua.app.ui.components.PageReloadEffect(busy) {
         if (!busy) {
@@ -444,14 +441,12 @@ fun BrowserScreen(
 
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.browser_count, posts.size), style = MaterialTheme.typography.titleMedium)
-                com.aumakua.app.ui.components.SelectionActions(
-                    { selected = posts.indices.toSet() }, { selected = emptySet() }, selected.isNotEmpty(), enabled = !busy)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { download(posts.filterIndexed { i, _ -> selected.isEmpty() || i in selected }, true) },
-                        enabled = posts.isNotEmpty() && !busy) { Text(stringResource(R.string.browser_zip)) }
-                    OutlinedButton(onClick = { download(posts.filterIndexed { i, _ -> selected.isEmpty() || i in selected }, false) },
-                        enabled = posts.isNotEmpty() && !busy) { Text(stringResource(R.string.browser_files)) }
-                }
+                com.aumakua.app.ui.components.MediaDownloadActions(
+                    onZip = { download(posts.filterIndexed { i, _ -> selected.isEmpty() || i in selected }, true) },
+                    onFiles = { download(posts.filterIndexed { i, _ -> selected.isEmpty() || i in selected }, false) },
+                    onSelectAll = { selected = posts.indices.toSet() }, onClear = { selected = emptySet() },
+                    hasSelection = selected.isNotEmpty(), enabled = posts.isNotEmpty() && !busy)
+
                 }
 
                 }

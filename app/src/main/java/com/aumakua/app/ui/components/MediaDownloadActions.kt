@@ -1,0 +1,36 @@
+package com.aumakua.app.ui.components
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.aumakua.app.R
+
+/** One measured row: download actions share remaining width; selection never overlays them. */
+@Composable
+fun MediaDownloadActions(onZip: () -> Unit, onFiles: () -> Unit, onSelectAll: () -> Unit,
+                         onClear: () -> Unit, hasSelection: Boolean, enabled: Boolean = true) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(Modifier.fillMaxWidth().testTag("media-download-actions"),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Button(onZip, enabled = enabled, modifier = Modifier.weight(1f).testTag("media-download-zip"),
+                contentPadding = PaddingValues(horizontal = 4.dp)) {
+                Text(stringResource(R.string.browser_zip), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall)
+            }
+            OutlinedButton(onFiles, enabled = enabled, modifier = Modifier.weight(1f).testTag("media-download-files"),
+                contentPadding = PaddingValues(horizontal = 4.dp)) {
+                Text(stringResource(R.string.browser_files), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall)
+            }
+            SelectionActions(onSelectAll, onClear, hasSelection, Modifier.width(80.dp), enabled)
+        }
+    }
+}

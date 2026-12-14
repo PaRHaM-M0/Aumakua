@@ -169,151 +169,23 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LoginScreen(
-    container: AppContainer,
-    onDone: () -> Unit,
-) {
-    val vm: LoginViewModel = viewModel(factory = LoginViewModel.factory(container))
-    val state by vm.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var loginView by remember { mutableStateOf<WebView?>(null) }
-    var pageBusy by remember { mutableStateOf(false) }
-    var pageError by remember { mutableStateOf(false) }
-    var pageBlank by remember { mutableStateOf(false) }
-    var desktopMode by remember { mutableStateOf(false) }
-    var blankFallbackUsed by remember { mutableStateOf(false) }
-    LaunchedEffect(pageBusy) {
-        if (pageBusy) {
-            kotlinx.coroutines.delay(45_000)
-            pageBusy = false; pageError = true
-        }
-    }
-    com.aumakua.app.ui.components.PageReloadEffect(pageBusy || state is LoginViewModel.State.Verifying) {
-        pageError = false; loginView?.reload()
-    }
-
-    fun goBack() { if (loginView?.canGoBack() == true) loginView?.goBack() else onDone() }
-    // Query live history at the gesture, including SPA pushState without a page reload.
-    androidx.activity.compose.BackHandler(enabled = loginView != null) { goBack() }
-
+fun LoginScreen(container: AppContainer, onDone: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val done by androidx.compose.runtime.rememberUpdatedState(onDone)
     var showAccessChoice by remember { mutableStateOf(false) }
-    LaunchedEffect(state) {
-        if (state is LoginViewModel.State.Success) {
-            if (container.publicAccountMode()) onDone() else showAccessChoice = true
-        }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK && !container.publicAccountMode()) showAccessChoice = true
+        else done()
     }
-    if (showAccessChoice) LoginAccessChoice(
-        onUseAccount = {
-            container.session.userId()?.let { container.settings.publicAccountUserId = it }
-            showAccessChoice = false; onDone()
-        },
-        onKeepGuest = { showAccessChoice = false; onDone() },
-    )
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.login_title)) },
-                actions = {
-                    TextButton(onClick = { loginView?.let { vm.onCookiesDetected(it, retry = true) } },
-                        enabled = loginView != null && !pageBusy && !pageBlank && !pageError && state !is LoginViewModel.State.Verifying) {
-                        Text(stringResource(R.string.login_continue))
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = ::goBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.close),
-                        )
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(stringResource(R.string.login_risk_warning), style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-            when (val s = state) {
-                is LoginViewModel.State.Failed -> {
-                    Text(
-                        stringResource(
-                            when (s.error.messageKey) {
-                                "login_challenge" -> R.string.login_challenge
-                                "err_rate_limited" -> R.string.err_rate_limited
-                                "error_network" -> R.string.error_network
-                                else -> R.string.login_failed
-                            },
-                        ),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    com.aumakua.app.ui.components.ReloadButton(onClick = {
-                        loginView?.reload()
-                    })
-                    Spacer(Modifier.height(8.dp))
-                }
-                LoginViewModel.State.Verifying -> {
-                    CircularProgressIndicator(Modifier.padding(8.dp))
-                    Text(
-                        stringResource(R.string.login_verifying),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                else -> Unit
-            }
-
-            if (pageBlank) {
-                Text(stringResource(R.string.login_blank_page), color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(12.dp))
-                TextButton(onClick = { pageBlank = false; loginView?.reload() }) {
-                    Text(stringResource(R.string.retry))
-                }
-                TextButton(onClick = { pageBlank = false; desktopMode = !desktopMode }) {
-                    Text(stringResource(if (desktopMode) R.string.login_mobile_page else R.string.login_desktop_page))
-                }
-            }
-            if (pageError) {
-                Text(stringResource(R.string.error_network), color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(8.dp))
-                com.aumakua.app.ui.components.ReloadButton(onClick = {
-                    pageError = false; loginView?.reload()
-                })
-            }
-            androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()) {
-              androidx.compose.runtime.key(desktopMode) {
-                InstagramLoginWebView(
-                    desktopMode = desktopMode,
-                    onBlank = {
-                        // One alternate official rendering path, only for a verified empty DOM.
-                        // Never replace a visible credential form or a security challenge.
-                        if (!desktopMode && !blankFallbackUsed) {
-                            blankFallbackUsed = true; desktopMode = true; pageBlank = false
-                        } else pageBlank = true
-                        pageBusy = false
-                    },
-                    onReady = { pageBlank = false; pageError = false; pageBusy = false },
-                    onLoading = { pageBusy = it; if (it) { pageError = false; pageBlank = false } },
-                    onError = { pageError = true; pageBusy = false },
-                    onSessionDetected = { vm.onCookiesDetected(it) },
-                    onViewCreated = { loginView = it },
-                    modifier = Modifier.fillMaxSize(),
-                )
-              }
-              if (pageBusy && state !is LoginViewModel.State.Verifying) {
-                  CircularProgressIndicator(Modifier.align(Alignment.Center))
-              }
-            }
-        }
+    LaunchedEffect(Unit) {
+        launcher.launch(android.content.Intent(context, InstagramLoginActivity::class.java))
     }
+    if (showAccessChoice) LoginAccessChoice(onUseAccount = {
+        container.session.userId()?.let { container.settings.publicAccountUserId = it }
+        showAccessChoice = false; done()
+    }, onKeepGuest = { showAccessChoice = false; done() })
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -368,84 +240,11 @@ internal fun InstagramLoginWebView(
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            WebView(context).apply {
-                settings.allowFileAccess = false
-                settings.allowContentAccess = false
-                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                // Install Chromium's normal JS dialog/progress handling, rather
-                // than silently discarding window.alert/confirm from login pages.
-                webChromeClient = object : android.webkit.WebChromeClient() {
-                    override fun onProgressChanged(view: WebView?, progress: Int) {
-                        if (progress == 100) { navigating = false; loadingCallback(false) }
-                    }
+            LoginWebViews.create(context, desktopMode,
+                onLoading = { navigating = it; loadingCallback(it) }, onError = { navigating = false; errorCallback() },
+                onSessionDetected = { currentOnDetected(it) }, onFailureCode = { failureCodeCallback(it) }).also {
+                    webView = it; onViewCreated(it)
                 }
-                settings.userAgentString = LoginBrowserPolicy.mobileUserAgent(settings.userAgentString)
-                if (desktopMode) {
-                    val chromium = Regex("Chrome/[0-9.]+").find(settings.userAgentString)?.value ?: ""
-                    settings.userAgentString = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chromium Safari/537.36"
-                    settings.useWideViewPort = true
-                    settings.loadWithOverviewMode = true
-                }
-                // Mobile mode retains the actual Chromium version, without embedded-only tokens.
-                // Desktop mode is explicit;
-                // verification/media will retain the exact chosen UA with the saved session.
-                // Cookies must be readable for the session capture.
-                CookieManager.getInstance().setAcceptCookie(true)
-                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                webViewClient = object : WebViewClient() {
-                    override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                        navigating = true
-                        loadingCallback(true)
-                    }
-                    override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
-                        if (request?.isForMainFrame == true) {
-                            failureCodeCallback("network:${error?.errorCode}")
-                            navigating = false; errorCallback()
-                        }
-                    }
-                    override fun onReceivedSslError(view: WebView?, handler: android.webkit.SslErrorHandler?, error: android.net.http.SslError?) {
-                        // Never proceed through certificate failures to make login appear to work.
-                        handler?.cancel()
-                        // A rejected image/subresource is not a failed main document.
-                        if (error?.url == view?.url) {
-                            failureCodeCallback("tls:${error?.primaryError}")
-                            navigating = false; errorCallback()
-                        }
-                    }
-                    override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: android.webkit.WebResourceResponse?) {
-                        if (request?.isForMainFrame == true) {
-                            failureCodeCallback("http:${response?.statusCode}")
-                            navigating = false; errorCallback()
-                        }
-                    }
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        super.onPageFinished(view, url)
-                        navigating = false
-                        loadingCallback(false)
-                        val cookies = CookieManager.getInstance()
-                            .getCookie("https://www.instagram.com/") ?: ""
-                        val originAllowed = url?.toHttpUrlOrNull()?.let(com.aumakua.app.engine.Http::canSendSessionCookies) == true
-                        if (originAllowed && com.aumakua.app.engine.LoginCookies.ready(
-                                com.aumakua.app.engine.LoginCookies.parse(cookies))) {
-                            view?.let { currentOnDetected(it) }
-                        }
-                    }
-
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                    ): Boolean {
-                        // Keep navigation inside the WebView for instagram.com.
-                        val navigation = request ?: return true
-                        return LoginBrowserPolicy.blocks(navigation.url.toString(), navigation.isForMainFrame)
-                    }
-                }
-                webView = this
-                onViewCreated(this)
-                loadUrl("https://www.instagram.com/accounts/login/")
-            }
         },
         onRelease = { view -> onViewCreated(null); webView = null; view.stopLoading(); view.destroy() },
     )

@@ -24,6 +24,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Aumakua">
 
+        <activity android:name=".ui.login.InstagramLoginActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

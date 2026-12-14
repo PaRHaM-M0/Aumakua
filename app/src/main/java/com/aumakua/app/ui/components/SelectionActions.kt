@@ -11,20 +11,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import com.aumakua.app.R
 
-/** Physical right edge in both languages; full 48dp hit targets, no overlay on media. */
+/** Compact, non-overlapping 40dp targets; physical right edge in both languages. */
 @Composable
 fun SelectionActions(onSelectAll: () -> Unit, onClear: () -> Unit, hasSelection: Boolean,
                      modifier: Modifier = Modifier, enabled: Boolean = true) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr,
+        LocalMinimumInteractiveComponentSize provides 40.dp) {
         Row(modifier.fillMaxWidth().testTag("selection-actions"), horizontalArrangement = Arrangement.End) {
-            IconButton(onClick = onSelectAll, enabled = enabled, modifier = Modifier.testTag("selection-all")) {
-                Icon(Icons.Outlined.CheckBoxOutlineBlank, stringResource(R.string.select_all))
+            IconButton(onClick = onSelectAll, enabled = enabled, modifier = Modifier.size(40.dp).testTag("selection-all")) {
+                Icon(Icons.Outlined.CheckBoxOutlineBlank, stringResource(R.string.select_all), Modifier.size(18.dp))
             }
-            IconButton(onClick = onClear, enabled = enabled && hasSelection, modifier = Modifier.testTag("selection-clear")) {
-                Icon(Icons.Default.Close, stringResource(R.string.clear_selection))
+            IconButton(onClick = onClear, enabled = enabled && hasSelection, modifier = Modifier.size(40.dp).testTag("selection-clear")) {
+                Icon(Icons.Default.Close, stringResource(R.string.clear_selection), Modifier.size(18.dp))
             }
         }
     }
