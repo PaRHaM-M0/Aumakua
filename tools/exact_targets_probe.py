@@ -102,12 +102,26 @@ def main():
             if isinstance(stories, list):
                 result['stories_count'] = len(stories)
                 result['story_item_keys'] = sorted({k for x in stories if isinstance(x, dict) for k in x})[:40]
+                result['story_numeric_ids'] = [str(x.get('id')) for x in stories if isinstance(x, dict) and re.fullmatch(r'\d{1,24}(?:_\d{1,24})?', str(x.get('id', '')))][:30]
+                result['story_canonical_url_matches'] = sum(STORY in str(x.get('url', '')) for x in stories if isinstance(x, dict))
                 matches = [x for x in stories if isinstance(x, dict) and any(str(x.get(k, '')).split('_')[0] == STORY for k in ('id', 'pk', 'media_id'))]
                 result['exact_story_matches'] = len(matches)
                 result['exact_story_owner_matches'] = len(matches) == 1 and str(matches[0].get('owner_id', '')) == ids[0]
                 if len(matches) == 1:
                     url = decode(matches[0].get('videoUrl') or matches[0].get('thumbnailUrl'))
                     if url: result['exact_story_transfer'] = media_probe(url)
+                else:
+                    alternate = json.loads(request('/mystorysaver-data/get-user-last-stories', {'userName': 'nealsoltani', 'isPrivate': False, 'instagramUserId': int(ids[0])}, token))
+                    result['alternate_root_keys'] = sorted(alternate)[:20] if isinstance(alternate, dict) else []
+                    alt_items = alternate.get('lastStories', []) if isinstance(alternate, dict) else alternate
+                    if isinstance(alt_items, list):
+                        result['alternate_stories_count'] = len(alt_items)
+                        matched = [x for x in alt_items if isinstance(x, dict) and any(str(x.get(k, '')).split('_')[0] == STORY for k in ('id', 'pk', 'media_id'))]
+                        result['alternate_exact_story_matches'] = len(matched)
+                        if len(matched) == 1:
+                            result['alternate_owner_matches'] = str(matched[0].get('owner_id', '')) == ids[0]
+                            media_url = decode(matched[0].get('videoUrl') or matched[0].get('thumbnailUrl'))
+                            if media_url: result['alternate_exact_story_transfer'] = media_probe(media_url)
     except urllib.error.HTTPError as error:
         result.update(result='http-refusal-stopped', http=error.code)
     except Exception as error:
