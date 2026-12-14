@@ -90,6 +90,11 @@ def main():
         if len(set(ids)) == 1:
             stories = json.loads(request('/get-user-last-stories', {'userName': 'nealsoltani', 'isPrivate': '', 'instagramUserId': int(ids[0])}, token))
             result['stories_root_type'] = type(stories).__name__
+            if isinstance(stories, dict):
+                result['stories_root_keys'] = sorted(stories)[:30]
+                result['stories_nested_schema'] = {k: sorted(v)[:20] if isinstance(v, dict) else {'count': len(v), 'item_keys': sorted({a for x in v if isinstance(x, dict) for a in x})[:25]} for k,v in stories.items() if isinstance(v, (dict, list))}
+                lists = [v for k,v in stories.items() if k in ('stories', 'items', 'data') and isinstance(v, list)]
+                if len(lists) == 1: stories = lists[0]
             if isinstance(stories, list):
                 result['stories_count'] = len(stories)
                 result['story_item_keys'] = sorted({k for x in stories if isinstance(x, dict) for k in x})[:40]

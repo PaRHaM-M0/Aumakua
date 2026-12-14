@@ -19,6 +19,10 @@ on:
         description: "Credential-free checks of anonymous story OSS service dependencies and official login HTML"
         type: boolean
         default: false
+      investigate_login_form:
+        description: "Inspect ordinary official login form rendering without account credentials"
+        type: boolean
+        default: false
       investigate_exact_targets:
         description: "Source-reviewed alternate public provider checks for exact reported media"
         type: boolean
@@ -258,6 +262,10 @@ jobs:
             python3 tools/instagram_phone_probe.py | tee endpoint-schema.log
           else
             python3 tools/public_endpoint_probe.py | tee endpoint-schema.log
+          fi
+          if [ "${{ inputs.investigate_login_form }}" = "true" ]; then
+            python3 -m pip install -q 'selenium>=4.27,<5'
+            python3 tools/official_login_form_probe.py | tee -a endpoint-schema.log
           fi
           python3 - <<'PYDIAG'
           from pathlib import Path
