@@ -6,6 +6,7 @@ import base64
 import http.cookiejar
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 from html.parser import HTMLParser
@@ -19,12 +20,15 @@ WANTED = '4051165640632907614'
 
 def main():
     result = {'sample': 'exact-nealsoltani-public-highlight-archive', 'account_login_verified': False}
+    deadline = time.monotonic() + 100
     opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     def request(path, payload=None, csrf=None):
         headers = {'User-Agent': 'Mozilla/5.0', 'Origin': BASE, 'Referer': BASE + '/', 'Accept': 'application/json,text/html'}
         if payload is not None: headers['Content-Type'] = 'application/json'; headers['X-Requested-With'] = 'XMLHttpRequest'
         if csrf: headers['X-CSRF-TOKEN'] = csrf
-        with opener.open(urllib.request.Request(BASE + path, data=json.dumps(payload).encode() if payload is not None else None, headers=headers), timeout=25) as response:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0: raise TimeoutError('bounded-archive-scan')
+        with opener.open(urllib.request.Request(BASE + path, data=json.dumps(payload).encode() if payload is not None else None, headers=headers), timeout=min(25, remaining)) as response:
             raw = response.read(3_000_001)
             if len(raw) > 3_000_000: raise ValueError('size-limit')
             text = raw.decode()
@@ -62,7 +66,7 @@ def main():
                 poster = decode(item.get('thumbnailUrl'))
                 if identity(poster) == WANTED:
                     matches.append((reel, decode(item.get('videoUrl')) if item.get('type') == 'video' else poster))
-        result.update(result='archive-inspected', exact_matches=len(matches), scan_complete=len(tray) <= 20,
+        result.update(result='archive-inspected', exact_matches=len(matches), scan_complete=result['scanned_collections'] == len(tray),
             matching_highlights=[reel for reel, _ in matches])
         if len(matches) == 1: result['exact_transfer'] = media_probe(matches[0][1])
     except urllib.error.HTTPError as error: result.update(result='http-refusal-stopped', http=error.code)

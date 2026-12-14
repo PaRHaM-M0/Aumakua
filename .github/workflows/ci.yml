@@ -280,9 +280,13 @@ jobs:
           python3 - <<'PYDIAG'
           from pathlib import Path
           text = Path('endpoint-schema.log').read_text()
-          for i, start in enumerate(range(0, len(text), 3200)):
-              chunk = text[start:start + 3200].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-              print(f'::notice title=Public endpoint schema {i}::' + chunk)
+          import json
+          for row in text.splitlines():
+              try: label = json.loads(row).get('sample', 'schema')
+              except ValueError: label = 'schema'
+              for i, start in enumerate(range(0, len(row), 3200)):
+                  chunk = row[start:start + 3200].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                  print(f'::notice title=Public endpoint {label} {i}::' + chunk)
           PYDIAG
       - uses: actions/upload-artifact@v4
         with:
