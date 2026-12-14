@@ -1,5 +1,8 @@
 # 1.2.0-beta.27 (code 29) — slow-network and phone-feedback candidate
 
+- Same-number revision requested by the user: use bundled Damion Regular only for the home application-name wordmark, leaving global typography unchanged.
+- Retract pull-to-refresh automatically after completion, including cached/synchronous/no-loader refreshes; reset the indicator on navigation without recreating page content. Add real gesture/lifecycle regressions and home font assertions.
+
 - Keep Instagram media transfers alive without read/total deadlines, including a tested 128-byte/second stream; resume supported partial downloads and requeue classified transient connection failures. Public collection metadata transports follow the same no-read/total-deadline policy. Connection establishment, upstream refusals, expired media and server-side protocol limits can still fail; native external-service extraction retains separate limits.
 - Recover public collections through independently verified owner metadata and a reviewed alternate transport only for semantic payload failures. Reject foreign usernames, unconfirmed privacy and unproven exact-story IDs. No username-specific production fixes. Live maneliaygani acceptance remains unresolved; never replace it with another account's content.
 - Prefer usable medium post thumbnails, support structured image candidates and add a corner retry control that does not intercept tile open/selection.

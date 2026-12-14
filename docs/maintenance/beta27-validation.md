@@ -1,5 +1,26 @@
 # Beta27 phone-feedback validation
 
+## Latest same-number revision — Damion wordmark and pull-to-refresh
+
+This section supersedes the earlier APK link below. At the user's explicit request the version remains `1.2.0-beta.27-debug`, code29, isolated package `com.aumakua.app.trial.b29`. Future beta numbers advance normally unless the user explicitly requests otherwise.
+
+- Validated production/test source: `49d95a5ba33c4470b665fef2f443d0284ebee829`.
+- Required live CI: https://github.com/PaRHaM-M0/Aumakua/actions/runs/49389298610 — **success**, unit/build and full API29/API33 device jobs including repeated critical regressions and the enabled reported-nazanin live gate.
+- **Latest ARM64 APK:** https://github.com/PaRHaM-M0/Aumakua/actions/runs/49389298610/artifacts/16808990277 . Download the ZIP and extract its APK.
+- APK bytes: 127107400; SHA-256: `194b80fe793fa670037cc6538b20b076eaabcef1a61faef666e1afd4392d1dc2`.
+- Signer SHA-256: `ff8141f12d6dd5a6e696d83dd83df522292782c5edcfe073b788413ec3c1a7c1`. CI debug signers differ between runs; do not promise in-place updates over differently signed debug APKs. No data migration/uninstall was performed.
+- Device evidence: API29 artifact16808965829, API33 artifact16806714398; unit report16806444826; test APKs16809310159. Identity is from the structured CI annotation, not local APK inspection.
+
+Damion Regular is bundled from Google Fonts' pinned source with its SIL OFL license. Only the home application-name Text selects this font, at its native normal weight without synthetic bold. Size, color, placement and global typography remain unchanged. DeviceSmokeTest inspects its actual text layout in all three themes and asserts Damion/normal weight as well as the existing contrast and navigation checks.
+
+The old refresh flag was `pullRequested && busy`: synchronous/cached/no-loader refreshes could remain false throughout, leaving Material's pull offset expanded without a refresh-state completion transition. The new flag acknowledges the gesture independently of loader busy state, then clears after loader completion (with a 250ms idle grace to allow an immediate loader to report busy). A route change hides only the indicator and resets loader registration, without keying/recreating the page composition.
+
+PageControlsTest now has five tests. Added real-touch regressions verify asynchronous completion retracts without an upward swipe and can refresh again, synchronous completion retracts without a busy transition, and switching routes/no-loader pulls cannot leave a stale indicator or invoke the disposed loader. A remembered-content counter also verifies indicator reset does not recreate page content. Existing duplicate-while-busy and capsule tests remain. Both API suites passed on the final source. The first iteration45b1c76 also passed run49387712118; the delivered APK is the later final-source build, not that earlier artifact.
+
+Local Python tooling:29 tests passed; whitespace checks passed. The earlier maneliaygani, real-account phone-login and native16KB limitations below are unchanged by this narrowly scoped UI revision.
+
+## Earlier beta27 build (superseded APK)
+
 ## Source and build
 
 Production/test source: `0196dd26f416ad03fe47272347d9009cfccfbb16`.
