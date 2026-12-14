@@ -58,6 +58,22 @@ def main():
             try:
                 return base64.b64decode(value, validate=True).decode('ascii')
             except (ValueError, UnicodeError): return None
+        # CDN poster cache keys may identify original media even if JSON omits it.
+        # Protocol observation reviewed in KatantDev/saver_backend blob802ab39.
+        cache_ids = []
+        for item in data:
+            if not isinstance(item, dict): continue
+            poster = decode(item.get('thumbnailUrl'))
+            if not poster: continue
+            key = urllib.parse.parse_qs(urllib.parse.urlsplit(poster).query).get('ig_cache_key', [''])[0].split('.')[0]
+            if not key or len(key) > 128: continue
+            try:
+                identity = base64.urlsafe_b64decode(key + '=' * (-len(key) % 4)).decode('ascii')
+                if re.fullmatch(r'\d{1,24}(?:_\d{1,24})?', identity): cache_ids.append(identity.split('_')[0])
+            except (ValueError, UnicodeError): pass
+        result['highlight_verified_cache_ids'] = cache_ids
+        result['highlight_selected_cache_matches'] = cache_ids.count('3970819258341071671')
+        result['highlight_exact_nealsoltani_cache_matches'] = cache_ids.count(STORY)
         videos = [decode(x.get('videoUrl')) for x in data if isinstance(x, dict) and x.get('type') == 'video']
         images = [decode(x.get('thumbnailUrl')) for x in data if isinstance(x, dict)]
         if any(videos): result['video_transfer'] = media_probe(next(x for x in videos if x))
