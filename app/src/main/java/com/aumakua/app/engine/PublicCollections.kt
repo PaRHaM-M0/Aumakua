@@ -28,6 +28,20 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
             if (!listOf("cdninstagram.com", "fbcdn.net").any { u.host == it || u.host.endsWith(".$it") }) return null
             return u.toString()
         }
+        /** Reviewed site's own previewFallback: proxy `u` is a public CDN URL, not a credential.
+         * Decode locally and revalidate; never request the proxy or arbitrary decoded hosts.
+         */
+        internal fun preview(raw: String): String? {
+            media(raw)?.let { return it }
+            val u = raw.toHttpUrlOrNull() ?: return null
+            if (!u.isHttps || u.host != "instacdn.beubagah.com" || u.port != 443 ||
+                u.username.isNotEmpty() || u.password.isNotEmpty()) return null
+            val encoded = u.queryParameter("u")?.takeIf { it.length in 1..20000 } ?: return null
+            return runCatching {
+                val decoded = String(java.util.Base64.getUrlDecoder().decode(encoded), Charsets.UTF_8)
+                media(decoded)
+            }.getOrNull()
+        }
         private fun key(url: String): String = MessageDigest.getInstance("SHA-256")
             .digest(url.substringBefore('?').toByteArray()).joinToString("") { "%02x".format(it) }
         internal fun items(doc: Document): List<SessionApi.StoryItem> {
@@ -41,8 +55,8 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
                 }
                 val rendition = media(node.attr("data-playback-url"))
                     ?: throw AppError.PublicAccessBlocked("collections-rendition")
-                val image = node.selectFirst("img")?.let { media(it.attr("src")) }
-                    ?: media(node.attr("data-preview-src")) ?: rendition.takeUnless { video }
+                val image = node.selectFirst("img")?.let { preview(it.attr("src")) }
+                    ?: preview(node.attr("data-preview-src")) ?: rendition.takeUnless { video }
                 val identity = key(rendition)
                 SessionApi.StoryItem("viewer:$identity", null, video, image,
                     rendition.takeIf { video }, null, identity)
@@ -84,7 +98,7 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
         fun parseHighlights(page: org.jsoup.nodes.Element) = page.select("[data-highlight-id]").map { node ->
             val id = node.attr("data-highlight-id")
             if (!id.matches(Regex("[0-9]{1,24}"))) throw AppError.PublicAccessBlocked("collections-highlight-id")
-            SessionApi.Highlight(id, node.text().trim(), node.selectFirst("img")?.let { media(it.attr("src")) }, 0)
+            SessionApi.Highlight(id, node.text().trim(), node.selectFirst("img")?.let { preview(it.attr("src")) }, 0)
         }.distinctBy { it.id }
         val highlights = parseHighlights(root).associateBy { it.id }.toMutableMap()
         if (highlights.size > 500) throw AppError.PublicAccessBlocked("collections-size")

@@ -13,6 +13,16 @@ class PublicCollectionsTest {
         for (url in listOf("http://video.cdninstagram.com/a", "https://127.0.0.1/a", "https://cdninstagram.com.evil.test/a", "https://user:password@cdninstagram.com/a", "https://cdninstagram.com:444/a"))
             assertNull(PublicCollections.media(url))
     }
+    @Test fun reviewedPreviewFallbackDecodesOnlyToAllowedCdn() {
+        fun proxy(value: String) = "https://instacdn.beubagah.com/preview?u=" +
+            java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray())
+        assertEquals("https://img.cdninstagram.com/poster.jpg", PublicCollections.preview(proxy("https://img.cdninstagram.com/poster.jpg")))
+        assertNull(PublicCollections.preview(proxy("https://127.0.0.1/secret")))
+        assertNull(PublicCollections.preview(proxy("https://cdninstagram.com.evil.test/p.jpg")))
+        assertNull(PublicCollections.preview(proxy("https://img.cdninstagram.com/p.jpg").replace("instacdn.beubagah.com", "evil.test")))
+        val image = proxy("https://img.cdninstagram.com/poster.jpg")
+        assertNotNull(PublicCollections.items(Jsoup.parse(card.replace("https://img.cdninstagram.com/poster.jpg", image))).single().imageUrl)
+    }
     @Test fun stableOpaqueIdentityIsNotInventedNumericId() {
         val first = PublicCollections.items(Jsoup.parse(card)).single()
         val second = PublicCollections.items(Jsoup.parse(card.replace("sig=test", "sig=renewed"))).single()

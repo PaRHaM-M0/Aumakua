@@ -183,3 +183,15 @@ MP4 prefixes alone are not full downloads or decoded video acceptance. Phone log
 original profile grids and the old supplied direct highlight remain separate and
 unresolved. UI removes the duplicate top Stories/anonymous notice and uses
 Highlights / هایلایت in the original bottom category row.
+
+
+Final-candidate gate49187372447 caught a real missing-thumbnail problem on API33
+instead of treating the earlier video transfer as complete UI acceptance.
+The stronger assertion is retained. Reviewing the service's public
+`/assets/js/media-tools.js` found its explicit `previewFallback`: image proxy
+`instacdn.beubagah.com` carries a base64url-encoded original CDN URL in `u`.
+The app now implements that documented fallback locally, revalidates the decoded
+HTTPS CDN host/port/credentials, and requests only the original CDN (never the
+proxy or arbitrary decoded host). Negative tests cover local/unreviewed targets.
+This is not guessing/decrypting the old Socket.IO provider's opaque handles.
+A new full live Android run is required for the thumbnail correction.
