@@ -104,7 +104,7 @@ class CompactMediaControlsTest {
             instrumentation.uiAutomation.executeShellCommand("mkdir -p /data/local/tmp/aumakua-smoke").use {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
             }
-            instrumentation.uiAutomation.executeShellCommand("cp ${file.absolutePath} /data/local/tmp/aumakua-smoke/$filename && echo copied").use {
+            instrumentation.uiAutomation.executeShellCommand("sh -c 'cp ${file.absolutePath} /data/local/tmp/aumakua-smoke/$filename && echo copied'").use {
                 val output = android.os.ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().readText()
                 assertTrue("Offline screenshot could not be preserved: $output", output.contains("copied"))
             }
