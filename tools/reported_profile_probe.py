@@ -40,6 +40,16 @@ def main():
         result['profile_type'] = type(info).__name__
         result['profile_keys'] = sorted(info) if isinstance(info,dict) else []
         result['prop_names'] = sorted({k for k,v in parser.values if 'prop' in k})
+        if not info:
+            token = re.search(r'<meta\s+name=["\']csrf-token["\']\s+content=["\']([^"\']+)', page).group(1)
+            lazy = json.loads(request('/mystorysaver-data/get-user-profile', {'userName':USER}, token))
+            result['lazy_keys'] = sorted(lazy)
+            result['lazy_found'] = lazy.get('found')
+            result['lazy_private'] = lazy.get('isPrivate')
+            info = lazy.get('accountInfo') or {}
+            result['lazy_account_keys'] = sorted(info) if isinstance(info,dict) else []
+            result['lazy_username_matches'] = isinstance(info,dict) and info.get('username','').lower() == USER
+            if not isinstance(info,dict): info = {}
         owner = str(info.get('id','')) if isinstance(info,dict) else ''
         if isinstance(info,dict) and info:
             if info.get('username','').lower() != USER or info.get('isPrivate') is not False: raise ValueError('owner-privacy')

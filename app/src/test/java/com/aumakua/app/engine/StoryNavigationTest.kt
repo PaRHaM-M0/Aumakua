@@ -55,27 +55,27 @@ class StoryNavigationTest {
             .put("owner_id", "1428711664").put("taken_at", 1770000000).put("expiring_at", 1770086400)
     })
 
-    @Test fun emptyLazyProviderProfileUsesOnlyIndependentlyVerifiedPublicMetadata() {
+    @Test fun emptyLazyProviderProfileUsesVerifiedLazyMetadata() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("<meta name='csrf-token' content='PUBLIC_CSRF'><div v-bind:user-info-prop='[]'></div>"))
+            server.enqueue(MockResponse().setBody("""{"found":true,"isPrivate":false,"accountInfo":{"id":"1428711664","username":"nealsoltani"}}"""))
             server.enqueue(MockResponse().setBody(stories().toString()))
-            val provider = StoryNavigation(server.url("/").toString().trimEnd('/'), profileLookup = {
-                SessionApi.Profile("1428711664", it, null, null, false, null)
-            })
+            val provider = StoryNavigation(server.url("/").toString().trimEnd('/'))
             assertEquals("4051165640632907614", provider.story("nealsoltani", "4051165640632907614").mediaId)
-            assertEquals(2, server.requestCount)
+            assertEquals(3, server.requestCount)
         }
     }
 
     @Test fun emptyProviderProfileNeverAuthorizesUnknownOrPrivateProfiles() {
         for (privateProfile in listOf(false, true)) MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("<meta name='csrf-token' content='PUBLIC_CSRF'><div v-bind:user-info-prop='[]'></div>"))
-            val provider = StoryNavigation(server.url("/").toString().trimEnd('/'), profileLookup = {
-                SessionApi.Profile("1428711664", it, null, null, privateProfile, null, privacyKnown = privateProfile)
-            })
+            server.enqueue(MockResponse().setBody(if (privateProfile)
+                """{"found":true,"isPrivate":true,"accountInfo":{"id":"1428711664","username":"nealsoltani"}}"""
+                else """{"found":true,"accountInfo":{"id":"1428711664","username":"nealsoltani"}}"""))
+            val provider = StoryNavigation(server.url("/").toString().trimEnd('/'))
             try { provider.stories("nealsoltani"); fail("Missing privacy cannot become public") }
             catch (_: AppError.PublicAccessBlocked) { }
-            assertEquals(1, server.requestCount)
+            assertEquals(2, server.requestCount)
         }
     }
 

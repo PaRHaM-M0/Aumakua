@@ -91,12 +91,18 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
             .firstOrNull { it.key == "v-bind:user-info-prop" || it.key == ":user-info-prop" }?.value
         val missing = infoText.isNullOrBlank() || infoText.trim() in setOf("[]", "{}", "null")
         val owner = if (missing) {
-            // This provider sometimes emits [] for real public profiles. Use only an
-            // independently verified public identity, never a guessed numeric owner.
-            val profile = profileLookup?.invoke(username) ?: throw AppError.PublicAccessBlocked("storynav-profile-unavailable")
-            if (!profile.username.equals(username, true) || !profile.privacyKnown || profile.isPrivate)
-                throw AppError.PublicAccessBlocked("storynav-independent-owner-privacy")
-            profile.id
+            // Reviewed app.js getUserProfile: [] is a lazy placeholder.
+            val root = try { JSONObject(exchange("/mystorysaver-data/get-user-profile",
+                JSONObject().put("userName", username), csrf)) }
+                catch (_: org.json.JSONException) { throw AppError.PublicAccessBlocked("storynav-lazy-profile-format") }
+            if (root.opt("found") != true || root.opt("isPrivate") != false)
+                throw AppError.PublicAccessBlocked("storynav-lazy-profile-privacy")
+            val info = root.optJSONObject("accountInfo")
+                ?: throw AppError.PublicAccessBlocked("storynav-lazy-profile-missing")
+            if (!info.optString("username").equals(username, true) ||
+                (info.has("isPrivate") && info.opt("isPrivate") != false))
+                throw AppError.PublicAccessBlocked("storynav-lazy-profile-owner")
+            info.optString("id")
         } else {
             val info = try { JSONObject(infoText!!) }
                 catch (_: org.json.JSONException) { throw AppError.PublicAccessBlocked("storynav-profile-format") }
