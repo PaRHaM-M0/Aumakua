@@ -23,6 +23,17 @@ class PublicCollectionsTest {
         val image = proxy("https://img.cdninstagram.com/poster.jpg")
         assertNotNull(PublicCollections.items(Jsoup.parse(card.replace("https://img.cdninstagram.com/poster.jpg", image))).single().imageUrl)
     }
+    @Test fun directSharedHighlightDoesNotRequireOfficialProfileLookup() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("<section data-media-owner='realrudyreyes'>$card${card.replace("test.mp4", "second.mp4")}</section>"))
+            val (owner, items) = PublicCollections(server.url("/").toString().trimEnd('/')).highlightLink("17924033100182948")
+            assertEquals("realrudyreyes", owner)
+            assertEquals(2, items.size)
+            val req = server.takeRequest()
+            assertNull(req.getHeader("Cookie"))
+            assertTrue(java.net.URLDecoder.decode(req.body.readUtf8(), "UTF-8").contains("/stories/highlights/17924033100182948/"))
+        }
+    }
     @Test fun stableOpaqueIdentityIsNotInventedNumericId() {
         val first = PublicCollections.items(Jsoup.parse(card)).single()
         val second = PublicCollections.items(Jsoup.parse(card.replace("sig=test", "sig=renewed"))).single()

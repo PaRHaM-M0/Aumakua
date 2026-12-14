@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LoginBrowserPolicyTest {
+    @org.junit.Test fun mobileBrowserUaKeepsRealChromiumWithoutEmbeddedMarkers() {
+        val actual = "Mozilla/5.0 (Linux; Android 13; Pixel; wv) AppleWebKit/537.36 Version/4.0 Chrome/139.0.0.0 Mobile Safari/537.36"
+        val ua = LoginBrowserPolicy.mobileUserAgent(actual)
+        org.junit.Assert.assertFalse(ua.contains("; wv"))
+        org.junit.Assert.assertFalse(ua.contains("Version/4.0"))
+        org.junit.Assert.assertTrue(ua.contains("Chrome/139.0.0.0"))
+        org.junit.Assert.assertEquals(ua, LoginBrowserPolicy.mobileUserAgent(ua))
+    }
+
     @Test fun `official login and challenge navigation stay in browser`() {
         assertFalse(LoginBrowserPolicy.blocks("https://www.instagram.com/challenge/123/", true))
         assertFalse(LoginBrowserPolicy.blocks("https://instagram.com/accounts/login/", true))

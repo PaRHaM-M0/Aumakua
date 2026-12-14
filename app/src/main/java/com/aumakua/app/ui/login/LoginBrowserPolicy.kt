@@ -7,6 +7,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * Cross-origin frames remain isolated by Chromium and cannot read Instagram cookies.
  */
 internal object LoginBrowserPolicy {
+    /** Keep the installed Chromium version; omit embedded-only UA tokens that
+     * cause the official site to choose an unsupported in-app-browser shell. */
+    fun mobileUserAgent(actual: String): String = actual.replace("; wv", "")
+        .replace("Version/4.0 ", "")
+
     fun blocks(url: String, mainFrame: Boolean): Boolean {
         val target = url.toHttpUrlOrNull() ?: return true
         if (!target.isHttps || target.username.isNotEmpty() || target.password.isNotEmpty()) return true

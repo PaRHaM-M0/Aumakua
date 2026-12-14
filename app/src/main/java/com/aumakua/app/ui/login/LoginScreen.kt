@@ -355,13 +355,15 @@ private fun InstagramLoginWebView(
                         if (progress == 100) { navigating = false; loadingCallback(false) }
                     }
                 }
+                settings.userAgentString = LoginBrowserPolicy.mobileUserAgent(settings.userAgentString)
                 if (desktopMode) {
                     val chromium = Regex("Chrome/[0-9.]+").find(settings.userAgentString)?.value ?: ""
                     settings.userAgentString = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $chromium Safari/537.36"
                     settings.useWideViewPort = true
                     settings.loadWithOverviewMode = true
                 }
-                // Default mode retains Chromium's actual device UA. Desktop mode is explicit;
+                // Mobile mode retains the actual Chromium version, without embedded-only tokens.
+                // Desktop mode is explicit;
                 // verification/media will retain the exact chosen UA with the saved session.
                 // Cookies must be readable for the session capture.
                 CookieManager.getInstance().setAcceptCookie(true)

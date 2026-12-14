@@ -7,6 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LinkParserTest {
+    @Test fun `beta21 phone failure links retain exact targets`() {
+        assertEquals(LinkParser.Parsed.Story("nealsoltani", "4051165640632907614"), LinkParser.parse("https://www.instagram.com/stories/nealsoltani/4051165640632907614?utm_source=ig_story_item_share&fqnt=czNiZXdqbHMyN3Y1"))
+        val url = "https://www.instagram.com/s/aGlnaGxpZ2h0OjE3OTI0MDMzMTAwMTgyOTQ4?story_media_id=3970819258341071671_1428711664&gwpx=MThidXAybTlmZ2xmNw=="
+        assertEquals(LinkParser.Parsed.Highlight("17924033100182948", null, "3970819258341071671", "1428711664"), LinkParser.parse(url))
+        assertEquals(LinkParser.parse(url), LinkParser.parse(LinkParser.extractUrl(url)!!))
+    }
+
 
     @Test fun `phone story keeps full identity after tracking removal`() {
         val original = "https://www.instagram.com/stories/realrudyreyes/4051383904723512573?utm_source=ig_story_item_share&gwpx=MXhoZDdrZzI4dnIxcA=="

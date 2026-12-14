@@ -352,7 +352,7 @@ fun BrowserScreen(
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("posts" to R.string.watch_posts, "stories" to R.string.watch_stories,
                         "highlights" to R.string.watch_highlights).forEach { (key, label) ->
-                        FilterChip(selected = tab == key, onClick = { fetch(key) }, enabled = !busy,
+                        FilterChip(modifier = Modifier.testTag("profile-category-$key"), selected = tab == key, onClick = { fetch(key) }, enabled = !busy,
                             label = { Text(stringResource(label)) })
                     }
                 }
@@ -421,7 +421,7 @@ fun BrowserScreen(
                 }
 }
             itemsIndexed(highlights, key = { _, h -> h.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { _, highlight ->
-                Card(Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                Card(Modifier.testTag("profile-highlight-tile").fillMaxWidth().clickable(enabled = !busy) {
                     collectionId = highlight.id; fetch("highlight", highlight.id)
                 }) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
