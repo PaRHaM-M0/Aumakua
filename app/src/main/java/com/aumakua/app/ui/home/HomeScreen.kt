@@ -134,7 +134,7 @@ fun HomeScreen(
             IconButton(onFavorites, Modifier.testTag("home-favorites")) {
                 Icon(androidx.compose.material.icons.Icons.Default.Star, stringResource(R.string.favorites_title),
                     tint = if (MaterialTheme.colorScheme.background.luminance() < .5f)
-                        androidx.compose.ui.graphics.Color(0xFFFF6477) else androidx.compose.ui.graphics.Color(0xFFB61E3C))
+                        androidx.compose.ui.graphics.Color(0xFFFF6477) else MaterialTheme.colorScheme.primary)
             }
         }
         InstagramDiscoverySection(container, onPreview, onOpenDownloads)

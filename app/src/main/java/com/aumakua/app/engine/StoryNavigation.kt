@@ -39,7 +39,7 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
     }
     private val client = OkHttpClient.Builder().cookieJar(jar).followRedirects(false)
         .followSslRedirects(false).retryOnConnectionFailure(false)
-        .connectTimeout(12, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS)
+        .connectTimeout(120, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS)
         .callTimeout(0, TimeUnit.SECONDS).build()
 
     private fun exchange(path: String, body: JSONObject? = null, csrf: String? = null): String {

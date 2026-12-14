@@ -20,8 +20,8 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
     private val request: (Request) -> Response = { client.newCall(it).execute() }) {
     companion object {
         private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-            .retryOnConnectionFailure(false).connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS).callTimeout(35, TimeUnit.SECONDS).build()
+            .retryOnConnectionFailure(false).connectTimeout(120, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS).build()
         internal fun media(raw: String): String? {
             val u = raw.toHttpUrlOrNull() ?: return null
             if (!u.isHttps || u.port != 443 || u.username.isNotEmpty() || u.password.isNotEmpty()) return null
@@ -116,14 +116,12 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
         if (highlights.size > 500) throw AppError.PublicAccessBlocked("collections-size")
         var page: org.jsoup.nodes.Element = root
         val cursors = mutableSetOf<String>()
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(100)
         while (true) {
             val loads = page.select("[data-profile-load=highlights]")
             if (loads.isEmpty()) break
             val next = loads.map { it.attr("data-profile-cursor") }.distinct()
             if (next.size != 1 || !cursors.add(next.single()) || cursors.size > 25 || next.single().length > 8192)
                 throw AppError.PublicAccessBlocked("collections-tray-pagination")
-            if (System.nanoTime() > deadline) throw AppError.Network
             val json = JSONObject(exchange("/viewer-api", mapOf("username" to username,
                 "session" to session, "section" to "highlights", "highlightId" to "",
                 "cursor" to next.single(), "locale" to "en", "format" to "html")))
@@ -157,9 +155,7 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
             if (next.size > 1) throw AppError.PublicAccessBlocked("collections-cursor")
             cursor = next.firstOrNull().orEmpty()
         }
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(100)
         do {
-            if (System.nanoTime() > deadline) throw AppError.Network
             val json = JSONObject(exchange("/viewer-api", mapOf("username" to viewer.username,
                 "session" to viewer.session, "section" to section, "highlightId" to id,
                 "cursor" to cursor, "locale" to "en", "format" to "html")))
