@@ -262,7 +262,7 @@
     <string name="watch_privacy">تغییر وضعیت عمومی / خصوصی</string>
     <string name="watch_stories">استوری‌ها</string>
     <string name="watch_posts">پست و ریل</string>
-    <string name="watch_highlights">تغییرات هایلایت</string>
+    <string name="watch_highlights">هایلایت</string>
     <string name="watch_notes_explanation">فقط نوت‌هایی پایش می‌شوند که حساب واردشدهٔ شما اجازهٔ دیدن آن‌ها را در دایرکت دارد؛ نوت خارج از مخاطبان مجاز قابل کشف نیست.</string>
     <string name="saved_collections">کالکشن‌های ذخیره‌شده</string>
     <string name="browser_back">بازگشت</string>

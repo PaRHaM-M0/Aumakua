@@ -1,0 +1,118 @@
+"""Fixed, bounded probes of source-reviewed no-user-login collection clients.
+No imported scraper code, credentials, copied keys, CAPTCHA handling or TLS override.
+Only aggregate/schema evidence is persisted; no cookies/tokens/full media URLs.
+"""
+import json
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from html.parser import HTMLParser
+
+STORY = 'https://www.instagram.com/stories/realrudyreyes/4051471733541466264'
+HIGHLIGHT = 'https://www.instagram.com/stories/highlights/18149629162594703/'
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        raise ValueError('redirect-stopped')
+
+
+class Schema(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.attrs = []
+        self.scripts = []
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        self.attrs.append((tag, values))
+        if tag == 'script' and values.get('src'):
+            self.scripts.append(values['src'])
+
+
+def main():
+    stopped = set()
+    opener = urllib.request.build_opener(NoRedirect())
+    def request(url, form=None):
+        origin = urllib.parse.urlsplit(url).netloc
+        if origin in stopped:
+            raise ValueError('origin-already-refused')
+        req = urllib.request.Request(url, data=urllib.parse.urlencode(form).encode() if form else None, headers={
+            'User-Agent': 'Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Mobile Safari/537.36',
+            'Accept': '*/*', 'Referer': 'https://' + origin + '/', 'Origin': 'https://' + origin,
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest',
+        })
+        try:
+            with opener.open(req, timeout=18) as response:
+                raw = response.read(3_000_001)
+                if len(raw) > 3_000_000:
+                    raise ValueError('size-limit')
+                return raw.decode('utf-8'), response.headers.get_content_type()
+        except urllib.error.HTTPError as error:
+            if error.code in (401, 403, 429, 451): stopped.add(origin)
+            raise
+    samples = [
+        ('fabula-highlight', 'https://api-ig.storiesig.info/api/highlightStories/18149629162594703', None),
+        ('fabula-story-link', 'https://api-ig.storiesig.info/api/story?' + urllib.parse.urlencode({'url': STORY}), None),
+        ('fabula-tray', 'https://api-ig.storiesig.info/api/highlights/1428711664', None),
+        ('snapinsta-profile', 'https://snapinsta.im/process', {'url': 'realrudyreyes', 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
+        ('saveig-highlight', 'https://saveig.app/api/ajaxSearch', {'q': HIGHLIGHT, 't': 'media', 'lang': 'en'}),
+        ('instanon-page', 'https://www.insta-stories.com/en/realrudyreyes', None),
+        ('snapinsta-page', 'https://snapinsta.im/', None),
+        ('saveclip-page', 'https://saveclip.app/en9/instagram-highlights-download', None),
+        ('igexport-page', 'https://igexport.com/en/instagram-highlights-downloader/', None),
+    ]
+    for name, url, form in samples:
+        result = {'sample': name, 'instagram_login': False}
+        try:
+            body, mime = request(url, form)
+            result.update(content_type=mime, bytes=len(body.encode()))
+            if 'cf-chl-' in body.lower() or '<title>just a moment' in body.lower():
+                stopped.add(urllib.parse.urlsplit(url).netloc)
+                result['result'] = 'challenge-stopped'
+                continue
+            html = body
+            try:
+                data = json.loads(body)
+                result['json_type'] = type(data).__name__
+                if isinstance(data, dict):
+                    result['root_keys'] = sorted(data)[:25]
+                    if isinstance(data.get('data'), str): html = data['data']
+                    for key in ('result', 'data', 'items', 'reels', 'tray'):
+                        child = data.get(key)
+                        if isinstance(child, dict): result[key + '_keys'] = sorted(child)[:25]
+                        elif isinstance(child, list): result[key + '_count'] = len(child)
+            except ValueError:
+                pass
+            parser = Schema()
+            parser.feed(html)
+            attrs = parser.attrs
+            result.update(result='schema-not-media-proof',
+                highlight_buttons=sum('data-highlight-id' in a for _, a in attrs),
+                media_cards=sum('snap-profile-card' in a.get('class', '') for _, a in attrs),
+                download_anchors=sum(tag == 'a' and ('download' in a or 'download' in a.get('class', '').lower()) for tag, a in attrs),
+                data_attribute_names=sorted({k for _, a in attrs for k in a if k.startswith('data-')})[:60],
+                exact_story_group=any(a.get('data-profile-group') == '4051471733541466264' or a.get('data-story-id') == '4051471733541466264' for _, a in attrs))
+            routes = set()
+            origin = urllib.parse.urlsplit(url)
+            script_paths = []
+            for src in parser.scripts:
+                target = urllib.parse.urlsplit(urllib.parse.urljoin(url, src))
+                if target.scheme != 'https' or target.netloc != origin.netloc: continue
+                if any(x in target.path.lower() for x in ('google', 'ads', 'analytics', 'jquery', 'bootstrap')): continue
+                if len(script_paths) >= 4: break
+                script_paths.append(target.path)
+                script, _ = request(urllib.parse.urlunsplit(target))
+                routes.update(re.findall(r'[\"\'](/(?:api/|profile/|process|ajax)[a-zA-Z0-9_./-]{0,100})[\"\']', script))
+            result['same_origin_scripts'] = script_paths
+            result['public_routes'] = sorted(routes)
+        except urllib.error.HTTPError as error:
+            result.update(result='http-refusal', http=error.code)
+        except Exception as error:
+            result.update(result='transport-or-protocol-unavailable', error_type=type(error).__name__)
+        finally:
+            print(json.dumps(result, sort_keys=True), flush=True)
+
+
+if __name__ == '__main__':
+    main()

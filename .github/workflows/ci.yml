@@ -19,6 +19,10 @@ on:
         description: "Credential-free checks of anonymous story OSS service dependencies and official login HTML"
         type: boolean
         default: false
+      investigate_public_collections:
+        description: "Inspect source-reviewed public highlight and exact-story services"
+        type: boolean
+        default: false
       investigate_anonymous_highlight:
         description: "Validate a source-reviewed public anonymous highlight service"
         type: boolean
@@ -233,7 +237,9 @@ jobs:
           ffprobe -version | head -1
       - name: Inspect fixed public regression schema
         run: |
-          if [ "${{ inputs.investigate_anonymous_highlight }}" = "true" ]; then
+          if [ "${{ inputs.investigate_public_collections }}" = "true" ]; then
+            python3 tools/public_collections_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_anonymous_highlight }}" = "true" ]; then
             python3 tools/anonymous_highlight_probe.py | tee endpoint-schema.log
           elif [ "${{ inputs.investigate_anonymous_socket }}" = "true" ]; then
             python3 tools/anonymous_story_socket_probe.py | tee endpoint-schema.log

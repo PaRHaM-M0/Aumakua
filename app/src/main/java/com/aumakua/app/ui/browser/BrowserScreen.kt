@@ -290,13 +290,6 @@ fun BrowserScreen(
         LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize().testTag("profile-post-grid"),
             contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (!loggedIn && username != null) item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.anonymous_stories_notice), style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = { fetch("stories") }, enabled = !busy,
-                        modifier = Modifier.testTag("anonymous-public-stories")) { Text(stringResource(R.string.watch_stories)) }
-                }
-            }
             if (loggedIn) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 
@@ -353,7 +346,7 @@ fun BrowserScreen(
 
                 }
 } }
-            if (username != null && profile?.privacyKnown == true && (profile?.isPrivate == false || loggedIn)) item(span = { GridItemSpan(maxLineSpan) }) {
+            if (username != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

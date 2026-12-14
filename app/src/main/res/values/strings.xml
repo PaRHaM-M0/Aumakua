@@ -262,7 +262,7 @@
     <string name="watch_privacy">Public / private changes</string>
     <string name="watch_stories">Stories</string>
     <string name="watch_posts">Posts &amp; reels</string>
-    <string name="watch_highlights">Highlight changes</string>
+    <string name="watch_highlights">Highlights</string>
     <string name="watch_notes_explanation">Only Notes visible to your signed-in account in Direct can be checked. This cannot reveal Notes outside their permitted audience.</string>
     <string name="saved_collections">Saved collections</string>
     <string name="browser_back">Back</string>

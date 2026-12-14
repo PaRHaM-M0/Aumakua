@@ -175,20 +175,13 @@ fun PreviewScreen(
                             else -> R.string.err_unknown
                         },
                     ),
-                    subtitle = s.error.detail,
+                    subtitle = null,
                     modifier = Modifier.padding(top = 48.dp),
                 )
 
-                    val storyLink = com.aumakua.app.engine.LinkParser.parse(url) as? com.aumakua.app.engine.LinkParser.Parsed.Story
-                    if (s.error is AppError.PublicAccessBlocked && s.error.stage == "anonymous-original-story-id-unavailable" && storyLink != null) {
-                        Text(stringResource(R.string.anonymous_story_identity_unavailable))
-                        OutlinedButton(onClick = { onSearch("https://www.instagram.com/stories/${storyLink.username}/") }) {
-                            Text(stringResource(R.string.watch_stories))
-                        }
-                    }
-                    if (!container.session.isLoggedIn()) {
+                    if (!container.session.isLoggedIn() && (s.error == AppError.LoginRequired || s.error == AppError.Challenge)) {
                         Button(onClick = onOpenLogin) { Text(stringResource(R.string.login_button)) }
-                    } else if (!container.publicAccountMode()) {
+                    } else if (container.session.isLoggedIn() && !container.publicAccountMode()) {
                         Text(stringResource(R.string.login_access_summary))
                         Button(onClick = { showAccountChoice = true }) { Text(stringResource(R.string.login_access_accept)) }
                     } else if (s.error == AppError.LoginRequired || s.error == AppError.Challenge) {
@@ -296,9 +289,6 @@ private fun LoadedContent(
                 .padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (post.type == com.aumakua.app.engine.PostType.STORY &&
-                post.items.any { com.aumakua.app.engine.AnonymousStories.isProxy(it.imageUrl) })
-                Text(stringResource(R.string.anonymous_stories_notice), style = MaterialTheme.typography.bodySmall)
             if (requestedItemUnavailable) Text(stringResource(R.string.preview_linked_item_unavailable), color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onSelectAll) { Text(stringResource(R.string.select_all)) }
