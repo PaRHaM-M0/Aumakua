@@ -34,6 +34,30 @@ class PublicCollectionsTest {
             assertTrue(java.net.URLDecoder.decode(req.body.readUtf8(), "UTF-8").contains("/stories/highlights/17924033100182948/"))
         }
     }
+    @Test fun profileStoriesUseAlreadyReturnedSectionWithoutRedundantLookup() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("<section data-viewer-username='realrudyreyes' data-viewer-session='PUBLIC_EPHEMERAL'><div data-profile-section='stories'>$card</div></section>"))
+            val stories = PublicCollections(server.url("/").toString().trimEnd('/')).stories("realrudyreyes")
+            assertEquals(1, stories.size)
+            assertEquals("Do not issue a redundant section request", 1, server.requestCount)
+        }
+    }
+    @Test fun localBusyRetryIsBoundedAndDoesNotRetryRefusal() {
+        MockWebServer().use { server ->
+            val profile = "<section data-viewer-username='realrudyreyes' data-viewer-session='PUBLIC_EPHEMERAL'><button data-highlight-id='1'>One</button></section>"
+            val provider = PublicCollections(server.url("/").toString().trimEnd('/'))
+            server.enqueue(MockResponse().setBody(profile))
+            server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "1").setHeader("X-Viewer-Retry-Reason", "local_busy"))
+            server.enqueue(MockResponse().setBody(org.json.JSONObject().put("html", card).toString()))
+            assertEquals(1, provider.highlight("realrudyreyes", "1").size)
+            assertEquals(3, server.requestCount)
+            server.enqueue(MockResponse().setBody(profile))
+            server.enqueue(MockResponse().setResponseCode(403).setHeader("Retry-After", "1").setHeader("X-Viewer-Retry-Reason", "local_busy"))
+            try { provider.highlight("realrudyreyes", "1"); fail("403 must fail closed") }
+            catch (_: AppError.PublicAccessBlocked) { }
+            assertEquals(5, server.requestCount)
+        }
+    }
     @Test fun stableOpaqueIdentityIsNotInventedNumericId() {
         val first = PublicCollections.items(Jsoup.parse(card)).single()
         val second = PublicCollections.items(Jsoup.parse(card.replace("sig=test", "sig=renewed"))).single()

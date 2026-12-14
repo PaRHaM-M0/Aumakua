@@ -63,13 +63,22 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
             }.distinctBy { it.mediaId }
         }
     }
-    private data class Viewer(val username: String, val session: String, val highlights: List<SessionApi.Highlight>)
-    private fun exchange(path: String, fields: Map<String, String>): String {
+    private data class Viewer(val username: String, val session: String, val highlights: List<SessionApi.Highlight>, val initialStories: org.jsoup.nodes.Element?)
+    private fun exchange(path: String, fields: Map<String, String>, allowBusyRetry: Boolean = true): String {
         val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
         val req = Request.Builder().url(base + path).post(form).header("User-Agent", Http.WEB_USER_AGENT)
             .header("Origin", base).header("Referer", "$base/")
             .header("X-Requested-With", "XMLHttpRequest").build()
-        request(req).use { response ->
+        var retryDelay = 0L
+        val text = request(req).use { response ->
+            // The reviewed viewer protocol explicitly permits ONE local_busy retry.
+            // Never retry authentication refusals, challenges or rate limits.
+            val seconds = response.header("Retry-After")?.toLongOrNull()
+            if (allowBusyRetry && path == "/viewer-api" && response.code == 503 &&
+                response.header("X-Viewer-Retry-Reason") == "local_busy" && seconds != null && seconds in 1..30) {
+                retryDelay = seconds * 1000
+                return@use null
+            }
             if (response.code == 429) throw AppError.RateLimited
             if (!response.isSuccessful) throw AppError.PublicAccessBlocked("collections-http-${response.code}")
             val source = response.body?.source() ?: throw AppError.Network
@@ -81,8 +90,11 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
             val text = buffer.readUtf8()
             if (text.contains("cf-chl-", true) || text.contains("<title>Just a moment", true))
                 throw AppError.PublicAccessBlocked("collections-challenge")
-            return text
+            text
         }
+        if (text != null) return text
+        Thread.sleep(retryDelay)
+        return exchange(path, fields, allowBusyRetry = false)
     }
     private fun process(value: String) = Jsoup.parse(exchange("/process", mapOf("url" to value,
         "scope" to "storyDownloader", "locale" to "en", "viewerVersion" to "profile-r3")))
@@ -120,7 +132,7 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
             parseHighlights(page).forEach { highlights[it.id] = it }
             if (highlights.size > 500) throw AppError.PublicAccessBlocked("collections-size")
         }
-        return Viewer(username, session, highlights.values.toList())
+        return Viewer(username, session, highlights.values.toList(), root.selectFirst("[data-profile-section=stories]"))
     }
     fun highlights(username: String): List<SessionApi.Highlight> = viewer(username).highlights
 
@@ -136,6 +148,15 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
         val out = linkedMapOf<String, SessionApi.StoryItem>()
         val cursors = mutableSetOf<String>()
         var cursor = ""
+        if (section == "stories" && viewer.initialStories != null) {
+            val initial = viewer.initialStories
+            items(Jsoup.parse(initial.outerHtml())).forEach { out[it.mediaId] = it }
+            val loads = initial.select("[data-profile-load=stories]")
+            if (out.isNotEmpty() && loads.isEmpty()) return out.values.toList()
+            val next = loads.map { it.attr("data-profile-cursor") }.distinct()
+            if (next.size > 1) throw AppError.PublicAccessBlocked("collections-cursor")
+            cursor = next.firstOrNull().orEmpty()
+        }
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(100)
         do {
             if (System.nanoTime() > deadline) throw AppError.Network
