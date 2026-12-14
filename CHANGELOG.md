@@ -1,3 +1,12 @@
+# 1.2.0-beta.21 (code 23) — experimental exact public story and highlight browsing
+
+- Independently implement the source-reviewed public viewer profile/section protocol without Instagram cookies or credentials. Browse the returned highlight tray, open its collections, exhaust explicit cursors and use existing all/selective download controls. Preserve username binding when restoring the browser.
+- Extract the supplied direct story link through a dedicated single-item, owner-scoped request, never a current-tray substitution. The invalid-ID negative control returned404. The provider does not independently echo the original numeric ID; do not claim independent Instagram/bot-file identity verification.
+- Decode the service's documented image-preview fallback locally to allowlisted original HTTPS CDN URLs; no requests to arbitrary decoded targets. The stronger live thumbnail-address gate caught the initial defect and remains enabled.
+- Remove duplicate top Stories controls and redundant anonymous explanatory UI; keep the original bottom row and rename Highlights / هایلایت.
+- Final live run49188084096 (attempt2), sourcee1efc78, passed build/unit and full API29/API33 suites plus repeated critical gates. Actual exact-story and highlight video transfers/MediaExtractor track checks executed on both APIs, not mocked or skipped. Maven429 stopped attempt1; one delayed retry passed.
+- The old supplied direct highlight18149629162594703 still returns502 and is not substituted. Original phone login/grid and production/16KB acceptance remain unresolved. Delivery/identity: `research/beta21-delivery.fa.md`.
+
 # 1.2.0-beta.20 (code 22) — experimental anonymous stories; live Android CI passed, phone acceptance pending
 
 - Review no-user-login OSS at source level; identify the public viewer Socket.IO protocol rather than assuming that stories require the user's Instagram login. Bounded live requests transferred and ffprobe-validated a 3,999,128-byte MP4 and 47,370-byte JPEG for the supplied username.

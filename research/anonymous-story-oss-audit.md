@@ -195,3 +195,22 @@ HTTPS CDN host/port/credentials, and requests only the original CDN (never the
 proxy or arbitrary decoded host). Negative tests cover local/unreviewed targets.
 This is not guessing/decrypting the old Socket.IO provider's opaque handles.
 A new full live Android run is required for the thumbnail correction.
+
+
+### Final beta21 live acceptance for implemented surfaces
+
+Run49188084096, attempt2, sourcee1efc78d98c2edf0c4f130fc741852668ce24744:
+**SUCCESS** for unit/build, full API29 and API33 suites and two critical-class
+repetitions per API. All three live anonymous methods executed, skipped=False,
+on both APIs: old public story transport, exact supplied story4051471733541466264,
+and listed highlight tray -> collection -> full video transfer. Android
+MediaExtractor validated positive-dimension video tracks (not full frame decoding).
+The retained all-items-thumbnail-address assertion also passed after the reviewed
+preview fallback fix. This does not establish original phone-grid rendering.
+Attempt1 was a Maven429 dependency-fetch failure; one retry after cooldown passed.
+No failure was erased or reclassified as a success.
+
+Build identity, APK artifact16706917665, evidence artifacts and unresolved original
+highlight18149629162594703 / phone login-grid boundaries are recorded in
+`research/beta21-delivery.fa.md`. This replaces the earlier pending candidate status,
+not the explicit unresolved fixture limitations. No production merge or release.
