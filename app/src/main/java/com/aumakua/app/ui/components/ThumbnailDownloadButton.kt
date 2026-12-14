@@ -24,7 +24,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
-    modifier: Modifier = Modifier, label: String? = null, enqueue: (suspend (PostInfo) -> Unit)? = null) {
+    modifier: Modifier = Modifier, label: String? = null,
+    prepare: suspend (PostInfo) -> PostInfo = { it }, enqueue: (suspend (PostInfo) -> Unit)? = null) {
     if (thumbnail == null) return
     val scope = rememberCoroutineScope()
     var queueing by remember(thumbnail.mediaId, thumbnail.thumbUrl) { mutableStateOf(false) }
@@ -70,9 +71,12 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
                     failed = !DownloadLauncher.retry(container, task.id)
                 } else if (task?.state == "PAUSED") {
                     DownloadLauncher.resume(container, task.id)
-                } else taskId = DownloadLauncher.launch(container, DownloadLauncher.Request(listOf(thumbnail),
-                    "Thumbnail", thumbnail.permalink, "THUMBNAIL", DownloadWorker.MODE_FILES,
-                    container.settings.defaultQuality, true))
+                } else {
+                    val media = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { prepare(thumbnail) }
+                    taskId = DownloadLauncher.launch(container, DownloadLauncher.Request(listOf(media),
+                        label ?: "Thumbnail", thumbnail.permalink, "THUMBNAIL", DownloadWorker.MODE_FILES,
+                        container.settings.defaultQuality, true))
+                }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: Exception) { failed = true }
             finally { queueing = false }

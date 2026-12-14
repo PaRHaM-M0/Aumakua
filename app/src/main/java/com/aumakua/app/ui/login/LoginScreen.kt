@@ -183,6 +183,7 @@ fun LoginScreen(
     var pageError by remember { mutableStateOf(false) }
     var pageBlank by remember { mutableStateOf(false) }
     var desktopMode by remember { mutableStateOf(false) }
+    var blankFallbackUsed by remember { mutableStateOf(false) }
     LaunchedEffect(pageBusy) {
         if (pageBusy) {
             kotlinx.coroutines.delay(45_000)
@@ -291,7 +292,14 @@ fun LoginScreen(
             androidx.compose.runtime.key(desktopMode) {
                 InstagramLoginWebView(
                     desktopMode = desktopMode,
-                    onBlank = { pageBlank = true; pageBusy = false },
+                    onBlank = {
+                        // One alternate official rendering path, only for a verified empty DOM.
+                        // Never replace a visible credential form or a security challenge.
+                        if (!desktopMode && !blankFallbackUsed) {
+                            blankFallbackUsed = true; desktopMode = true; pageBlank = false
+                        } else pageBlank = true
+                        pageBusy = false
+                    },
                     onReady = { pageBlank = false; pageError = false; pageBusy = false },
                     onLoading = { pageBusy = it; if (it) { pageError = false; pageBlank = false } },
                     onError = { pageError = true; pageBusy = false },

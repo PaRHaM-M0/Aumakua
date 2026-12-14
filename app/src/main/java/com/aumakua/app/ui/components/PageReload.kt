@@ -7,6 +7,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +51,14 @@ fun PageReloadHost(route: Any?, content: @Composable () -> Unit) {
                 if (!state.busy) pullRequested = false
             }
         }
-        PullToRefreshBox(isRefreshing = pullRequested && state.busy,
+        val pullState = rememberPullToRefreshState()
+        PullToRefreshBox(isRefreshing = pullRequested && state.busy, state = pullState,
+            indicator = {
+                if (pullRequested || pullState.distanceFraction > 0f) {
+                    PullToRefreshDefaults.Indicator(state = pullState, isRefreshing = pullRequested && state.busy,
+                        modifier = Modifier.align(Alignment.TopCenter).testTag("page-pull-indicator"))
+                }
+            },
             onRefresh = { if (!state.busy && state.reload != null) { pullRequested = true; state.reload?.invoke() } },
             modifier = Modifier.fillMaxSize()) {
             content()

@@ -56,6 +56,7 @@ class PageControlsTest {
                 }
             } }
             compose.onNodeWithTag("page-reload").assertDoesNotExist()
+            compose.onNodeWithTag("page-pull-indicator").assertDoesNotExist()
             compose.runOnIdle { assertEquals(0, calls.get()); busy.value = false }
             compose.onNodeWithTag("refresh-content").performTouchInput { swipeDown() }
             compose.waitUntil(5000) { calls.get() == 1 }

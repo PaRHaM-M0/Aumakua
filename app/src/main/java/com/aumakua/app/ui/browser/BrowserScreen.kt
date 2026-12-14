@@ -338,7 +338,8 @@ fun BrowserScreen(
                             }
                             com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
                                 com.aumakua.app.engine.ProfileMedia.avatar(p).takeIf { p.avatarUrl != null },
-                                modifier = Modifier.weight(1f), label = stringResource(R.string.profile_avatar_download_action))
+                                modifier = Modifier.weight(1f), label = stringResource(R.string.profile_avatar_download_action),
+                                prepare = { container.sessionApi.avatarMedia(p) })
                         }
                     }
                 }
