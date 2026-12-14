@@ -54,13 +54,26 @@ class InstagramRoutingTest {
         val store = SessionStore(context)
         try {
             store.save(SessionStore.Session("offline", "999", mapOf("sessionid" to "SYNTHETIC_TEST_ONLY")))
-            val api = SessionApi(store, guest(false)) { _, _ -> throw AssertionError("Public request used account transport") }
+            var publicCollectionCalls = 0
+            val api = SessionApi(store, guest(false), publicCollections = {
+                PublicCollectionRouter(StoryNavigation(transport = { request ->
+                    publicCollectionCalls++
+                    assertNull("Public collection transport must have no account cookies", request.header("Cookie"))
+                    response(request, when (request.url.encodedPath) {
+                        "/en/user/sample" -> """<meta name='csrf-token' content='PUBLIC'><div v-bind:user-info-prop='{"id":"123","username":"sample","isPrivate":false}'></div>"""
+                        "/mystorysaver-data/get-user-last-stories" -> """{"lastStories":[]}"""
+                        "/mystorysaver-data/get-user-highlights" -> "[]"
+                        else -> throw AssertionError("Unexpected public collection request")
+                    })
+                }))
+            }) { _, _ -> throw AssertionError("Public request used account transport") }
             val profile = api.profileByUsername("sample")
             assertFalse(profile.isPrivate)
             assertTrue(api.allPosts(profile).isEmpty())
             assertTrue(api.activeStories("sample").isEmpty())
             assertTrue(api.highlights("sample").isEmpty())
             assertEquals("sample", api.avatarMedia(profile).ownerUsername)
+            assertEquals("Both public categories use the same account-independent route", 4, publicCollectionCalls)
         } finally { store.clear() }
     }
 

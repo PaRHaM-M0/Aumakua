@@ -49,7 +49,7 @@ fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle
             })
         if (loading && urls.isNotEmpty()) CircularProgressIndicator(Modifier.align(Alignment.Center).size(22.dp), strokeWidth = 2.dp)
         if (failed) IconButton(onClick = { attempt = 0; retry++; failed = false; loading = urls.isNotEmpty() },
-            modifier = Modifier.align(Alignment.Center).testTag("profile-post-preview-retry")) {
+            modifier = Modifier.align(Alignment.BottomEnd).size(32.dp).testTag("profile-post-preview-retry")) {
             Text("↻", style = MaterialTheme.typography.headlineMedium)
         }
         Checkbox(selected, { onToggle() }, Modifier.align(Alignment.TopStart).size(36.dp).testTag("profile-post-select"))

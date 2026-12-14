@@ -16,6 +16,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     private val publicAccountEnabled: () -> Boolean = { false },
     private val accountWebRequest: (okhttp3.Request) -> okhttp3.Response = Http::execute,
     private val accountGraph: ((String, String?, JSONObject, String) -> JSONObject)? = null,
+    private val publicCollections: (() -> PublicCollectionRouter)? = null,
     private val accountGet: (String, Map<String, String>) -> okhttp3.Response = { url, headers -> Http.get(url, headers) }) {
 
     data class Profile(
@@ -347,7 +348,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val providerKey: String? = null,
     )
 
-    private fun anonymousCollections() = PublicCollectionRouter(StoryNavigation(profileLookup = {
+    private fun anonymousCollections() = publicCollections?.invoke() ?: PublicCollectionRouter(StoryNavigation(profileLookup = {
         publicClient.cachedProfile(it) ?: publicClient.profileMetadata(it)
     }))
 
