@@ -21,4 +21,9 @@ class InstagramDiscoveryTest {
     }
     @Test(expected = AppError.PublicAccessBlocked::class)
     fun `malformed tray is not successful empty state`() { InstagramDiscovery.tray(JSONObject("""{"status":"ok"}""")) }
+    @Test fun `current web search connection is parsed without treating a valid response as unexpected`() {
+        val root = JSONObject("""{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"nasa"}}]}}}""")
+        assertEquals("nasa", InstagramDiscovery.search(root).single().username)
+    }
+
 }

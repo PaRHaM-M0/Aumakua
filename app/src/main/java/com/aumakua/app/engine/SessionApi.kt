@@ -379,8 +379,15 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val clean = query.trim().removePrefix("@").take(100)
         if (clean.length < 2) return emptyList()
         val encoded = java.net.URLEncoder.encode(clean, "UTF-8")
-        val root = accountRead?.invoke("/api/v1/fbsearch/topsearch/?context=blended&query=$encoded&include_reel=false")
-            ?: getJson("https://www.instagram.com/api/v1/fbsearch/topsearch/?context=blended&query=$encoded&include_reel=false")
+        // Source-reviewed web search contract (instagrapi 1cfc2879, FbSearchMixin.web_search_users).
+        // Resolve current runtime Relay params when available; never probe alternate endpoints after refusal.
+        val root = if (accountGraph != null) {
+            session.assertRequestsAllowed()
+            accountGraph.invoke("27706427925724183", "PolarisSearchBoxRefetchableQuery", JSONObject()
+                .put("data", JSONObject().put("context", "blended").put("include_reel", "true")
+                    .put("query", clean).put("rank_token", "").put("search_session_id", java.util.UUID.randomUUID().toString())
+                    .put("search_surface", "web_top_search")).put("hasQuery", true), "https://www.instagram.com/")
+        } else getJson("https://www.instagram.com/api/v1/web/search/topsearch/?context=blended&query=$encoded&include_reel=false")
         return InstagramDiscovery.search(root)
     }
 

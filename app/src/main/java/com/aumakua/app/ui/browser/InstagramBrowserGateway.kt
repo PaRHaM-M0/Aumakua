@@ -234,7 +234,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
         internal fun allowedReadPath(path: String): Boolean {
             val url = ("https://www.instagram.com" + path).toHttpUrlOrNull() ?: return false
             if (!path.startsWith("/api/v1/") || url.host != "www.instagram.com" || url.fragment != null) return false
-            return url.encodedPath in setOf("/api/v1/fbsearch/topsearch/", "/api/v1/feed/reels_tray/", "/api/v1/users/web_profile_info/") ||
+            return url.encodedPath in setOf("/api/v1/feed/reels_tray/", "/api/v1/users/web_profile_info/") ||
                 url.encodedPath.matches(Regex("/api/v1/feed/user/[1-9][0-9]{0,23}/"))
         }
         internal fun classify(status: Int, body: String): JSONObject {

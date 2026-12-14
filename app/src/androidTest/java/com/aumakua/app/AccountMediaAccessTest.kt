@@ -192,11 +192,14 @@ class AccountMediaAccessTest {
             store.save(fixture)
             val api = SessionApi(store, publicAccountEnabled = { true },
                 accountWebRequest = { throw AssertionError("No native cookie replay") },
-                accountGraph = { _, _, _, _ -> throw AssertionError("Read pipeline must not depend on pinned GraphQL IDs") },
+                accountGraph = { _, name, variables, _ ->
+                    assertEquals("PolarisSearchBoxRefetchableQuery", name)
+                    assertEquals("sample", variables.getJSONObject("data").getString("query"))
+                    org.json.JSONObject("""{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"sample"}}]}}}""")
+                },
                 accountRead = { path ->
                     calls += path
                     org.json.JSONObject(when {
-                        path.startsWith("/api/v1/fbsearch/topsearch/") -> """{"users":[{"user":{"pk":"123","username":"sample"}}]}"""
                         path == "/api/v1/feed/reels_tray/" -> """{"tray":[{"user":{"pk":"123","username":"sample"},"latest_reel_media":30}]}"""
                         path.startsWith("/api/v1/users/web_profile_info/") -> """{"data":{"user":{"pk":"123","username":"sample","is_private":false}}}"""
                         path.startsWith("/api/v1/feed/user/123/") -> """{"items":[$image],"more_available":false}"""
@@ -209,7 +212,7 @@ class AccountMediaAccessTest {
             val page = api.profilePostsPage(profile)
             assertEquals("https://cdn.example/story.jpg", page.posts.single().thumbUrl)
             assertTrue(page.posts.single().previewUrls.isNotEmpty())
-            assertEquals(4, calls.size)
+            assertEquals(3, calls.size)
         } finally { if (previous == null) store.clear() else store.save(previous) }
     }
 

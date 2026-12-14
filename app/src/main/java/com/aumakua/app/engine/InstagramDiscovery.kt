@@ -16,7 +16,8 @@ object InstagramDiscovery {
     }
 
     fun search(root: JSONObject): List<User> {
-        val users = root.optJSONArray("users") ?: throw AppError.PublicAccessBlocked("search-payload")
+        val users = root.optJSONArray("users") ?: root.optJSONObject("data")
+            ?.optJSONObject("xdt_api__v1__fbsearch__topsearch_connection")?.optJSONArray("users") ?: throw AppError.PublicAccessBlocked("search-payload")
         return (0 until users.length()).mapNotNull { i ->
             users.optJSONObject(i)?.let { user(it.optJSONObject("user") ?: it) }
         }.distinctBy { it.id }
