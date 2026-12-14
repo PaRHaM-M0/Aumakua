@@ -337,7 +337,7 @@ fun BrowserScreen(
                                 Text(stringResource(R.string.watch_start), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             }
                             com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
-                                com.aumakua.app.engine.ProfileMedia.avatar(p).takeIf { p.avatarUrl != null },
+                                p.takeIf { it.avatarUrl != null }?.let { com.aumakua.app.engine.ProfileMedia.avatar(it) },
                                 modifier = Modifier.weight(1f), label = stringResource(R.string.profile_avatar_download_action),
                                 prepare = { container.sessionApi.avatarMedia(p) })
                         }
