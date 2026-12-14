@@ -150,4 +150,34 @@ class StoryNavigationTest {
         }
     }
 
+    @Test fun currentTrayImageSchemaAndCurrentPlaylistRouteRemainOwnerBound() {
+        MockWebServer().use { server ->
+            val tray = JSONArray().put(JSONObject().put("id", "highlight:17924033100182948")
+                .put("title", "Exact collection").put("user_id", "1428711664").put("username", "nealsoltani")
+                .put("image", "https://img.cdninstagram.com/cover.jpg"))
+            server.enqueue(MockResponse().setBody(profile()))
+            server.enqueue(MockResponse().setBody(tray.toString()))
+            server.enqueue(MockResponse().setBody("<meta name='csrf-token' content='PUBLIC_CSRF'>"))
+            server.enqueue(MockResponse().setBody(playlist().toString()))
+            assertEquals(1, StoryNavigation(server.url("/").toString().trimEnd('/'))
+                .highlightForUser("nealsoltani", "17924033100182948").size)
+            repeat(3) { server.takeRequest() }
+            val request = server.takeRequest()
+            assertEquals("/mystorysaver-data/get-highlight-stories", request.path)
+            assertEquals("highlight:17924033100182948", JSONObject(request.body.readUtf8()).getString("highlightId"))
+        }
+    }
+
+    @Test fun trayCannotAttributeAnotherOwnersHighlightToRequestedProfile() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(profile()))
+            server.enqueue(MockResponse().setBody(JSONArray().put(JSONObject().put("id", "17924033100182948")
+                .put("user_id", "9").put("username", "another_owner")
+                .put("image", "https://img.cdninstagram.com/cover.jpg")).toString()))
+            try { StoryNavigation(server.url("/").toString().trimEnd('/')).highlights("nealsoltani"); fail("owner mismatch") }
+            catch (_: AppError.PublicAccessBlocked) { }
+            assertEquals(2, server.requestCount)
+        }
+    }
+
 }
