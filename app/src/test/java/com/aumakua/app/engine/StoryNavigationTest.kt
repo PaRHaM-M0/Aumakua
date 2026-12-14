@@ -46,4 +46,61 @@ class StoryNavigationTest {
             assertEquals(1, server.requestCount)
         }
     }
+    private fun profile(username: String = "nealsoltani", private: Boolean = false) =
+        "<meta name='csrf-token' content='PUBLIC_CSRF'><div v-bind:user-info-prop='" +
+            JSONObject().put("id", "1428711664").put("username", username).put("isPrivate", private) + "'></div>"
+
+    private fun stories() = JSONObject().put("lastStories", playlist().also {
+        it.getJSONObject(0).put("id", "4051165640632907614_1428711664")
+            .put("owner_id", "1428711664").put("taken_at", 1770000000).put("expiring_at", 1770086400)
+    })
+
+    @Test fun exactStoryUsesCurrentContractAndPreservesVerifiedNumericIdentity() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(profile()))
+            server.enqueue(MockResponse().setBody(stories().toString()))
+            val item = StoryNavigation(server.url("/").toString().trimEnd('/')).story("nealsoltani", "4051165640632907614")
+            assertEquals("4051165640632907614", item.mediaId)
+            assertEquals(1770086400000L, item.expiry)
+            assertEquals("/en/user/nealsoltani", server.takeRequest().path)
+            val request = server.takeRequest()
+            assertEquals("/mystorysaver-data/get-user-last-stories", request.path)
+            assertEquals("PUBLIC_CSRF", request.getHeader("X-CSRF-TOKEN"))
+            val body = JSONObject(request.body.readUtf8())
+            assertFalse(body.getBoolean("isPrivate"))
+            assertEquals("1428711664", body.getString("instagramUserId"))
+        }
+    }
+
+    @Test fun mismatchedOrPrivateOwnerStopsBeforeMediaRequest() {
+        for (page in listOf(profile(private = true), profile("another_owner"))) MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(page))
+            try { StoryNavigation(server.url("/").toString().trimEnd('/')).stories("nealsoltani"); fail("owner gate") }
+            catch (_: AppError.PublicAccessBlocked) { }
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test fun absentExactStoryIsNeverReplacedByAnotherCurrentStory() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(profile()))
+            server.enqueue(MockResponse().setBody(stories().toString()))
+            try { StoryNavigation(server.url("/").toString().trimEnd('/')).story("nealsoltani", "123"); fail("must not substitute") }
+            catch (_: AppError.ExpiredStory) { }
+        }
+    }
+
+    @Test fun storyOwnerSuffixMismatchAndDuplicateRejectWholeResponse() {
+        for (mode in listOf("owner", "suffix", "duplicate")) {
+            val items = stories().getJSONArray("lastStories")
+            when (mode) {
+                "owner" -> items.getJSONObject(0).put("owner_id", "9")
+                "suffix" -> items.getJSONObject(0).put("id", "4051165640632907614_9")
+                else -> items.put(JSONObject(items.getJSONObject(0).toString()))
+            }
+            try { StoryNavigation.parseStories(items, "1428711664"); fail("identity gate") }
+            catch (_: AppError.PublicAccessBlocked) { }
+        }
+    }
+
 }

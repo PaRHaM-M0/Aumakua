@@ -73,7 +73,52 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
         return parse(JSONArray(exchange("/get-highlight-stories", JSONObject().put("highlightId", "highlight:$id"), csrf)))
     }
 
+    /** Current public user-page contract. Verify owner/privacy before requesting media. */
+    fun stories(username: String): List<SessionApi.StoryItem> {
+        if (LinkParser.looksLikeUsername(username) != username) throw AppError.InvalidLink("storynav-username")
+        val page = Jsoup.parse(exchange("/en/user/$username"))
+        val infoText = page.getAllElements().asSequence().flatMap { it.attributes().asSequence() }
+            .firstOrNull { it.key == "v-bind:user-info-prop" || it.key == ":user-info-prop" }?.value
+            ?: throw AppError.PublicAccessBlocked("storynav-profile")
+        val info = JSONObject(infoText)
+        if (!info.optString("username").equals(username, ignoreCase = true))
+            throw AppError.PublicAccessBlocked("storynav-owner")
+        if (!info.has("isPrivate") || info.get("isPrivate") != false)
+            throw AppError.PublicAccessBlocked("storynav-private")
+        val owner = info.optString("id")
+        if (!owner.matches(Regex("[0-9]{1,24}"))) throw AppError.PublicAccessBlocked("storynav-owner-id")
+        val csrf = page.selectFirst("meta[name=csrf-token]")?.attr("content")
+            ?.takeIf { it.length in 1..4096 } ?: throw AppError.PublicAccessBlocked("storynav-csrf")
+        val data = JSONObject(exchange("/mystorysaver-data/get-user-last-stories",
+            JSONObject().put("userName", username).put("isPrivate", false).put("instagramUserId", owner), csrf))
+        return parseStories(data.getJSONArray("lastStories"), owner)
+    }
+
+    fun story(username: String, id: String): SessionApi.StoryItem {
+        if (!id.matches(Regex("[0-9]{1,24}"))) throw AppError.InvalidLink("storynav-story-id")
+        return stories(username).singleOrNull { LinkParser.sameMediaId(it.mediaId, id) }
+            ?: throw AppError.ExpiredStory
+    }
+
     companion object {
+        internal fun parseStories(items: JSONArray, owner: String): List<SessionApi.StoryItem> {
+            if (items.length() > 1000) throw AppError.PublicAccessBlocked("storynav-size")
+            val seen = mutableSetOf<String>()
+            return (0 until items.length()).map { index ->
+                val item = items.getJSONObject(index)
+                val rawId = item.optString("id")
+                val id = rawId.substringBefore('_')
+                if (!rawId.matches(Regex("[0-9]{1,24}(?:_[0-9]{1,24})?")) ||
+                    item.optString("owner_id") != owner ||
+                    (rawId.contains('_') && rawId.substringAfter('_') != owner) || !seen.add(id))
+                    throw AppError.PublicAccessBlocked("storynav-story-identity")
+                val parsed = parse(JSONArray().put(item)).single()
+                val takenAt = item.optString("taken_at").toLongOrNull()?.takeIf { it > 0 } ?: parsed.takenAt
+                val expiry = item.optString("expiring_at").toLongOrNull()?.takeIf { it in 1..Long.MAX_VALUE / 1000 }?.times(1000)
+                parsed.copy(mediaId = id, takenAt = takenAt, expiry = expiry)
+            }
+        }
+
         internal fun decode(raw: String): String? {
             if (raw.length !in 1..20000) return null
             PublicCollections.media(raw)?.let { return it }

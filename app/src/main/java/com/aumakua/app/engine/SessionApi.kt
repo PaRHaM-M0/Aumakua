@@ -346,7 +346,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     fun activeStories(username: String): List<StoryItem> {
         // Anonymous public viewer has its own backend. Never pass account cookies,
         // and never use it as a fallback after an authenticated privacy/refusal check.
-        if (!session.isLoggedIn()) return PublicCollections().stories(username)
+        if (!session.isLoggedIn()) return StoryNavigation().stories(username)
         val profile = profileByUsername(username)
         val authenticated = privateAccess(profile)
         val json = (if (authenticated) accountClient() else webClient()).storyReels(profile.id)
@@ -409,7 +409,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     data class Highlight(val id: String, val title: String, val coverUrl: String?, val mediaCount: Int)
 
     fun exactStory(username: String, id: String): StoryItem {
-        if (!session.isLoggedIn()) return PublicCollections().story(username, id)
+        if (!session.isLoggedIn()) return StoryNavigation().story(username, id)
         return activeStories(username).firstOrNull { LinkParser.sameMediaId(it.mediaId, id) }
             ?: throw AppError.ExpiredStory
     }
