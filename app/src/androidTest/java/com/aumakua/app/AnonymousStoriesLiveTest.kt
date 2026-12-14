@@ -32,7 +32,8 @@ class AnonymousStoriesLiveTest {
 
     @Test fun publicExactStoryLinkTransfersVideo() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveAnonymous") == "true")
-        val story = PublicCollections().story("realrudyreyes", "4051471733541466264")
+        val container = (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as AumakuaApp).container
+        val story = container.sessionApi.exactStory("realrudyreyes", "4051471733541466264")
         assertEquals("4051471733541466264", story.mediaId)
         assertVideoTransfer(story.videoUrl!!)
     }
