@@ -35,7 +35,7 @@ fun FavoritesScreen(container: AppContainer, onBack: () -> Unit, onProfile: (Str
     var expanded by remember { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
     var manager by remember { mutableStateOf(false) }
-    var sort by remember { mutableStateOf(FavoritesRepository.Sort.NEWEST) }
+    var sort by remember { mutableStateOf(container.settings.favoritesSort) }
     val profiles = remember(snapshot, category, sort) {
         FavoritesRepository.sorted(snapshot.profiles.filter { category == null || category in it.categories }, sort)
     }
@@ -65,7 +65,7 @@ fun FavoritesScreen(container: AppContainer, onBack: () -> Unit, onProfile: (Str
                 IconButton({ sortOpen = true }, Modifier.testTag("favorites-sort")) { Icon(Icons.Default.Sort, stringResource(R.string.sort_title)) }
                 DropdownMenu(sortOpen, { sortOpen = false }) {
                     FavoritesRepository.Sort.entries.forEachIndexed { index, value ->
-                        DropdownMenuItem(text = { Text(stringResource(sortLabels[index])) }, onClick = { sort = value; sortOpen = false })
+                        DropdownMenuItem(text = { Text(stringResource(sortLabels[index])) }, onClick = { sort = value; container.settings.favoritesSort = value; sortOpen = false })
                     }
                 }
             }

@@ -6,7 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PersonalizationBackupTest {
-    private fun settings() = JSONObject("""{"theme":"DARK","language":"FA","calendar":"JALALI","quality":"HIGHEST","showStats":true,"autoMetadata":false,"notifyPost":true,"notifyStory":false,"timezone":"UTC"}""")
+    private fun settings() = JSONObject("""{"favoritesSort":"AZ","theme":"DARK","language":"FA","calendar":"JALALI","quality":"HIGHEST","showStats":true,"autoMetadata":false,"notifyPost":true,"notifyStory":false,"timezone":"UTC"}""")
     private fun document() = JSONObject().put("format", "aumakua-personalization").put("version", 1)
         .put("settings", settings()).put("favorites", FavoritesRepository.encode(FavoritesRepository.Snapshot(listOf(
             FavoritesRepository.Profile("zeta", "Z", null, 10, setOf("one"), mapOf("one" to 20)),

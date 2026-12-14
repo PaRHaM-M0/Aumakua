@@ -184,4 +184,33 @@ class AccountMediaAccessTest {
             assertFalse(container.publicAccountMode())
         } finally { container.settings.publicAccountUserId = previous; container.session.clear() }
     }
+    @Test fun browserReadPipelineFeedsSearchTrayProfilesAndPostThumbnailsWithoutNativeReplay() {
+        val store = store()
+        val previous = store.get()
+        val calls = mutableListOf<String>()
+        try {
+            store.save(fixture)
+            val api = SessionApi(store, publicAccountEnabled = { true },
+                accountWebRequest = { throw AssertionError("No native cookie replay") },
+                accountGraph = { _, _, _, _ -> throw AssertionError("Read pipeline must not depend on pinned GraphQL IDs") },
+                accountRead = { path ->
+                    calls += path
+                    org.json.JSONObject(when {
+                        path.startsWith("/api/v1/fbsearch/topsearch/") -> """{"users":[{"user":{"pk":"123","username":"sample"}}]}"""
+                        path == "/api/v1/feed/reels_tray/" -> """{"tray":[{"user":{"pk":"123","username":"sample"},"latest_reel_media":30}]}"""
+                        path.startsWith("/api/v1/users/web_profile_info/") -> """{"data":{"user":{"pk":"123","username":"sample","is_private":false}}}"""
+                        path.startsWith("/api/v1/feed/user/123/") -> """{"items":[$image],"more_available":false}"""
+                        else -> throw AssertionError("Unexpected browser path")
+                    })
+                }, accountGet = { _, _ -> throw AssertionError("No native discovery replay") })
+            assertEquals("sample", api.searchUsers("sample").single().username)
+            assertEquals("sample", api.followingStoryTray().single().user.username)
+            val profile = api.profileByUsername("sample")
+            val page = api.profilePostsPage(profile)
+            assertEquals("https://cdn.example/story.jpg", page.posts.single().thumbUrl)
+            assertTrue(page.posts.single().previewUrls.isNotEmpty())
+            assertEquals(4, calls.size)
+        } finally { if (previous == null) store.clear() else store.save(previous) }
+    }
+
 }

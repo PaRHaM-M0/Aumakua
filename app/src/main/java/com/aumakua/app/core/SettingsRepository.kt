@@ -52,6 +52,11 @@ class SettingsRepository(context: Context) {
             .getOrDefault(Quality.HIGHEST)
         set(v) = prefs.edit().putString(KEY_QUALITY, v.name).apply()
 
+    var favoritesSort: com.aumakua.app.data.FavoritesRepository.Sort
+        get() = runCatching { com.aumakua.app.data.FavoritesRepository.Sort.valueOf(prefs.getString("favorites_sort", "NEWEST")!!) }
+            .getOrDefault(com.aumakua.app.data.FavoritesRepository.Sort.NEWEST)
+        set(value) = prefs.edit().putString("favorites_sort", value.name).apply()
+
     var autoMetadata: Boolean
         get() = prefs.getBoolean(KEY_AUTO_META, true)
         set(v) = prefs.edit().putBoolean(KEY_AUTO_META, v).apply()
@@ -74,13 +79,13 @@ class SettingsRepository(context: Context) {
 
     /** Explicit allowlist: identity, consent, tokens, throttles and update state never leave the device. */
     fun exportPersonalization(): org.json.JSONObject = org.json.JSONObject()
-        .put("theme", themeMode.name).put("language", language.name).put("calendar", calendarType.name)
+        .put("favoritesSort", favoritesSort.name).put("theme", themeMode.name).put("language", language.name).put("calendar", calendarType.name)
         .put("quality", defaultQuality.name).put("showStats", showStats).put("autoMetadata", autoMetadata)
         .put("notifyPost", notifyNewPost).put("notifyStory", notifyNewStory).put("timezone", timeZoneId)
 
     fun restorePersonalization(root: org.json.JSONObject) {
         validatePersonalization(root)
-        prefs.edit().putString(KEY_THEME, root.getString("theme")).putString(KEY_LANG, root.getString("language"))
+        prefs.edit().putString("favorites_sort", root.getString("favoritesSort")).putString(KEY_THEME, root.getString("theme")).putString(KEY_LANG, root.getString("language"))
             .putString(KEY_CALENDAR, root.getString("calendar")).putString(KEY_QUALITY, root.getString("quality"))
             .putBoolean(KEY_STATS, root.getBoolean("showStats")).putBoolean(KEY_AUTO_META, root.getBoolean("autoMetadata"))
             .putBoolean(KEY_NOTIFY_POST, root.getBoolean("notifyPost")).putBoolean(KEY_NOTIFY_STORY, root.getBoolean("notifyStory"))
@@ -89,8 +94,9 @@ class SettingsRepository(context: Context) {
 
     companion object {
         fun validatePersonalization(root: org.json.JSONObject) {
-            val keys = setOf("theme", "language", "calendar", "quality", "showStats", "autoMetadata", "notifyPost", "notifyStory", "timezone")
+            val keys = setOf("favoritesSort", "theme", "language", "calendar", "quality", "showStats", "autoMetadata", "notifyPost", "notifyStory", "timezone")
             require(root.keys().asSequence().toSet() == keys)
+            com.aumakua.app.data.FavoritesRepository.Sort.valueOf(root.getString("favoritesSort"))
             ThemeMode.valueOf(root.getString("theme")); Language.valueOf(root.getString("language"))
             CalendarType.valueOf(root.getString("calendar")); Quality.valueOf(root.getString("quality"))
             for (key in listOf("showStats", "autoMetadata", "notifyPost", "notifyStory")) require(root.get(key) is Boolean)
