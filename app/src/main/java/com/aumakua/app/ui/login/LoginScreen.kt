@@ -302,7 +302,7 @@ fun LoginScreen(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun InstagramLoginWebView(
+internal fun InstagramLoginWebView(
     desktopMode: Boolean,
     onBlank: () -> Unit,
     onLoading: (Boolean) -> Unit,

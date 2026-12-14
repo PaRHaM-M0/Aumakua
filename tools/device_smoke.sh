@@ -11,6 +11,7 @@ if [ "${ISOLATED_TRIAL:-false}" = "true" ]; then
   args+=("-PisolatedTrial=true")
 fi
 if [ "${LIVE_ANONYMOUS:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveAnonymous=true"); fi
+if [ "${LIVE_LOGIN_FORM:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveLoginForm=true"); fi
 if [ "${LIVE_PUBLIC:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.livePublic=true"); fi
 if [ "${LIVE_EXTERNAL:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveExternal=true"); fi
 if [ -n "${PREBUILT_APKS:-}" ]; then
@@ -21,7 +22,7 @@ if [ -n "${PREBUILT_APKS:-}" ]; then
     result=1
   else
     timeout 720s adb shell am instrument -w -r \
-      -e liveAnonymous "${LIVE_ANONYMOUS:-false}" -e livePublic "${LIVE_PUBLIC:-false}" -e liveExternal "${LIVE_EXTERNAL:-false}" \
+      -e liveLoginForm "${LIVE_LOGIN_FORM:-false}" -e liveAnonymous "${LIVE_ANONYMOUS:-false}" -e livePublic "${LIVE_PUBLIC:-false}" -e liveExternal "${LIVE_EXTERNAL:-false}" \
       "$app_id.test/androidx.test.runner.AndroidJUnitRunner" \
       > device-smoke/instrumentation.log 2>&1
     result=$?

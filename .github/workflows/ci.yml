@@ -39,6 +39,10 @@ on:
         description: "Only validate the source-reviewed public anonymous Socket.IO story service"
         type: boolean
         default: false
+      live_login_form:
+        description: "Require visible official login controls in the actual Android production WebView; no credentials"
+        type: boolean
+        default: false
       live_anonymous:
         description: "Require an actual anonymous public story MP4 transfer decoded by Android MediaExtractor"
         type: boolean
@@ -201,7 +205,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: ISOLATED_TRIAL=true PREBUILT_APKS=device-apks LIVE_ANONYMOUS=${{ github.event_name == 'workflow_dispatch' && inputs.live_anonymous && 'true' || 'false' }} LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} bash tools/device_smoke.sh
+          script: LIVE_LOGIN_FORM=${{ github.event_name == 'workflow_dispatch' && inputs.live_login_form && 'true' || 'false' }} ISOLATED_TRIAL=true PREBUILT_APKS=device-apks LIVE_ANONYMOUS=${{ github.event_name == 'workflow_dispatch' && inputs.live_anonymous && 'true' || 'false' }} LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} bash tools/device_smoke.sh
       # GitHub caps notices per step and truncates each message at 4096 characters.
       - name: Dark visual evidence
         if: always() && matrix.api == 33
@@ -248,6 +252,7 @@ jobs:
           if [ "${{ inputs.investigate_exact_targets }}" = "true" ]; then
             python3 tools/exact_targets_probe.py | tee endpoint-schema.log
             python3 tools/exact_story_link_probe.py | tee -a endpoint-schema.log
+            python3 tools/exact_story_saveig_probe.py | tee -a endpoint-schema.log
           elif [ "${{ inputs.investigate_public_collections }}" = "true" ]; then
             python3 tools/public_collections_probe.py | tee endpoint-schema.log
           elif [ "${{ inputs.investigate_anonymous_highlight }}" = "true" ]; then
