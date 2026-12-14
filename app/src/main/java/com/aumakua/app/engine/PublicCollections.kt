@@ -80,12 +80,22 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
                 return@use null
             }
             if (response.code == 429) throw AppError.RateLimited
-            // 502/504 are upstream gateway hiccups: the same target has been
-            // observed failing and then succeeding minutes later. ONE bounded
-            // retry after a short pause; sustained failures still fail closed.
-            if (allowRetry && (response.code == 502 || response.code == 504)) {
-                retryDelay = 2_000
-                return@use null
+            // Gateway hiccups: the provider was observed serving the same
+            // target healthy minutes later AND instructing `Retry-After: 60`
+            // on its502s. Honor an explicit Retry-After (1-60s) once; use a
+            // short fixed pause for502/504 without the header. Bare503 with
+            // no instruction, refusals, challenges and rate limits never
+            // retry — sustained failures still fail closed.
+            if (allowRetry && response.code in 502..504) {
+                val wait = response.header("Retry-After")?.toLongOrNull()
+                if (wait != null && wait in 1..60) {
+                    retryDelay = wait * 1000
+                    return@use null
+                }
+                if (response.code != 503) {
+                    retryDelay = 2_000
+                    return@use null
+                }
             }
             if (!response.isSuccessful) throw AppError.PublicAccessBlocked("collections-http-${response.code}")
             val source = response.body?.source() ?: throw AppError.Network

@@ -111,6 +111,22 @@ class PublicCollectionsTest {
             try { provider.stories("realrudyreyes"); fail("Sustained gateway failure must fail closed") }
             catch (_: AppError.PublicAccessBlocked) { }
             assertEquals(4, server.requestCount)
+            // Bare503 without an explicit Retry-After carries no instruction: fail closed at once.
+            server.enqueue(MockResponse().setResponseCode(503))
+            try { provider.stories("realrudyreyes"); fail("Bare503 must fail closed") }
+            catch (_: AppError.PublicAccessBlocked) { }
+            assertEquals(5, server.requestCount)
+        }
+    }
+    @Test fun serverRetryAfterIsHonoredOnceBeforeRetrying() {
+        MockWebServer().use { server ->
+            val profile = """<section data-viewer-username="realrudyreyes" data-viewer-session="PUBLIC_EPHEMERAL">""" +
+                """<div data-profile-section="stories">$card</div></section>"""
+            server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "1"))
+            server.enqueue(MockResponse().setBody(profile))
+            val provider = PublicCollections(server.url("/").toString().trimEnd('/'))
+            assertEquals(1, provider.stories("realrudyreyes").size)
+            assertEquals(2, server.requestCount)
         }
     }
     @Test fun storiesSurviveHighlightTrayPaginationFailure() {
