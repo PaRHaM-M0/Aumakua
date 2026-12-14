@@ -21,6 +21,8 @@ class GuestHighlightFallbackTest {
     @Test fun ownerRouteFailureFallsBackToIndependentExactProvider() {
         MockWebServer().use { section ->
             MockWebServer().use { navigation ->
+                // Sustained gateway refusal: one bounded retry, then fall back.
+                section.enqueue(MockResponse().setResponseCode(502))
                 section.enqueue(MockResponse().setResponseCode(502))
                 navigation.enqueue(MockResponse().setBody("<meta name='csrf-token' content='PUBLIC_CSRF'>")
                     .setHeader("Set-Cookie", "viewer=PUBLIC_SESSION; Path=/; HttpOnly"))
@@ -30,7 +32,7 @@ class GuestHighlightFallbackTest {
                     navigation = StoryNavigation(navigation.url("/").toString().trimEnd('/')))
                 assertEquals("", username)
                 assertEquals(1, items.size)
-                assertEquals(1, section.requestCount)
+                assertEquals(2, section.requestCount)
                 assertEquals(2, navigation.requestCount)
             }
         }
