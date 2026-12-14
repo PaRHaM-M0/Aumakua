@@ -25,7 +25,16 @@ class InstagramBrowserGateway(private val context: Context, private val session:
     private val intercept: ((WebResourceRequest) -> WebResourceResponse?)? = null) {
     private val mutex = Mutex()
 
-    fun graph(id: String, friendly: String?, variables: JSONObject, referer: String): JSONObject {
+    fun graph(id: String, friendly: String?, variables: JSONObject, referer: String): JSONObject =
+        request(id, friendly, variables, referer, null)
+
+    /** Only reviewed, read-only same-origin account endpoints. Never arbitrary URLs. */
+    fun get(path: String): JSONObject {
+        require(allowedReadPath(path)) { "Unsupported account endpoint" }
+        return request("00000", null, JSONObject(), "https://www.instagram.com/", path)
+    }
+
+    private fun request(id: String, friendly: String?, variables: JSONObject, referer: String, readPath: String?): JSONObject {
         check(Looper.myLooper() != Looper.getMainLooper()) { "Browser media request must run off the UI thread" }
         return runBlocking {
             mutex.withLock {
@@ -33,7 +42,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                 val saved = session.get() ?: throw AppError.LoginRequired
                 try {
                     withContext(Dispatchers.Main) {
-                        coroutineScope { execute(saved, id, friendly, variables, referer) }
+                        coroutineScope { execute(saved, id, friendly, variables, referer, readPath) }
                     }
                 } catch (e: AppError) {
                     if (session.get()?.let { it.userId == saved.userId && it.cookies == saved.cookies } == true) session.recordRefusal(e)
@@ -49,7 +58,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
 
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun execute(saved: SessionStore.Session, id: String, friendly: String?, variables: JSONObject,
-                                referer: String): JSONObject {
+                                referer: String, readPath: String?): JSONObject {
         require(id.matches(Regex("[0-9]{5,30}")))
         require(friendly == null || friendly.matches(Regex("[A-Za-z0-9_]{1,150}")))
         val uri = referer.toHttpUrlOrNull()
@@ -117,11 +126,20 @@ class InstagramBrowserGateway(private val context: Context, private val session:
             BrowserLoginVerifier.verify(view, saved.userId)
             ensureSameSession(saved)
             val key = "__aumakua_media_" + java.util.UUID.randomUUID().toString().replace("-", "")
-            val operation = JSONObject().put("id", id).put("name", friendly ?: JSONObject.NULL).put("variables", variables)
+            val operation = JSONObject().put("id", id).put("name", friendly ?: JSONObject.NULL).put("variables", variables).put("readPath", readPath ?: JSONObject.NULL)
             val quoted = JSONObject.quote(operation.toString())
             evaluate(view, """(function(){
                 const key='$key', input=JSON.parse($quoted); window[key]=null;
                 (async()=>{
+                    if (input.readPath) {
+                        const headers={'Accept':'application/json','X-IG-App-ID':'936619743392459','X-Requested-With':'XMLHttpRequest'};
+                        const csrf=document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+                        if(csrf) headers['X-CSRFToken']=csrf[1];
+                        const response=await fetch(input.readPath,{credentials:'same-origin',redirect:'error',headers});
+                        const text=await response.text();
+                        window[key]=JSON.stringify({status:response.status,body:text.length<=4194304?text:''});
+                        return;
+                    }
                     const vars=input.variables, prefix='__relay_internal__pv__';
                     let doc=input.id;
                     if(input.name && typeof window.require==='function') {
@@ -213,6 +231,12 @@ class InstagramBrowserGateway(private val context: Context, private val session:
     }
 
     companion object {
+        internal fun allowedReadPath(path: String): Boolean {
+            val url = ("https://www.instagram.com" + path).toHttpUrlOrNull() ?: return false
+            if (!path.startsWith("/api/v1/") || url.host != "www.instagram.com" || url.fragment != null) return false
+            return url.encodedPath in setOf("/api/v1/fbsearch/topsearch/", "/api/v1/feed/reels_tray/", "/api/v1/users/web_profile_info/") ||
+                url.encodedPath.matches(Regex("/api/v1/feed/user/[1-9][0-9]{0,23}/"))
+        }
         internal fun classify(status: Int, body: String): JSONObject {
             if (status == 429) throw AppError.RateLimited
             if (status == 401 || status in 300..399) throw AppError.LoginRequired

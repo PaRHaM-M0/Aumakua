@@ -16,6 +16,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     private val publicAccountEnabled: () -> Boolean = { false },
     private val accountWebRequest: (okhttp3.Request) -> okhttp3.Response = Http::execute,
     private val accountGraph: ((String, String?, JSONObject, String) -> JSONObject)? = null,
+    private val accountRead: ((String) -> JSONObject)? = null,
     private val publicCollections: (() -> PublicCollectionRouter)? = null,
     private val accountGet: (String, Map<String, String>) -> okhttp3.Response = { url, headers -> Http.get(url, headers) }) {
 
@@ -41,7 +42,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val bytes = (saved.userId + ":" + saved.cookies.toSortedMap().entries.joinToString(";")).toByteArray(Charsets.UTF_8)
         val key = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         return accountWeb?.takeIf { it.first == key }?.second ?: PublicInstagramClient(
-            account = session, accountRequest = accountWebRequest, accountGraph = accountGraph).also { accountWeb = key to it }
+            account = session, accountRequest = accountWebRequest, accountGraph = accountGraph, accountRead = accountRead).also { accountWeb = key to it }
     }
     private fun webClient(): PublicInstagramClient = if (publicAccountEnabled()) accountClient() else publicClient
     private fun mediaAccess(profile: Profile): Boolean = privateAccess(profile) || publicAccountEnabled().also {
@@ -213,7 +214,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     fun profilePostsPage(profile: Profile, cursor: String? = null): ProfilePostsPage {
         val authenticated = mediaAccess(profile)
         val json = if (!authenticated) publicClient.feed(profile.id, cursor)
-            else accountClient().accountFeed(profile.username, cursor)
+            else accountClient().accountFeed(profile.username, cursor, profile.id)
         val items = json.optJSONArray("items") ?: throw AppError.PublicAccessBlocked("profile-page-items")
         val posts = (0 until items.length()).map { i ->
             val node = items.getJSONObject(i)
@@ -248,7 +249,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         var cursor: String? = null
         do {
             val json = if (!authenticated) publicClient.feed(userId, cursor)
-                else accountClient().accountFeed(username, cursor)
+                else accountClient().accountFeed(username, cursor, userId)
             val items = json.optJSONArray("items") ?: throw AppError.Unknown("Missing feed items")
             for (i in 0 until items.length()) {
                 val node = items.getJSONObject(i)
@@ -378,13 +379,16 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val clean = query.trim().removePrefix("@").take(100)
         if (clean.length < 2) return emptyList()
         val encoded = java.net.URLEncoder.encode(clean, "UTF-8")
-        return InstagramDiscovery.search(getJson(
-            "https://www.instagram.com/api/v1/web/search/topsearch/?context=blended&query=$encoded&include_reel=false"))
+        val root = accountRead?.invoke("/api/v1/fbsearch/topsearch/?context=blended&query=$encoded&include_reel=false")
+            ?: getJson("https://www.instagram.com/api/v1/fbsearch/topsearch/?context=blended&query=$encoded&include_reel=false")
+        return InstagramDiscovery.search(root)
     }
 
     fun followingStoryTray(): List<InstagramDiscovery.Reel> {
         requireSession()
-        return InstagramDiscovery.tray(getJson("https://i.instagram.com/api/v1/feed/reels_tray/", web = false))
+        val root = accountRead?.invoke("/api/v1/feed/reels_tray/")
+            ?: getJson("https://www.instagram.com/api/v1/feed/reels_tray/")
+        return InstagramDiscovery.tray(root)
     }
 
     /** Server enforces the signed-in account's access; no public-profile privacy inference. */

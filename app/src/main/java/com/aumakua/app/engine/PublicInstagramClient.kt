@@ -21,6 +21,7 @@ class PublicInstagramClient(
     private val account: com.aumakua.app.data.session.SessionStore? = null,
     private val accountRequest: (Request) -> okhttp3.Response = Http::execute,
     private val accountGraph: ((String, String?, JSONObject, String) -> JSONObject)? = null,
+    private val accountRead: ((String) -> JSONObject)? = null,
 ) {
     companion object {
         fun guestClient(): OkHttpClient = Http.client.newBuilder().cookieJar(object : CookieJar {
@@ -273,6 +274,12 @@ class PublicInstagramClient(
         account?.let { it.assertRequestsAllowed(); if (!it.isLoggedIn()) throw AppError.LoginRequired }
         val now = System.currentTimeMillis()
         profileCache[username]?.takeIf { now - it.first < if (it.second.isPrivate) 30_000L else 300_000L }?.let { return it.second }
+        if (account != null && accountRead != null) {
+            val root = accountRead.invoke("/api/v1/users/web_profile_info/?username=$username")
+            val user = root.optJSONObject("data")?.optJSONObject("user")
+                ?: throw AppError.PublicAccessBlocked("browser-profile-info-payload")
+            return ProfileParser.parse(user, username).also { profileCache[username] = now to it }
+        }
         if (account != null && accountGraph != null) {
             val variables = JSONObject().put("data", JSONObject().put("context", "blended").put("query", username)
                 .put("include_reel", "true").put("search_surface", "web_top_search"))
@@ -399,10 +406,17 @@ class PublicInstagramClient(
     }
 
     /** Current signed-in posts-tab query; private permission is checked by SessionApi first. */
-    @Synchronized fun accountFeed(username: String, cursor: String?): JSONObject {
+    @Synchronized fun accountFeed(username: String, cursor: String?, ownerId: String? = null): JSONObject {
         if (account == null) throw AppError.LoginRequired
         require(LinkParser.looksLikeUsername(username) == username)
         referer = "$web/$username/"
+        if (accountRead != null && ownerId != null) {
+            require(ownerId.matches(Regex("[1-9][0-9]{0,23}")))
+            val suffix = cursor?.let { "&max_id=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
+            val root = accountRead.invoke("/api/v1/feed/user/$ownerId/?count=12$suffix")
+            if (root.optJSONArray("items") == null) throw AppError.PublicAccessBlocked("browser-feed-items")
+            return root
+        }
         val variables = JSONObject().put("username", username).put("first", 12)
             .put("after", cursor ?: JSONObject.NULL).put("before", JSONObject.NULL).put("last", JSONObject.NULL)
             .put("include_multi_captions", true)

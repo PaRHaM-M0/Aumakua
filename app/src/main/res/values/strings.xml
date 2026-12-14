@@ -382,4 +382,22 @@
     <string name="favorites_empty">No favorite profiles yet.</string>
     <string name="favorite_add">Add to favorites</string>
     <string name="favorite_remove">Remove from favorites</string>
+
+    <string name="categories_title">Categories</string>
+    <string name="category_new">New category</string>
+    <string name="category_name">Name</string>
+    <string name="categories_empty">Create your first category</string>
+    <string name="favorites_all">All favorites · %1$d</string>
+    <string name="sort_title">Sort</string>
+    <string name="sort_newest">Newest added</string>
+    <string name="sort_oldest">Oldest added</string>
+    <string name="sort_az">Username A–Z</string>
+    <string name="sort_za">Username Z–A</string>
+    <string name="backup_title">Personal backup</string>
+    <string name="backup_summary">Settings, favorites and categories. No login data.</string>
+    <string name="backup_export">Export</string>
+    <string name="backup_import">Import</string>
+    <string name="backup_done">Done</string>
+    <string name="backup_failed">Could not read or save this backup.</string>
+    <string name="backup_replace">Replace settings, %1$d profiles and %2$d categories?</string>
 </resources>

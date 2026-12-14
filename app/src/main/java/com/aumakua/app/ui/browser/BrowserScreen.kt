@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aumakua.app.ui.preview.VideoQualityDialog
 import com.aumakua.app.ui.preview.QualityEntry
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +65,7 @@ internal class BrowserRetainedState : androidx.lifecycle.ViewModel() {
 
 /** Profile and saved-collection browser. Public profile/posts are attempted without login;
  * protected endpoints are only requested after the user chooses that content type. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun BrowserScreen(
     container: AppContainer,
@@ -228,10 +229,20 @@ fun BrowserScreen(
     }
 
 
+    var categoriesOpen by remember { mutableStateOf(false) }
+    if (categoriesOpen) profile?.let { p ->
+        com.aumakua.app.ui.components.FavoriteCategoriesDialog(container.favorites,
+            com.aumakua.app.data.FavoritesRepository.Profile(p.username, p.fullName ?: p.username, p.avatarUrl)) { categoriesOpen = false }
+    }
     if (avatarOpen) com.aumakua.app.ui.components.AvatarPreviewDialog(
         imageUrl = profile?.avatarUrl, onDismiss = { avatarOpen = false },
         onDownload = { profile?.let { download(listOf(com.aumakua.app.engine.ProfileMedia.avatar(it)), false) } },
-        downloadEnabled = !busy && profile?.avatarUrl != null)
+        downloadEnabled = !busy && profile?.avatarUrl != null,
+        downloadContent = {
+            profile?.let { p -> com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
+                p.takeIf { it.avatarUrl != null }?.let { com.aumakua.app.engine.ProfileMedia.avatar(it) },
+                label = stringResource(R.string.download_short), prepare = { container.sessionApi.avatarMedia(p) }) }
+        })
 
 
     com.aumakua.app.ui.components.PageReloadEffect(busy) {
@@ -315,10 +326,11 @@ fun BrowserScreen(
                             }
                         }
                             val favorite = favorites.any { it.username.equals(p.username, true) }
-                            IconButton(onClick = {
+                            Box(modifier = Modifier.align(Alignment.TopEnd).size(48.dp).combinedClickable(
+                                onLongClick = { categoriesOpen = true }, onClick = {
                                 container.favorites.toggle(com.aumakua.app.data.FavoritesRepository.Profile(
                                     p.username, p.fullName ?: p.username, p.avatarUrl))
-                            }, modifier = Modifier.align(Alignment.TopEnd).testTag("profile-favorite")) {
+                            }).testTag("profile-favorite"), contentAlignment = Alignment.Center) {
                                 Icon(if (favorite) Icons.Default.Star else Icons.Outlined.StarBorder,
                                     stringResource(if (favorite) R.string.favorite_remove else R.string.favorite_add),
                                     tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)

@@ -72,7 +72,30 @@ class SettingsRepository(context: Context) {
         get() = prefs.getLong("public_retry_after", 0L)
         set(v) = prefs.edit().putLong("public_retry_after", v).apply()
 
+    /** Explicit allowlist: identity, consent, tokens, throttles and update state never leave the device. */
+    fun exportPersonalization(): org.json.JSONObject = org.json.JSONObject()
+        .put("theme", themeMode.name).put("language", language.name).put("calendar", calendarType.name)
+        .put("quality", defaultQuality.name).put("showStats", showStats).put("autoMetadata", autoMetadata)
+        .put("notifyPost", notifyNewPost).put("notifyStory", notifyNewStory).put("timezone", timeZoneId)
+
+    fun restorePersonalization(root: org.json.JSONObject) {
+        validatePersonalization(root)
+        prefs.edit().putString(KEY_THEME, root.getString("theme")).putString(KEY_LANG, root.getString("language"))
+            .putString(KEY_CALENDAR, root.getString("calendar")).putString(KEY_QUALITY, root.getString("quality"))
+            .putBoolean(KEY_STATS, root.getBoolean("showStats")).putBoolean(KEY_AUTO_META, root.getBoolean("autoMetadata"))
+            .putBoolean(KEY_NOTIFY_POST, root.getBoolean("notifyPost")).putBoolean(KEY_NOTIFY_STORY, root.getBoolean("notifyStory"))
+            .putString(KEY_TZ, root.getString("timezone")).apply()
+    }
+
     companion object {
+        fun validatePersonalization(root: org.json.JSONObject) {
+            val keys = setOf("theme", "language", "calendar", "quality", "showStats", "autoMetadata", "notifyPost", "notifyStory", "timezone")
+            require(root.keys().asSequence().toSet() == keys)
+            ThemeMode.valueOf(root.getString("theme")); Language.valueOf(root.getString("language"))
+            CalendarType.valueOf(root.getString("calendar")); Quality.valueOf(root.getString("quality"))
+            for (key in listOf("showStats", "autoMetadata", "notifyPost", "notifyStory")) require(root.get(key) is Boolean)
+            require(root.getString("timezone") in java.util.TimeZone.getAvailableIDs())
+        }
         private const val KEY_THEME = "theme_mode"
         private const val KEY_LANG = "language"
         private const val KEY_CALENDAR = "calendar"

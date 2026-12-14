@@ -24,7 +24,7 @@ import com.aumakua.app.R
 
 @Composable
 fun AvatarPreviewDialog(imageUrl: String?, onDismiss: () -> Unit, onDownload: () -> Unit,
-                        downloadEnabled: Boolean) {
+                        downloadEnabled: Boolean, downloadContent: (@Composable () -> Unit)? = null) {
     Dialog(onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = true)) {
         BoxWithConstraints(Modifier.fillMaxSize().testTag("avatar-backdrop").clickable(
@@ -39,7 +39,8 @@ fun AvatarPreviewDialog(imageUrl: String?, onDismiss: () -> Unit, onDownload: ()
                     contentScale = ContentScale.Fit)
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Box(Modifier.fillMaxWidth().height(48.dp)) {
-                        TextButton(onDownload, enabled = downloadEnabled,
+                        if (downloadContent != null) Box(Modifier.align(Alignment.Center).testTag("avatar-dialog-download")) { downloadContent() }
+                        else TextButton(onDownload, enabled = downloadEnabled,
                             modifier = Modifier.align(Alignment.Center).testTag("avatar-dialog-download")) {
                             Text(stringResource(R.string.download_short))
                         }

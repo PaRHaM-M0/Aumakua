@@ -140,7 +140,6 @@ fun HomeScreen(
                         androidx.compose.ui.graphics.Color(0xFFFF6477) else MaterialTheme.colorScheme.primary)
             }
         }
-        InstagramDiscoverySection(container, onPreview, onOpenDownloads)
         Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
@@ -187,6 +186,8 @@ fun HomeScreen(
                 }
             },
         )
+
+        InstagramDiscoverySection(container, onPreview, onOpenDownloads, query = link)
 
         if (clipboardHint && link.isBlank()) {
             Text(

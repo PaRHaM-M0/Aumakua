@@ -382,4 +382,22 @@
     <string name="favorites_empty">هنوز پروفایلی ذخیره نشده است.</string>
     <string name="favorite_add">افزودن به علاقه‌مندی‌ها</string>
     <string name="favorite_remove">حذف از علاقه‌مندی‌ها</string>
+
+    <string name="categories_title">دسته‌بندی‌ها</string>
+    <string name="category_new">دسته‌بندی جدید</string>
+    <string name="category_name">نام</string>
+    <string name="categories_empty">اولین دسته‌بندی را بسازید</string>
+    <string name="favorites_all">همهٔ علاقه‌مندی‌ها · %1$d</string>
+    <string name="sort_title">مرتب‌سازی</string>
+    <string name="sort_newest">تازه‌ترین افزوده‌شده</string>
+    <string name="sort_oldest">قدیمی‌ترین افزوده‌شده</string>
+    <string name="sort_az">نام کاربری: الف تا ی</string>
+    <string name="sort_za">نام کاربری: ی تا الف</string>
+    <string name="backup_title">پشتیبان شخصی</string>
+    <string name="backup_summary">تنظیمات، علاقه‌مندی‌ها و دسته‌ها؛ بدون اطلاعات ورود.</string>
+    <string name="backup_export">خروجی</string>
+    <string name="backup_import">ورودی</string>
+    <string name="backup_done">انجام شد</string>
+    <string name="backup_failed">خواندن یا ذخیرهٔ پشتیبان ممکن نشد.</string>
+    <string name="backup_replace">جایگزینی تنظیمات، %1$d پروفایل و %2$d دسته؟</string>
 </resources>

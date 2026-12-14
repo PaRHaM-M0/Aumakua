@@ -30,10 +30,9 @@ import kotlinx.coroutines.withContext
 
 /** Authenticated, debounced discovery. No anonymous autocomplete request storm. */
 @Composable
-internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (String) -> Unit, onDownloads: () -> Unit) {
+internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (String) -> Unit, onDownloads: () -> Unit, query: String) {
     val account = container.session.userId()
-    if (!container.session.isLoggedIn()) return
-    var query by remember(account) { mutableStateOf("") }
+    val loggedIn = container.session.isLoggedIn()
     var results by remember(account) { mutableStateOf(emptyList<InstagramDiscovery.User>()) }
     var reels by remember(account) { mutableStateOf(emptyList<InstagramDiscovery.Reel>()) }
     var searchBusy by remember { mutableStateOf(false) }
@@ -51,6 +50,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
 
     com.aumakua.app.ui.components.PageReloadEffect(trayBusy || searchBusy) { refresh++; searchRetry++ }
     LaunchedEffect(account, refresh) {
+        if (!loggedIn) return@LaunchedEffect
         trayBusy = true
         trayError = null
         try { reels = withContext(Dispatchers.IO) { container.sessionApi.followingStoryTray() } }
@@ -62,7 +62,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         results = emptyList()
         searchError = null
         searchBusy = false
-        if (query.trim().length < 2) return@LaunchedEffect
+        if (query.trim().length < 2 || query.contains('/') || query.contains(':')) return@LaunchedEffect
         searchBusy = true
         delay(500)
         if (System.currentTimeMillis() < blockedUntil) {
@@ -71,7 +71,15 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
             return@LaunchedEffect
         }
         searchBusy = true
-        try { results = withContext(Dispatchers.IO) { container.sessionApi.searchUsers(query) } }
+        try { results = withContext(Dispatchers.IO) {
+            if (loggedIn) container.sessionApi.searchUsers(query)
+            else {
+                val name = com.aumakua.app.engine.LinkParser.looksLikeUsername(query.trim().removePrefix("@"))
+                if (name == null) emptyList() else container.sessionApi.profileByUsername(name).let {
+                    listOf(InstagramDiscovery.User(it.id, it.username, it.fullName.orEmpty(), it.avatarUrl))
+                }
+            }
+        } }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             searchError = AppError.fromThrowable(e)
@@ -88,6 +96,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (loggedIn) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.home_following_stories), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = { refresh++ }, enabled = !trayBusy) { Text(stringResource(R.string.home_refresh)) }
@@ -104,8 +113,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
                 }
             }
         }
-        OutlinedTextField(query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.home_search_people)) })
+        }
         if (searchBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
         searchError?.let {
             Text(errorMessage(it), color = MaterialTheme.colorScheme.error)

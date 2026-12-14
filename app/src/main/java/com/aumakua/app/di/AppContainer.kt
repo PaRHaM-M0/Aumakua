@@ -25,7 +25,7 @@ class AppContainer(context: Context) {
         settings.publicAccountUserId == session.userId() && session.isLoggedIn()
     private val instagramBrowser = com.aumakua.app.ui.browser.InstagramBrowserGateway(appContext, session)
     val sessionApi = SessionApi(session, publicClient, publicAccountEnabled = { publicAccountMode() },
-        accountGraph = instagramBrowser::graph)
+        accountGraph = instagramBrowser::graph, accountRead = instagramBrowser::get)
     fun logout() {
         settings.publicAccountUserId = null
         session.clear()

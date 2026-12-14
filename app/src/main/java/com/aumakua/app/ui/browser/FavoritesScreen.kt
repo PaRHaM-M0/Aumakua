@@ -6,6 +6,12 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Sort
+import com.aumakua.app.data.FavoritesRepository
+import com.aumakua.app.ui.components.FavoriteCategoryRow
+import com.aumakua.app.ui.components.FavoriteCategoriesDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,9 +30,46 @@ import com.aumakua.app.ui.theme.GlassPage
 
 @Composable
 fun FavoritesScreen(container: AppContainer, onBack: () -> Unit, onProfile: (String) -> Unit) {
-    val profiles by container.favorites.profiles.collectAsStateWithLifecycle()
+    val snapshot by container.favorites.state.collectAsStateWithLifecycle()
+    var category by remember { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf(false) }
+    var sortOpen by remember { mutableStateOf(false) }
+    var manager by remember { mutableStateOf(false) }
+    var sort by remember { mutableStateOf(FavoritesRepository.Sort.NEWEST) }
+    val profiles = remember(snapshot, category, sort) {
+        FavoritesRepository.sorted(snapshot.profiles.filter { category == null || category in it.categories }, sort)
+    }
+    if (manager) FavoriteCategoriesDialog(container.favorites, null) { manager = false }
+    val sortLabels = listOf(R.string.sort_newest, R.string.sort_oldest, R.string.sort_az, R.string.sort_za)
     GlassPage(stringResource(R.string.favorites_title), onBack, "favorites-back",
-        titleStyle = MaterialTheme.typography.titleLarge) { padding ->
+        titleStyle = MaterialTheme.typography.titleLarge,
+        titleContent = {
+            Box {
+                Row(Modifier.clickable { expanded = true }.testTag("favorites-category-select"), verticalAlignment = Alignment.CenterVertically) {
+                    Text(snapshot.categories.firstOrNull { it.id == category }?.name ?: stringResource(R.string.favorites_title),
+                        Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Default.ArrowDropDown, stringResource(R.string.categories_title))
+                }
+                DropdownMenu(expanded, { expanded = false }, modifier = Modifier.widthIn(min = 240.dp, max = 320.dp).heightIn(max = 420.dp)) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.favorites_all, snapshot.profiles.size)) }, onClick = { category = null; expanded = false })
+                    snapshot.categories.forEach { item ->
+                        FavoriteCategoryRow(item, snapshot.profiles, { category = item.id; expanded = false })
+                    }
+                    HorizontalDivider()
+                    DropdownMenuItem(text = { Text(stringResource(R.string.category_new)) }, onClick = { expanded = false; manager = true })
+                }
+            }
+        },
+        actions = {
+            Box {
+                IconButton({ sortOpen = true }, Modifier.testTag("favorites-sort")) { Icon(Icons.Default.Sort, stringResource(R.string.sort_title)) }
+                DropdownMenu(sortOpen, { sortOpen = false }) {
+                    FavoritesRepository.Sort.entries.forEachIndexed { index, value ->
+                        DropdownMenuItem(text = { Text(stringResource(sortLabels[index])) }, onClick = { sort = value; sortOpen = false })
+                    }
+                }
+            }
+        }) { padding ->
         LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize().testTag("favorites-grid"),
             contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {

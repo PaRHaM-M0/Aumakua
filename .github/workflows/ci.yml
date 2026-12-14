@@ -162,13 +162,18 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Name downloadable APK by version
+        run: |
+          version=$(sed -n 's/^VERSION_NAME=//p' gradle.properties)
+          mkdir -p phone-apk
+          cp app/build/outputs/apk/debug/app-debug.apk "phone-apk/Aumakua-${version}-arm64-v8a.apk"
+          echo "PHONE_VERSION=$version" >> "$GITHUB_ENV"
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Aumakua-debug-arm64-v8a-apk
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/debug/app-debug-info.json
+          name: Aumakua-${{ env.PHONE_VERSION }}-arm64-v8a-apk
+          path: phone-apk/*.apk
           retention-days: 14
 
       # Build the two device APKs once. Device jobs install these exact bytes and
