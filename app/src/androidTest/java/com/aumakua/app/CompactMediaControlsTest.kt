@@ -48,6 +48,21 @@ class CompactMediaControlsTest {
         }
     }
 
+    @Test fun avatarImageDoesNotDismissButOutsideTapDoes() {
+        var closes = 0
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent { MaterialTheme {
+                var open by remember { mutableStateOf(true) }
+                if (open) AvatarPreviewDialog(null, { closes++; open = false }, {}, true)
+            } } }
+            compose.onNodeWithTag("avatar-dialog-image").performTouchInput { click(center) }
+            compose.onNodeWithTag("avatar-dialog").assertExists()
+            compose.onNodeWithTag("avatar-backdrop").performTouchInput { click(androidx.compose.ui.geometry.Offset(1f, 1f)) }
+            compose.onNodeWithTag("avatar-dialog").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(1, closes) }
+        }
+    }
+
     @Test fun avatarHasOnlyDownloadAndCloseAndMinimalImageInsets() {
         var downloads = 0
         var closes = 0

@@ -1,6 +1,8 @@
 package com.aumakua.app.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -24,7 +26,11 @@ fun AvatarPreviewDialog(imageUrl: String?, onDismiss: () -> Unit, onDownload: ()
                         downloadEnabled: Boolean) {
     Dialog(onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = true)) {
-        Surface(Modifier.padding(12.dp).widthIn(max = 560.dp).fillMaxWidth().testTag("avatar-dialog"),
+        Box(Modifier.fillMaxSize().testTag("avatar-backdrop").clickable(
+            interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+            contentAlignment = Alignment.Center) {
+        Surface(Modifier.padding(12.dp).widthIn(max = 560.dp).fillMaxWidth().testTag("avatar-dialog").clickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
             shape = RoundedCornerShape(12.dp)) {
             Column(Modifier.padding(4.dp)) {
                 AsyncImage(imageUrl, null, Modifier.fillMaxWidth().aspectRatio(1f).testTag("avatar-dialog-image"),
@@ -41,6 +47,7 @@ fun AvatarPreviewDialog(imageUrl: String?, onDismiss: () -> Unit, onDownload: ()
                     }
                 }
             }
+        }
         }
     }
 }
