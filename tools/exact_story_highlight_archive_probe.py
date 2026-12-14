@@ -31,6 +31,7 @@ def main():
         with opener.open(urllib.request.Request(BASE + path, data=json.dumps(payload).encode() if payload is not None else None, headers=headers), timeout=min(25, remaining)) as response:
             raw = response.read(3_000_001)
             if len(raw) > 3_000_000: raise ValueError('size-limit')
+            result['last_response'] = {'path': path, 'bytes': len(raw), 'content_type': response.headers.get_content_type()}
             text = raw.decode()
             if re.search(r'Just a moment|cf-chl-|challenge-platform|verify you are human', text, re.I): raise PermissionError('challenge-stopped')
             return text
@@ -58,7 +59,7 @@ def main():
             if 'user_id' in highlight and str(highlight['user_id']) != owner: raise ValueError('tray-owner-id')
             reel = str(highlight.get('id', '')).removeprefix('highlight:')
             if not re.fullmatch(r'\d{1,24}', reel): raise ValueError('tray-id')
-            items = json.loads(request('/get-highlight-stories', {'highlightId': 'highlight:' + reel}, csrf))
+            items = json.loads(request('/mystorysaver-data/get-highlight-stories', {'highlightId': highlight['id']}, csrf))
             if not isinstance(items, list): raise ValueError('playlist-schema')
             result['scanned_collections'] += 1
             result['scanned_items'] += len(items)

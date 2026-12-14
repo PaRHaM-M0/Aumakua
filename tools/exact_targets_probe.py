@@ -123,7 +123,7 @@ def main():
                 matches = [x for x in stories if isinstance(x, dict) and any(str(x.get(k, '')).split('_')[0] == STORY for k in ('id', 'pk', 'media_id'))]
                 result['exact_story_matches'] = len(matches)
                 result['exact_story_owner_matches'] = len(matches) == 1 and str(matches[0].get('owner_id', '')) == ids[0]
-                if len(matches) == 1:
+                if result['exact_story_owner_matches']:
                     url = decode(matches[0].get('videoUrl') or matches[0].get('thumbnailUrl'))
                     if url: result['exact_story_transfer'] = media_probe(url)
                 else:
@@ -137,7 +137,7 @@ def main():
                         if len(matched) == 1:
                             result['alternate_owner_matches'] = str(matched[0].get('owner_id', '')) == ids[0]
                             media_url = decode(matched[0].get('videoUrl') or matched[0].get('thumbnailUrl'))
-                            if media_url: result['alternate_exact_story_transfer'] = media_probe(media_url)
+                            if media_url and result['alternate_owner_matches']: result['alternate_exact_story_transfer'] = media_probe(media_url)
     except urllib.error.HTTPError as error:
         result.update(result='http-refusal-stopped', http=error.code)
     except Exception as error:

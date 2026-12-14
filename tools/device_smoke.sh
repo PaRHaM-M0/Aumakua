@@ -54,6 +54,14 @@ from pathlib import Path
 import os
 import xml.etree.ElementTree as ET
 reports = list(Path('app/build/outputs/androidTest-results').rglob('TEST-*.xml'))
+if os.environ.get('LIVE_LOGIN_FORM') == 'true':
+    login = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
+             if case.get('classname') == 'com.aumakua.app.OfficialLoginFormLiveTest'
+             and case.get('name') == 'productionWebViewRendersOfficialUsernameAndPasswordControls']
+    if len(login) != 1 or any(login[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
+        print('::error title=Official Android login form::Required production WebView form test missing, skipped or failed')
+        raise SystemExit(1)
+    print('::notice title=Official Android login form::Visible official username and password controls in production WebView; this is not account authentication proof')
 if os.environ.get('LIVE_ANONYMOUS') == 'true':
     expected = {
         'profileButtonsFetchStoriesThenHighlightsThenOpenCollectionWithoutLogin',

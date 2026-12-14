@@ -39,7 +39,7 @@ class ExactTargetsTest(unittest.TestCase):
             '<meta name="csrf-token" content="EPHEMERAL_PUBLIC_CSRF">',
             json.dumps([{'type': 'image', 'thumbnailUrl': 'https://img.cdninstagram.com/test.jpg', 'createdTime': 1}]),
             '<div v-bind:user-info-prop=\'{"id":"123","username":"nealsoltani","isPrivate":false}\'></div>',
-            json.dumps({'stories': [{'id': probe.STORY, 'thumbnailUrl': 'https://img.cdninstagram.com/story.jpg'}]}),
+            json.dumps({'stories': [{'id': probe.STORY, 'owner_id': '123', 'thumbnailUrl': 'https://img.cdninstagram.com/story.jpg'}]}),
         ])
         class Opener:
             def open(self, req, **kwargs):

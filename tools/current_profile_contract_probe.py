@@ -51,6 +51,8 @@ def main():
                     result['tray_' + key] = {'count': len(value), 'item_keys': sorted({k for item in value if isinstance(item, dict) for k in item})[:25]}
         elif isinstance(tray, list):
             result['tray_count'] = len(tray)
+            result['tray_first_value_types'] = {k: type(v).__name__ for k, v in tray[0].items()} if tray and isinstance(tray[0], dict) else {}
+            result['tray_first_nested_keys'] = {k: sorted(v)[:15] for k,v in tray[0].items() if isinstance(v, dict)} if tray and isinstance(tray[0], dict) else {}
             result['tray_item_keys'] = sorted({k for item in tray if isinstance(item, dict) for k in item})[:25]
         result['result'] = 'schema-inspected'
     except urllib.error.HTTPError as error: result.update(result='http-refusal-stopped', http=error.code)

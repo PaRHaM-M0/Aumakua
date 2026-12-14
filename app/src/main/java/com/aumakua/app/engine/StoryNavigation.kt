@@ -65,12 +65,15 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
         }
     }
 
-    fun highlight(id: String): List<SessionApi.StoryItem> {
+    fun highlight(id: String): List<SessionApi.StoryItem> = highlightAt(id, false)
+
+    private fun highlightAt(id: String, currentUserPage: Boolean): List<SessionApi.StoryItem> {
         if (!id.matches(Regex("[0-9]{1,24}"))) throw AppError.InvalidLink("storynav-highlight")
         val home = Jsoup.parse(exchange("/"))
         val csrf = home.selectFirst("meta[name=csrf-token]")?.attr("content")
             ?.takeIf { it.length in 1..4096 } ?: throw AppError.PublicAccessBlocked("storynav-csrf")
-        return parse(JSONArray(exchange("/get-highlight-stories", JSONObject().put("highlightId", "highlight:$id"), csrf)))
+        val path = if (currentUserPage) "/mystorysaver-data/get-highlight-stories" else "/get-highlight-stories"
+        return parse(JSONArray(exchange(path, JSONObject().put("highlightId", "highlight:$id"), csrf)))
     }
 
     /** Current public user-page contract. Verify owner/privacy before requesting media. */
@@ -121,7 +124,7 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
 
     fun highlightForUser(username: String, id: String): List<SessionApi.StoryItem> {
         if (highlights(username).none { it.id == id }) throw AppError.NotFound
-        return highlight(id)
+        return highlightAt(id, true)
     }
 
     fun story(username: String, id: String): SessionApi.StoryItem {
