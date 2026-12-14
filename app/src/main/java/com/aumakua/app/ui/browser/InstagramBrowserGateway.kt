@@ -33,7 +33,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                 val saved = session.get() ?: throw AppError.LoginRequired
                 try {
                     withContext(Dispatchers.Main) {
-                        withTimeout(35_000) { execute(saved, id, friendly, variables, referer) }
+                        coroutineScope { execute(saved, id, friendly, variables, referer) }
                     }
                 } catch (e: AppError) {
                     if (session.get()?.let { it.userId == saved.userId && it.cookies == saved.cookies } == true) session.recordRefusal(e)
@@ -76,7 +76,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
             }
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
-            withTimeout(15_000) {
+            coroutineScope {
                 suspendCancellableCoroutine<Unit> { loaded ->
                     view.webViewClient = object : WebViewClient() {
                         override fun shouldInterceptRequest(v: WebView, request: WebResourceRequest): WebResourceResponse? = intercept?.invoke(request)

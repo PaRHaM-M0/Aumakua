@@ -36,8 +36,13 @@ class BrowserLoginVerifierTest {
     @Test fun profileLookupCannotReplaceTheAuthenticatedFormUsername() = verifyFixture(false, 200, "123", com.aumakua.app.core.AppError.LoginRequired,
         formOnly = true, profileUsername = "someone_else")
 
+    @Test fun namedRuntimeViewerRecognizesAlreadySignedInFeedWithoutRestrictedIdentityFetch() = verifyFixture(false, 200, "123", viewerModule = "runtime")
+    @Test fun namedJsonViewerRecognizesSignedInFeedWithoutRestrictedIdentityFetch() = verifyFixture(false, 200, "123", viewerModule = "json")
+    @Test fun namedViewerCannotAuthenticateDifferentCookieAccount() = verifyFixture(false, 200, "456", com.aumakua.app.core.AppError.LoginRequired, viewerModule = "json")
+    @Test fun arbitraryProfileDataDoesNotProveActingViewer() = verifyFixture(false, 200, "123", viewerModule = "untrusted")
+
     private fun verifyFixture(tokens: Boolean, status: Int, id: String, expectedError: com.aumakua.app.core.AppError? = null,
-                              currentStatus: Int = 200, formOnly: Boolean = false, profileUsername: String = "sample") {
+                              currentStatus: Int = 200, formOnly: Boolean = false, profileUsername: String = "sample", viewerModule: String = "") {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var browser: WebView
             val loaded = CountDownLatch(1)
@@ -64,7 +69,13 @@ class BrowserLoginVerifierTest {
                                 "Test", mapOf("Access-Control-Allow-Origin" to "https://www.instagram.com"), body.byteInputStream())
                         }
                     }
-                    loadDataWithBaseURL("https://www.instagram.com/", "<html><body>Synthetic login fixture</body></html>", "text/html", "UTF-8", "https://www.instagram.com/")
+                    val module = when (viewerModule) {
+                        "runtime" -> """<script>window.require=function(n){if(n==='PolarisViewer')return {data:{id:'$id',username:'sample'}};throw Error('absent');};</script>"""
+                        "json" -> """<script type="application/json">{"require":[["ScheduledServerJS",[],{"__bbox":{"define":[["PolarisViewer",[],{"data":{"id":"$id","username":"sample"}},123]]}}]]}</script>"""
+                        "untrusted" -> """<script type="application/json">{"data":{"user":{"id":"456","username":"someone_else"}}}</script>"""
+                        else -> ""
+                    }
+                    loadDataWithBaseURL("https://www.instagram.com/", "<html><body>Synthetic login fixture$module</body></html>", "text/html", "UTF-8", "https://www.instagram.com/")
                 }
                 activity.setContentView(browser)
             }
@@ -73,13 +84,13 @@ class BrowserLoginVerifierTest {
                 val profile = try {
                     runBlocking { withContext(Dispatchers.Main) { BrowserLoginVerifier.verify(browser, "123") } }
                 } catch (e: com.aumakua.app.core.AppError) {
-                    if (expectedError != null) { assertEquals(expectedError, e); assertEquals(if (formOnly || currentStatus in listOf(404, 405)) 2 else 1, calls.get()); return }
+                    if (expectedError != null) { assertEquals(expectedError, e); assertEquals(if (viewerModule in listOf("runtime", "json")) 0 else if (formOnly || currentStatus in listOf(404, 405)) 2 else 1, calls.get()); return }
                     throw AssertionError("Browser verification failed: ${e.messageKey}; stage=${(e as? com.aumakua.app.core.AppError.PublicAccessBlocked)?.stage}; intercepted=${calls.get()}")
                 }
                 assertNull("Expected verifier to reject this candidate", expectedError)
                 assertEquals("sample", profile.username)
                 assertFalse(profile.privacyKnown)
-                assertEquals(if (formOnly || currentStatus in listOf(404, 405)) 2 else 1, calls.get())
+                assertEquals(if (viewerModule in listOf("runtime", "json")) 0 else if (formOnly || currentStatus in listOf(404, 405)) 2 else 1, calls.get())
             } finally { scenario.onActivity { browser.destroy() } }
         }
     }

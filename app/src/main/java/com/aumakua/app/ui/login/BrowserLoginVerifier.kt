@@ -6,7 +6,7 @@ import com.aumakua.app.engine.LoginIdentity
 import com.aumakua.app.engine.SessionApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.coroutineScope
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -17,12 +17,14 @@ import kotlin.coroutines.resume
 internal object BrowserLoginVerifier {
     private fun checkOrigin(view: WebView) {
         val url = view.url?.toHttpUrlOrNull() ?: throw AppError.PublicAccessBlocked("login-browser-origin-missing")
+        if (url.encodedPath.startsWith("/challenge")) throw AppError.Challenge
+        if (url.encodedPath.startsWith("/accounts/login")) throw AppError.LoginRequired
         if (!url.isHttps || url.host !in setOf("www.instagram.com", "instagram.com") || url.port != 443) throw AppError.PublicAccessBlocked("login-browser-origin")
     }
     private suspend fun evaluate(view: WebView, script: String): String = suspendCancellableCoroutine { continuation ->
         view.evaluateJavascript(script) { result -> if (continuation.isActive) continuation.resume(result) }
     }
-    suspend fun verify(view: WebView, expectedId: String): SessionApi.Profile = withTimeout(20_000) {
+    suspend fun verify(view: WebView, expectedId: String): SessionApi.Profile = coroutineScope {
         checkOrigin(view)
         require(expectedId.matches(Regex("[0-9]+")))
         val key = "__aumakua_login_" + java.util.UUID.randomUUID().toString().replace("-", "")
@@ -30,12 +32,37 @@ internal object BrowserLoginVerifier {
             evaluate(view, """(function(){
                 const key = '$key'; window[key] = null;
                 (async () => {
-                    const boundedFetch = async (url, options) => {
-                        const controller = new AbortController();
-                        const timer = setTimeout(() => controller.abort(), 7000);
-                        try { return await fetch(url, Object.assign({}, options, {signal:controller.signal})); }
-                        finally { clearTimeout(timer); }
+                    // Named acting-viewer bootstrap, not an arbitrary profile object.
+                    // Source contracts: TextsHQ/platform-meta config-parser.ts,
+                    // ae9c68e380becd06b58081c9e39abf353bc36fc7 lines 346-371.
+                    const modules = {};
+                    for (const name of ['PolarisViewer','XIGSharedData']) {
+                        try { if (typeof window.require === 'function') modules[name] = window.require(name); } catch (_) {}
+                    }
+                    let visited=0;
+                    const visit=(v,depth)=>{
+                        if (!v || depth>40 || ++visited>50000) return;
+                        if (Array.isArray(v)) {
+                            if (v.length>=3 && ['PolarisViewer','XIGSharedData'].includes(v[0]) && v[2] && typeof v[2]==='object') modules[v[0]]=v[2];
+                            for (const child of v) visit(child,depth+1);
+                        } else if (typeof v==='object') for (const child of Object.values(v)) visit(child,depth+1);
                     };
+                    let bytes=0;
+                    for (const script of document.querySelectorAll('script[type="application/json"]')) {
+                        const text=script.textContent || ''; bytes+=text.length;
+                        if (bytes>20971520) break;
+                        try { visit(JSON.parse(text),0); } catch (_) {}
+                    }
+                    let viewer=modules.PolarisViewer && modules.PolarisViewer.data;
+                    if (!viewer && modules.XIGSharedData && typeof modules.XIGSharedData.raw === 'string') {
+                        try { const shared=JSON.parse(modules.XIGSharedData.raw); viewer=shared.config && shared.config.viewer; } catch (_) {}
+                    }
+                    if (viewer && /^[1-9][0-9]*$/.test(String(viewer.id || '')) && /^[A-Za-z0-9_.]{1,30}$/.test(viewer.username || '')) {
+                        window[key]=JSON.stringify({status:200,body:JSON.stringify({user:{pk:String(viewer.id),username:viewer.username}}),authenticatedUsername:null});
+                        return;
+                    }
+                    // No fixed transfer deadline: close/cancel the window to abort.
+                    const boundedFetch = (url, options) => fetch(url, options);
                     // Verify the acting viewer, not a profile query keyed by a cookie ID.
                     // Public profile data can exist even when the browser is signed out.
                     const headers = {'Accept':'application/json','X-Requested-With':'XMLHttpRequest',
@@ -83,7 +110,7 @@ internal object BrowserLoginVerifier {
                     val profile = LoginIdentity.parse(status, envelope.optString("body"), expectedId)
                     if (!envelope.isNull("authenticatedUsername") && !profile.username.equals(
                             envelope.getString("authenticatedUsername"), true)) throw AppError.LoginRequired
-                    return@withTimeout profile
+                    return@coroutineScope profile
                 }
                 delay(250)
             }
