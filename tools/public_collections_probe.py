@@ -138,7 +138,7 @@ def main():
                 # Session is provider-issued, ephemeral and never printed or persisted.
                 tray_ids = list(dict.fromkeys(a['data-highlight-id'] for _, a in attrs if re.fullmatch(r'\d{1,24}', a.get('data-highlight-id', ''))))
                 result['highlight_ids'] = tray_ids
-                for section, highlight_id in [('stories', ''), ('highlight', tray_ids[0] if tray_ids else '17924033100182948')]:
+                for section, highlight_id in [('stories', ''), ('highlight', '17924033100182948')]:
                     section_body, _ = request('https://snapinsta.im/viewer-api', {
                         'username': 'realrudyreyes', 'session': session, 'section': section,
                         'highlightId': highlight_id, 'cursor': '', 'locale': 'en', 'format': 'html',
