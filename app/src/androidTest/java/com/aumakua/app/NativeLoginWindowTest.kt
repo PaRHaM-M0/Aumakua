@@ -43,7 +43,7 @@ class NativeLoginWindowTest {
                 val bounds = android.graphics.Rect()
                 assertTrue(view.getGlobalVisibleRect(bounds))
                 assertEquals(view.height, bounds.height())
-                assertTrue(LoginPageInspector.inspect(view)!!.formReady)
+                assertTrue(withTimeout(5_000) { LoginPageInspector.inspect(view)!!.formReady })
                 // Only metadata/control geometry is inspected, never any field value.
             } }
         }
