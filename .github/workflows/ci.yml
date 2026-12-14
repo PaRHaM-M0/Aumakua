@@ -23,6 +23,10 @@ on:
         description: "Inspect ordinary official login form rendering without account credentials"
         type: boolean
         default: false
+      investigate_archive_page:
+        description: "Inspect reviewed fixed public archive page state only; no credentials"
+        type: boolean
+        default: false
       investigate_exact_targets:
         description: "Source-reviewed alternate public provider checks for exact reported media"
         type: boolean
@@ -249,7 +253,9 @@ jobs:
           ffprobe -version | head -1
       - name: Inspect fixed public regression schema
         run: |
-          if [ "${{ inputs.investigate_exact_targets }}" = "true" ]; then
+          if [ "${{ inputs.investigate_archive_page }}" = "true" ]; then
+            python3 tools/exact_story_storiesdown_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_exact_targets }}" = "true" ]; then
             python3 tools/exact_targets_probe.py | tee endpoint-schema.log
             python3 tools/exact_story_link_probe.py | tee -a endpoint-schema.log
             python3 tools/exact_story_saveig_probe.py | tee -a endpoint-schema.log
