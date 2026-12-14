@@ -19,6 +19,10 @@ on:
         description: "Credential-free checks of anonymous story OSS service dependencies and official login HTML"
         type: boolean
         default: false
+      investigate_exact_targets:
+        description: "Source-reviewed alternate public provider checks for exact reported media"
+        type: boolean
+        default: false
       investigate_public_collections:
         description: "Inspect source-reviewed public highlight and exact-story services"
         type: boolean
@@ -230,14 +234,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install media validator for anonymous service diagnostics
-        if: ${{ inputs.investigate_anonymous || inputs.investigate_anonymous_socket || inputs.investigate_anonymous_highlight }}
+        if: ${{ inputs.investigate_anonymous || inputs.investigate_anonymous_socket || inputs.investigate_anonymous_highlight || inputs.investigate_exact_targets }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
           ffprobe -version | head -1
       - name: Inspect fixed public regression schema
         run: |
-          if [ "${{ inputs.investigate_public_collections }}" = "true" ]; then
+          if [ "${{ inputs.investigate_exact_targets }}" = "true" ]; then
+            python3 tools/exact_targets_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_public_collections }}" = "true" ]; then
             python3 tools/public_collections_probe.py | tee endpoint-schema.log
           elif [ "${{ inputs.investigate_anonymous_highlight }}" = "true" ]; then
             python3 tools/anonymous_highlight_probe.py | tee endpoint-schema.log

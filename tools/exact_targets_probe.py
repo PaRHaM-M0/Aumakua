@@ -1,0 +1,89 @@
+"""Source-reviewed public Storynavigation contract; no Instagram account or proxies.
+Public Laravel session/CSRF stays only at this origin in memory. Refusals stop.
+Source: m0hx65/The_Watcher3.0 storynavigation.py blob2ef1e311 (MIT), independently implemented.
+"""
+import base64
+import http.cookiejar
+import json
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from anonymous_story_browser_probe import media_probe
+
+BASE = 'https://storynavigation.com'
+HIGHLIGHT = '17924033100182948'
+STORY = '4051165640632907614'
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        raise ValueError('redirect-stopped')
+
+
+def main():
+    result = {'sample': 'storynavigation-exact-highlight', 'instagram_login': False}
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(jar))
+    def request(path, payload=None, token=None):
+        headers = {'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json,text/html', 'Referer': BASE + '/', 'Origin': BASE}
+        if token: headers['X-CSRF-TOKEN'] = token
+        if payload is not None:
+            headers.update({'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'})
+        with opener.open(urllib.request.Request(BASE + path, data=json.dumps(payload).encode() if payload is not None else None, headers=headers), timeout=30) as response:
+            raw = response.read(3_000_001)
+            if len(raw) > 3_000_000: raise ValueError('size-limit')
+            return raw.decode('utf-8')
+    try:
+        page = request('/')
+        if re.search(r'Just a moment|cf-chl-|verify you are human|challenge-platform', page, re.I):
+            result['result'] = 'challenge-stopped'
+            return
+        token = re.search(r'<meta\s+name=[\"\']csrf-token[\"\']\s+content=[\"\']([^\"\']+)', page)
+        if token is None:
+            result['result'] = 'public-csrf-not-issued'
+            return
+        token = token.group(1)
+        data = json.loads(request('/get-highlight-stories', {'highlightId': 'highlight:' + HIGHLIGHT}, token))
+        result['root_type'] = type(data).__name__
+        if not isinstance(data, list):
+            result.update(result='unexpected-schema', root_keys=sorted(data)[:20] if isinstance(data, dict) else [])
+            return
+        result.update(result='schema-not-media-proof', items=len(data), item_keys=sorted({key for item in data if isinstance(item, dict) for key in item})[:35])
+        result['requested_media_id_present'] = any(str(item.get(key, '')).split('_')[0] == '3970819258341071671' for item in data if isinstance(item, dict) for key in ('id', 'pk', 'media_id'))
+        def decode(value):
+            if not isinstance(value, str) or len(value) > 20000: return None
+            if value.startswith('https://'): return value
+            try:
+                return base64.b64decode(value, validate=True).decode('ascii')
+            except (ValueError, UnicodeError): return None
+        videos = [decode(x.get('videoUrl')) for x in data if isinstance(x, dict) and x.get('type') == 'video']
+        images = [decode(x.get('thumbnailUrl')) for x in data if isinstance(x, dict)]
+        if any(videos): result['video_transfer'] = media_probe(next(x for x in videos if x))
+        if any(images): result['image_transfer'] = media_probe(next(x for x in images if x))
+        # Public profile HTML may expose the actual numeric ID for the supplied story owner.
+        profile = request('/en/user/nealsoltani')
+        result['story_username_in_page'] = 'nealsoltani' in profile.lower()
+        result['same_origin_scripts'] = [s for s in re.findall(r'<script[^>]+src=[\"\']([^\"\']+)', profile) if s.startswith('/') and not s.startswith('//')][:8]
+        ids = re.findall(r'(?:instagramUserId|instagram_user_id)[\"\']?\s*[:=]\s*[\"\']?(\d{1,24})', profile)
+        result['story_profile_id_candidates'] = len(set(ids))
+        if len(set(ids)) == 1:
+            stories = json.loads(request('/get-user-last-stories', {'userName': 'nealsoltani', 'isPrivate': '', 'instagramUserId': int(ids[0])}, token))
+            result['stories_root_type'] = type(stories).__name__
+            if isinstance(stories, list):
+                result['stories_count'] = len(stories)
+                matches = [x for x in stories if isinstance(x, dict) and any(str(x.get(k, '')).split('_')[0] == STORY for k in ('id', 'pk', 'media_id'))]
+                result['exact_story_matches'] = len(matches)
+                if len(matches) == 1:
+                    url = decode(matches[0].get('videoUrl') or matches[0].get('thumbnailUrl'))
+                    if url: result['exact_story_transfer'] = media_probe(url)
+    except urllib.error.HTTPError as error:
+        result.update(result='http-refusal-stopped', http=error.code)
+    except Exception as error:
+        result.update(result='transport-or-protocol-unavailable', error_type=type(error).__name__)
+    finally:
+        print(json.dumps(result, sort_keys=True), flush=True)
+
+
+if __name__ == '__main__':
+    main()
