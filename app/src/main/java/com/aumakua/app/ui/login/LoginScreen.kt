@@ -173,14 +173,18 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
 fun LoginScreen(container: AppContainer, onDone: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val done by androidx.compose.runtime.rememberUpdatedState(onDone)
-    var showAccessChoice by remember { mutableStateOf(false) }
+    var showAccessChoice by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var launched by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == android.app.Activity.RESULT_OK && !container.publicAccountMode()) showAccessChoice = true
         else done()
     }
     LaunchedEffect(Unit) {
-        launcher.launch(android.content.Intent(context, InstagramLoginActivity::class.java))
+        if (!launched) {
+            launched = true
+            launcher.launch(android.content.Intent(context, InstagramLoginActivity::class.java))
+        }
     }
     if (showAccessChoice) LoginAccessChoice(onUseAccount = {
         container.session.userId()?.let { container.settings.publicAccountUserId = it }

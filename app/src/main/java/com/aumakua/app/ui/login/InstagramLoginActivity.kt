@@ -33,11 +33,18 @@ class InstagramLoginActivity : ComponentActivity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         val container = (application as AumakuaApp).container
         vm = ViewModelProvider(this, LoginViewModel.factory(container))[LoginViewModel::class.java]
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(android.graphics.Color.WHITE)
+        }
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
+            val bars = windowInsets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                androidx.core.view.WindowInsetsCompat.Type.displayCutout() or androidx.core.view.WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            windowInsets
         }
         val bar = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
         bar.addView(Button(this).apply { text = "×"; contentDescription = getString(R.string.close); setOnClickListener { finish() } },
