@@ -67,7 +67,7 @@ def main():
                 result.setdefault('bundle_sizes', []).append(len(bundle))
                 for pattern in [r'66:[^,}]{1,120}', r'\.u=.{0,1000}', r'js/chunks.{0,120}']:
                     result.setdefault('runtime_contract',[]).extend(re.findall(pattern, bundle)[:2])
-                matches = list(re.finditer('get-user-info', bundle))[:3]
+                matches = list(re.finditer(r'get[-/]user|parseUserInfo|parse-user-info|user-info|userInfo', bundle))[:3]
                 result.setdefault('public_contract_snippets',[]).extend(bundle[max(0,m.start()-180):m.end()+350] for m in matches)
             except Exception as exc: result.setdefault('bundle_errors',[]).append(type(exc).__name__)
         token = re.search(r'<meta\s+name=["\']csrf-token["\']\s+content=["\']([^"\']+)', page).group(1)
