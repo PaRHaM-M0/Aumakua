@@ -53,7 +53,42 @@ class PublicCollectionsUiLiveTest {
         assertTrue(sharedPost.permalink.contains("18045354923250558"))
         assertTrue(sharedPost.items.isNotEmpty())
         assertFalse("Requested shared item cannot silently disappear", shared.requestedItemUnavailable)
-        assertTrue(sharedPost.items.any { it.mediaId?.substringBefore('_') == "3570833841587609056" })
+        val sharedItem = sharedPost.items.single { it.mediaId?.substringBefore('_') == "3570833841587609056" }
+        val sharedFile = java.io.File.createTempFile("nazanin-shared-", if (sharedItem.isVideo) ".mp4" else ".jpg", context.cacheDir)
+        try {
+            val url = if (sharedItem.isVideo) sharedItem.videoVariants.first().url else sharedItem.imageUrl!!
+            com.aumakua.app.engine.ResumableFile.download(com.aumakua.app.engine.Http.client.newBuilder()
+                .followRedirects(false).followSslRedirects(false).build(), url, sharedFile,
+                headers = mapOf("Referer" to "https://www.instagram.com/"),
+                acceptContentType = { it?.startsWith(if (sharedItem.isVideo) "video/" else "image/") == true },
+                progress = { done, _ -> assertTrue(done <= 30_000_000) })
+            assertTrue(sharedFile.length() > 0)
+            if (sharedItem.isVideo) {
+                val extractor = android.media.MediaExtractor()
+                try {
+                    extractor.setDataSource(sharedFile.path)
+                    assertTrue((0 until extractor.trackCount).any { extractor.getTrackFormat(it).getString("mime").orEmpty().startsWith("video/") })
+                } finally { extractor.release() }
+            } else {
+                val bitmap = android.graphics.BitmapFactory.decodeFile(sharedFile.path)
+                assertNotNull(bitmap)
+                bitmap.recycle()
+            }
+            val downloader = com.aumakua.app.engine.MediaDownloader(context)
+            val (uri, output) = downloader.openOutput("nazanin-shared-${java.util.UUID.randomUUID()}.${if (sharedItem.isVideo) "mp4" else "jpg"}",
+                if (sharedItem.isVideo) "video/mp4" else "image/jpeg", "nazanin.aygani")
+            try {
+                output.use { target -> sharedFile.inputStream().use { it.copyTo(target) } }
+                downloader.commit(uri)
+                fun digest(input: java.io.InputStream): ByteArray = input.use { stream ->
+                    val hash = java.security.MessageDigest.getInstance("SHA-256")
+                    val buffer = ByteArray(65536)
+                    while (true) { val n = stream.read(buffer); if (n < 0) break; hash.update(buffer, 0, n) }
+                    hash.digest()
+                }
+                assertArrayEquals(digest(sharedFile.inputStream()), digest(context.contentResolver.openInputStream(uri)!!))
+            } finally { downloader.discard(uri) }
+        } finally { sharedFile.delete() }
         lateinit var model: PreviewViewModel
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             model = PreviewViewModel(container, "https://www.instagram.com/stories/nazanin.aygani/4052080003335373681?utm_source=ig_story_item_share&lqvp=MXZkZ3A4Z3BtOWYwYw==")

@@ -69,7 +69,7 @@ if os.environ.get('LIVE_REPORTED') == 'true':
     if len(cases) != 1 or any(cases[0].find(tag) is not None for tag in ('failure','error','skipped')):
         print('::error title=Reported nazanin Android acceptance::Exact story/listing/transfer test missing, skipped or failed')
         raise SystemExit(1)
-    print('::notice title=Reported nazanin Android acceptance::Verified public identity, profile story/highlight listings, named highlight, exact story preview and complete Android-decodable image transfer; skipped=False failures=0')
+    print('::notice title=Reported nazanin Android acceptance::Verified public identity, profile story/highlight listings, named and exact shared highlight previews, selected highlight full transfer/Android decode/MediaStore readback, exact story preview and full Android-decodable image transfer; skipped=False failures=0')
 for classname in ('FavoritesAndCapsuleTest', 'BrowserLoginVerifierTest', 'LoginCaptureIntegrationTest'):
     cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
              if case.get('classname') == 'com.aumakua.app.' + classname]
