@@ -28,7 +28,7 @@ class InstagramBrowserGatewayTest {
                 val path = request.url.path
                 assertEquals("www.instagram.com", request.url.host)
                 assertFalse("Never navigate a story viewer", path.orEmpty().startsWith("/stories"))
-                if (path == "/sample/" || path == "/api/v1/accounts/current_user/") requests.incrementAndGet()
+                if (path == "/sample/" || path == "/api/v1/accounts/edit/web_form_data/") requests.incrementAndGet()
                 val inline = if (bootstrap == "html" || bootstrap == "home" && path == "/")
                     """<script type="application/json">["DTSGInitialData",[],{"token":"FAKE_DTSG"}]</script>""" else ""
                 val html = """<html><body>$inline<script>
@@ -49,8 +49,8 @@ class InstagramBrowserGatewayTest {
                         return nativeFetch(url,options);
                     };
                     </script></body></html>"""
-                val body = if (path == "/api/v1/accounts/current_user/") """{"user":{"pk":"$identity","username":"sample"}}""" else html
-                WebResourceResponse(if (path == "/api/v1/accounts/current_user/") "application/json" else "text/html", "UTF-8", 200,
+                val body = if (path == "/api/v1/accounts/edit/web_form_data/") """{"user":{"pk":"$identity","username":"sample"}}""" else html
+                WebResourceResponse(if (path == "/api/v1/accounts/edit/web_form_data/") "application/json" else "text/html", "UTF-8", 200,
                     "Fixture", emptyMap(), body.byteInputStream())
             })
             action(gateway, store, requests)

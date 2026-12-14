@@ -45,7 +45,7 @@ class StoryHighlightPipelineTest {
                 const fixtures=$responses;
                 window.require=function(name){if(name==='DTSGInitialData')return {token:'FAKE_DTSG'};throw new Error('absent');};
                 window.fetch=async function(url,options){
-                    if(url==='/api/v1/accounts/current_user/?edit=true')return new Response('{"user":{"pk":"999","username":"fixture"}}',{status:200});
+                    if(url==='/api/v1/accounts/edit/web_form_data/')return new Response('{"user":{"pk":"999","username":"fixture"}}',{status:200});
                     if(url!=='/api/graphql')throw new Error('Unexpected fixture request');
                     const form=new URLSearchParams(options.body), name=form.get('fb_api_req_friendly_name');
                     const vars=JSON.parse(form.get('variables'));
