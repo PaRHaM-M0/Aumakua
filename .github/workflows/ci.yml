@@ -247,6 +247,7 @@ jobs:
         run: |
           if [ "${{ inputs.investigate_exact_targets }}" = "true" ]; then
             python3 tools/exact_targets_probe.py | tee endpoint-schema.log
+            python3 tools/exact_story_link_probe.py | tee -a endpoint-schema.log
           elif [ "${{ inputs.investigate_public_collections }}" = "true" ]; then
             python3 tools/public_collections_probe.py | tee endpoint-schema.log
           elif [ "${{ inputs.investigate_anonymous_highlight }}" = "true" ]; then

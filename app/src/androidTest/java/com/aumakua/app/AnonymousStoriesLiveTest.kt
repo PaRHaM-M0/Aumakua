@@ -20,7 +20,10 @@ import java.io.File
 class AnonymousStoriesLiveTest {
     @Test fun anonymousPublicStoryContainsDecodableVideoBytes() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveAnonymous") == "true")
-        val items = AnonymousStories().stories("realrudyreyes")
+        val container = (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as AumakuaApp).container
+        assertFalse(container.session.isLoggedIn())
+        // Test the actual default profile-story route, not the retired Socket.IO helper.
+        val items = container.sessionApi.activeStories("realrudyreyes")
         assertTrue("No active original video available: live download acceptance inconclusive", items.any { it.isVideo })
         val story = items.first { it.isVideo }
         val url = story.videoUrl!!
