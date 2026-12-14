@@ -178,7 +178,7 @@ fun BrowserScreen(
                             withContext(Dispatchers.Main) { highlights = result }
                         }
                         "highlight" -> {
-                            val media = container.sessionApi.highlightMedia(id!!)
+                            val media = container.sessionApi.highlightMedia(id!!, usernameHint = username)
                             withContext(Dispatchers.Main) { posts = media }
                         }
                         "collections" -> {

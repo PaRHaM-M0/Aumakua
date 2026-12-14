@@ -120,3 +120,66 @@ Attribution follow-up49177817694 additionally confirmed that the **story respons
 Run49178244655 had already passed the real live transfer on both APIs, but API33 failed the settings UI test; the final run waits for removal of the outgoing batch destination before selecting a root tab, uses unmerged quality semantics and asserts the selected tab/quality dimensions. It did not suppress the failing test or remove assertions. API29/API33 are now both green.
 
 Beta20/code22 is available as an explicitly limited experimental public-stories build. Exact source/APK/signature/artifact identity and user instructions are in `beta20-delivery.fa.md`. **Anonymous highlights, the original numeric story target, phone login and original post-grid images remain unverified/unresolved. Do not describe the whole task as done or assert90% confidence in those surfaces.**
+
+## Second source review and public collection transport (beta21 candidate)
+
+Source discovery: `rzkrohan/scraper/download/instastory.js`, blob
+`3dfb2921b34364d3c4a0c857c77686b89050f807`, identified public `snapinsta.im/process`
+forms and highlight tray markup. No scraper source was copied or executed.
+Reviewed live public `/assets/js/profile-viewer.ff2c62f80947.js` independently:
+`POST /viewer-api`, form `username,session,section,highlightId,cursor,locale,format`.
+The viewer session is issued by this public service, **not** an Instagram account
+session. Runtime keeps it transient and never sends SessionStore or account cookies.
+No JavaScript is executed; no CAPTCHA, TLS override, credential or secret API key.
+
+Evidence (redacted schema annotations accessible through GitHub Checks API):
+- 49185860766 / check151309236345: profile response246321 bytes, four highlight buttons;
+  not yet media evidence.
+- 49186107778 / check151310035297: listed highlights17888941602399281,
+  17910812672814406,17935181467584212,18287421988077403. Opening the first via
+  `/viewer-api` produced one video; HTTP video/mp4,65536 prefix bytes, MP4 `ftyp`.
+  No cursor in that response. These identities are provider-reported, not independent
+  original Instagram highlight authentication.
+- 49186455641 / check151311174982: direct supplied story4051471733541466264,
+  scoped `/process` response3915 bytes, exactly one video and gallery owner
+  `realrudyreyes`;65536 MP4 prefix bytes, SHA256
+  `510c062ea654b5e1e8d87f16d290b9e23a5470d9c0723253b1ccda6019a7baa2`.
+  Negative control1000000000000000000 for the same username returned404, not the
+  same/current first story. The response does **not** echo the original numeric ID;
+  evidence is request-scoped extraction plus owner/single-item/negative-control checks,
+  not an independent comparison to Instagram or the Telegram bots.
+- The older supplied highlight18149629162594703 is absent from the current returned
+  tray; both its section request and direct `/process` link returned502. Do not
+  substitute a listed highlight or call this supplied fixture solved.
+- fabula@800130d9f9f7d6f92d4842ef76a9cb624e8c5494 actual Go source identified
+  api-ig.storiesig.info endpoints; highlight request403 stopped that origin without
+  retry. Other routes were deliberately not attempted after refusal.
+- instanon@20320bf4b5ad6e0ea1ba153a5840d2330b0054b8 uses a legacy origin that
+  failed transport. Saveig failed transport. Saveclip's public scripts expose
+  verification/CAPTCHA; no challenge solving adopted. Galion's advertised highlight
+  function is an auth-required stub. FlowExtract/nightking source snapshots are
+  README-only Apify showcases, not extraction implementations. Instadrop's worker
+  extraction source is absent. Xtra01 web application delegates to an authenticated
+  SessionManager/Instaloader, not a new anonymous extraction backend.
+
+`PublicCollections.kt` is an independent bounded HTML parser (jsoup1.18.3/MIT).
+It allowlists direct HTTPS CDN media, rejects redirects, sends no cookies, verifies
+public viewer username and membership in the returned tray, follows all explicit
+cursors with bounded duplicate/deadline guards and rejects partial/stalled results.
+Collection item identities are namespaced content keys, **not** fabricated numeric
+Instagram IDs. Exact story extraction sends the exact link, rejects profile-tray
+responses, checks one matching gallery owner and exactly one distinct item.
+Signed-in account paths are unchanged and never fall back after account refusal.
+
+Candidate782afb4 completed Android run49186354011 with liveAnonymous=true:
+unit tests, ARM64 build and full API29/API33 suites all succeeded. On both APIs,
+all three AnonymousStoriesLiveTest methods executed (skipped=False), including
+the exact supplied story and a real listed highlight's complete video transfer
+and positive-dimension MediaExtractor video track validation. This is not full
+frame decoding. Follow-up candidate adds explicit tray pagination and passes
+the current browser username when opening a highlight after restored navigation;
+a fresh final live run is required before delivering that updated source.
+MP4 prefixes alone are not full downloads or decoded video acceptance. Phone login,
+original profile grids and the old supplied direct highlight remain separate and
+unresolved. UI removes the duplicate top Stories/anonymous notice and uses
+Highlights / هایلایت in the original bottom category row.

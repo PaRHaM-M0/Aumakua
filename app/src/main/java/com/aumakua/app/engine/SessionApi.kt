@@ -448,10 +448,12 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         return out
     }
 
-    fun highlightMedia(highlightId: String, ownerHint: String? = null): List<PostInfo> {
+    fun highlightMedia(highlightId: String, ownerHint: String? = null, usernameHint: String? = null): List<PostInfo> {
         if (!highlightId.matches(Regex("[0-9]+"))) throw AppError.InvalidLink("highlight-id")
         if (ownerHint != null && !ownerHint.matches(Regex("[0-9]{1,24}"))) throw AppError.InvalidLink("highlight-owner-id")
-        val knownOwner = highlightOwners[highlightId]
+        if (usernameHint != null && LinkParser.looksLikeUsername(usernameHint) != usernameHint)
+            throw AppError.InvalidLink("highlight-username")
+        val knownOwner = usernameHint ?: highlightOwners[highlightId]
         if (!session.isLoggedIn() && knownOwner != null && ownerHint == null) {
             return PublicCollections().highlight(knownOwner, highlightId).map { item ->
                 storyAsPost(knownOwner, item).copy(type = PostType.HIGHLIGHT,

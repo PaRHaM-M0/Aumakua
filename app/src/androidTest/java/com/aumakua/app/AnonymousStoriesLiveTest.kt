@@ -42,6 +42,7 @@ class AnonymousStoriesLiveTest {
         val items = provider.highlight("realrudyreyes", highlights.first().id)
         assertTrue("No public highlight video returned", items.any { it.isVideo })
         assertEquals(items.size, items.distinctBy { it.mediaId }.size)
+        assertTrue("Collection thumbnails missing", items.all { it.imageUrl != null })
         assertVideoTransfer(items.first { it.isVideo }.videoUrl!!)
     }
 

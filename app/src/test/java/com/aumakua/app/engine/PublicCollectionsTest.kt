@@ -47,6 +47,30 @@ class PublicCollectionsTest {
             repeat(3) { assertNull(server.takeRequest().getHeader("Cookie")) }
         }
     }
+    @Test fun paginatesHighlightTrayBeforeReturningAndRejectsRepeatedCursors() {
+        MockWebServer().use { server ->
+            val first = """<section data-viewer-username="realrudyreyes" data-viewer-session="PUBLIC_EPHEMERAL"><button data-highlight-id="1">One</button><button data-profile-load="highlights" data-profile-cursor="next"></button></section>"""
+            server.enqueue(MockResponse().setBody(first))
+            server.enqueue(MockResponse().setBody(org.json.JSONObject().put("html", "<button data-highlight-id='2'>Two</button>").toString()))
+            val provider = PublicCollections(server.url("/").toString().trimEnd('/'))
+            assertEquals(listOf("1", "2"), provider.highlights("realrudyreyes").map { it.id })
+            server.enqueue(MockResponse().setBody(first))
+            server.enqueue(MockResponse().setBody(org.json.JSONObject().put("html", "<button data-profile-load='highlights' data-profile-cursor='next'></button>").toString()))
+            try { provider.highlights("realrudyreyes"); fail("Repeated cursor must not return partial tray") }
+            catch (_: AppError.PublicAccessBlocked) { }
+        }
+    }
+    @Test fun ownerMismatchAndAmbiguousExactStoryFailClosed() {
+        MockWebServer().use { server ->
+            val provider = PublicCollections(server.url("/").toString().trimEnd('/'))
+            for (html in listOf("<section data-media-owner='someone_else'>$card</section>",
+                "<section data-media-owner='realrudyreyes'>$card${card.replace("test.mp4", "second.mp4")}</section>")) {
+                server.enqueue(MockResponse().setBody(html))
+                try { provider.story("realrudyreyes", "4051471733541466264"); fail("Must reject ambiguous attribution") }
+                catch (_: AppError.PublicAccessBlocked) { }
+            }
+        }
+    }
     @Test fun refusesUnlistedHighlightWithoutRequestingItsMedia() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""<section data-viewer-username="realrudyreyes" data-viewer-session="PUBLIC_EPHEMERAL"></section>"""))

@@ -81,13 +81,32 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
         val root = roots.first()!!
         val session = root.attr("data-viewer-session")
         if (session.length !in 1..8192) throw AppError.PublicAccessBlocked("collections-session")
-        val highlights = root.select("[data-highlight-id]").map { node ->
+        fun parseHighlights(page: org.jsoup.nodes.Element) = page.select("[data-highlight-id]").map { node ->
             val id = node.attr("data-highlight-id")
             if (!id.matches(Regex("[0-9]{1,24}"))) throw AppError.PublicAccessBlocked("collections-highlight-id")
             SessionApi.Highlight(id, node.text().trim(), node.selectFirst("img")?.let { media(it.attr("src")) }, 0)
         }.distinctBy { it.id }
+        val highlights = parseHighlights(root).associateBy { it.id }.toMutableMap()
         if (highlights.size > 500) throw AppError.PublicAccessBlocked("collections-size")
-        return Viewer(username, session, highlights)
+        var page: org.jsoup.nodes.Element = root
+        val cursors = mutableSetOf<String>()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(100)
+        while (true) {
+            val loads = page.select("[data-profile-load=highlights]")
+            if (loads.isEmpty()) break
+            val next = loads.map { it.attr("data-profile-cursor") }.distinct()
+            if (next.size != 1 || !cursors.add(next.single()) || cursors.size > 25 || next.single().length > 8192)
+                throw AppError.PublicAccessBlocked("collections-tray-pagination")
+            if (System.nanoTime() > deadline) throw AppError.Network
+            val json = JSONObject(exchange("/viewer-api", mapOf("username" to username,
+                "session" to session, "section" to "highlights", "highlightId" to "",
+                "cursor" to next.single(), "locale" to "en", "format" to "html")))
+            if (!json.has("html")) throw AppError.PublicAccessBlocked("collections-tray-payload")
+            page = Jsoup.parse(json.getString("html"))
+            parseHighlights(page).forEach { highlights[it.id] = it }
+            if (highlights.size > 500) throw AppError.PublicAccessBlocked("collections-size")
+        }
+        return Viewer(username, session, highlights.values.toList())
     }
     fun highlights(username: String): List<SessionApi.Highlight> = viewer(username).highlights
 
