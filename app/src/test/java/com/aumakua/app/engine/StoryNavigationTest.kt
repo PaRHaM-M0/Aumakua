@@ -79,6 +79,37 @@ class StoryNavigationTest {
         }
     }
 
+    @Test fun foreignCachedProfileUsesIndependentPublicIdentityForAnyRequestedUsername() {
+        for (username in listOf("alpha.beta", "other_page", "new_account")) MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(profile("foreign_cached_owner")))
+            server.enqueue(MockResponse().setBody(stories().toString()))
+            val provider = StoryNavigation(server.url("/").toString().trimEnd('/'), profileLookup = {
+                assertEquals(username, it)
+                SessionApi.Profile("1428711664", it, null, null, false, null)
+            })
+            assertEquals(1, provider.stories(username).size)
+            server.takeRequest()
+            val request = server.takeRequest()
+            val body = JSONObject(request.body.readUtf8())
+            assertEquals(username, body.getString("userName"))
+            assertEquals("1428711664", body.getString("instagramUserId"))
+            assertNull(request.getHeader("Cookie"))
+        }
+    }
+
+    @Test fun foreignCachedProfileCannotUseUnknownPrivacyOrAnotherIndependentOwner() {
+        for (candidate in listOf(
+            SessionApi.Profile("1428711664", "requested_user", null, null, false, null, privacyKnown = false),
+            SessionApi.Profile("1428711664", "requested_user", null, null, true, null),
+            SessionApi.Profile("1428711664", "wrong_user", null, null, false, null))) MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(profile("foreign_cached_owner")))
+            val provider = StoryNavigation(server.url("/").toString().trimEnd('/'), profileLookup = { candidate })
+            try { provider.stories("requested_user"); fail("Identity/privacy must be verified before media") }
+            catch (_: AppError.PublicAccessBlocked) { }
+            assertEquals(1, server.requestCount)
+        }
+    }
+
     @Test fun exactStoryUsesCurrentContractAndPreservesVerifiedNumericIdentity() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody(profile()))

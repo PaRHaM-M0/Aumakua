@@ -7,6 +7,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LinkParserTest {
+    @Test fun `maneli shared story strips hvrq without changing target`() {
+        val url = "https://www.instagram.com/stories/maneliaygani/4051570549670178876?utm_source=ig_story_item_share&hvrq=NWF3Z2FqNTdndzhv"
+        assertEquals(LinkParser.Parsed.Story("maneliaygani", "4051570549670178876"), LinkParser.parse(url))
+        assertEquals("https://www.instagram.com/stories/maneliaygani/4051570549670178876", LinkParser.extractUrl(url))
+        assertEquals(LinkParser.parse(url), LinkParser.parse(LinkParser.extractUrl(url)!!))
+    }
+
     @Test fun `nazanin shared links strip trackers but retain exact identities`() {
         val story = "https://www.instagram.com/stories/nazanin.aygani/4052080003335373681?utm_source=ig_story_item_share&lqvp=MXZkZ3A4Z3BtOWYwYw=="
         assertEquals("https://www.instagram.com/stories/nazanin.aygani/4052080003335373681", LinkParser.extractUrl(story))
