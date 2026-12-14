@@ -346,7 +346,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     fun activeStories(username: String): List<StoryItem> {
         // Anonymous public viewer has its own backend. Never pass account cookies,
         // and never use it as a fallback after an authenticated privacy/refusal check.
-        if (!session.isLoggedIn()) return AnonymousStories().stories(username)
+        if (!session.isLoggedIn()) return PublicCollections().stories(username)
         val profile = profileByUsername(username)
         val authenticated = privateAccess(profile)
         val json = (if (authenticated) accountClient() else webClient()).storyReels(profile.id)
@@ -454,11 +454,15 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         if (usernameHint != null && LinkParser.looksLikeUsername(usernameHint) != usernameHint)
             throw AppError.InvalidLink("highlight-username")
         val knownOwner = usernameHint ?: highlightOwners[highlightId]
-        if (!session.isLoggedIn() && knownOwner != null && ownerHint == null) {
-            return PublicCollections().highlight(knownOwner, highlightId).map { item ->
-                storyAsPost(knownOwner, item).copy(type = PostType.HIGHLIGHT,
-                    permalink = "https://www.instagram.com/stories/highlights/$highlightId/")
-            }
+        if (!session.isLoggedIn()) {
+            val provider = PublicCollections()
+            val (username, items) = if (knownOwner != null)
+                knownOwner to provider.highlight(knownOwner, highlightId)
+                else provider.highlightLink(highlightId)
+            // ownerHint is only URL metadata, not account permission or verified attribution.
+            // Request the exact collection; never replace it with a different tray entry.
+            return items.map { item -> storyAsPost(username, item).copy(type = PostType.HIGHLIGHT,
+                permalink = "https://www.instagram.com/stories/highlights/$highlightId/") }
         }
         // A URL suffix is only a lookup hint, never permission. Resolve the profile,
         // then run the same private/following and account-consent gates as the browser.

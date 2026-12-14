@@ -125,8 +125,14 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
     fun highlights(username: String): List<SessionApi.Highlight> = viewer(username).highlights
 
     fun highlight(username: String, id: String): List<SessionApi.StoryItem> {
+        return collection(username, "highlight", id)
+    }
+
+    fun stories(username: String): List<SessionApi.StoryItem> = collection(username, "stories", "")
+
+    private fun collection(username: String, section: String, id: String): List<SessionApi.StoryItem> {
         val viewer = viewer(username)
-        if (viewer.highlights.none { it.id == id }) throw AppError.NotFound
+        if (section == "highlight" && viewer.highlights.none { it.id == id }) throw AppError.NotFound
         val out = linkedMapOf<String, SessionApi.StoryItem>()
         val cursors = mutableSetOf<String>()
         var cursor = ""
@@ -134,7 +140,7 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
         do {
             if (System.nanoTime() > deadline) throw AppError.Network
             val json = JSONObject(exchange("/viewer-api", mapOf("username" to viewer.username,
-                "session" to viewer.session, "section" to "highlight", "highlightId" to id,
+                "session" to viewer.session, "section" to section, "highlightId" to id,
                 "cursor" to cursor, "locale" to "en", "format" to "html")))
             if (!json.has("html")) throw AppError.PublicAccessBlocked("collections-payload")
             val doc = Jsoup.parse(json.getString("html"))
@@ -148,6 +154,21 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
             if (out.size > 1000) throw AppError.PublicAccessBlocked("collections-size")
         } while (cursor.isNotEmpty())
         return out.values.toList().ifEmpty { throw AppError.NotFound }
+    }
+
+    /** Direct shared highlights do not require a prior profile visit or Instagram ID lookup. */
+    fun highlightLink(id: String): Pair<String, List<SessionApi.StoryItem>> {
+        if (!id.matches(Regex("[0-9]{1,24}"))) throw AppError.InvalidLink("collections-highlight")
+        val doc = process("https://www.instagram.com/stories/highlights/$id/")
+        if (doc.select("[data-viewer-username]").isNotEmpty())
+            throw AppError.PublicAccessBlocked("collections-unscoped-highlight")
+        val owners = doc.select("[data-media-owner]").map { it.attr("data-media-owner") }.distinct()
+        if (owners.size != 1 || LinkParser.looksLikeUsername(owners.single()) != owners.single())
+            throw AppError.PublicAccessBlocked("collections-owner")
+        if (doc.select("[data-profile-cursor]").any { it.attr("data-profile-cursor").isNotEmpty() })
+            throw AppError.PublicAccessBlocked("collections-incomplete-highlight")
+        val items = items(doc).ifEmpty { throw AppError.NotFound }
+        return owners.single() to items
     }
 
     /** Exact-link extraction, never a tray fallback. Require one media result and matching owner.

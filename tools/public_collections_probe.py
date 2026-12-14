@@ -10,7 +10,7 @@ import urllib.request
 from html.parser import HTMLParser
 
 STORY = 'https://www.instagram.com/stories/realrudyreyes/4051471733541466264'
-HIGHLIGHT = 'https://www.instagram.com/stories/highlights/18149629162594703/'
+HIGHLIGHT = 'https://www.instagram.com/stories/highlights/17924033100182948/'
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -52,11 +52,12 @@ def main():
             if error.code in (401, 403, 429, 451): stopped.add(origin)
             raise
     samples = [
-        ('fabula-highlight', 'https://api-ig.storiesig.info/api/highlightStories/18149629162594703', None),
+        ('fabula-highlight', 'https://api-ig.storiesig.info/api/highlightStories/17924033100182948', None),
         ('fabula-story-link', 'https://api-ig.storiesig.info/api/story?' + urllib.parse.urlencode({'url': STORY}), None),
         ('fabula-tray', 'https://api-ig.storiesig.info/api/highlights/1428711664', None),
         ('snapinsta-profile', 'https://snapinsta.im/process', {'url': 'realrudyreyes', 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
         ('snapinsta-exact-story', 'https://snapinsta.im/process', {'url': STORY, 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
+        ('snapinsta-nealsoltani-story', 'https://snapinsta.im/process', {'url': 'https://www.instagram.com/stories/nealsoltani/4051165640632907614/', 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
         ('snapinsta-invalid-story-control', 'https://snapinsta.im/process', {'url': 'https://www.instagram.com/stories/realrudyreyes/1000000000000000000/', 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
         ('snapinsta-direct-highlight', 'https://snapinsta.im/process', {'url': HIGHLIGHT, 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
         ('saveig-highlight', 'https://saveig.app/api/ajaxSearch', {'q': HIGHLIGHT, 't': 'media', 'lang': 'en'}),
@@ -109,7 +110,7 @@ def main():
                 routes.update(re.findall(r'[\"\'](/(?:api/|profile/|process|ajax)[a-zA-Z0-9_./-]{0,100})[\"\']', script))
             result['same_origin_scripts'] = script_paths
             result['public_routes'] = sorted(routes)
-            if name in ('snapinsta-exact-story', 'snapinsta-invalid-story-control'):
+            if name in ('snapinsta-exact-story', 'snapinsta-invalid-story-control', 'snapinsta-nealsoltani-story', 'snapinsta-direct-highlight'):
                 result['target_numeric_id_in_html'] = bool(re.search(r'(?<!\d)4051471733541466264(?!\d)', html))
                 result['media_owner_values'] = [a['data-media-owner'] for _, a in attrs if re.fullmatch(r'[A-Za-z0-9_.]{1,50}', a.get('data-media-owner', ''))]
                 playback = [a.get('data-playback-url', '') for _, a in attrs if a.get('data-profile-play') == 'video']
@@ -135,7 +136,7 @@ def main():
                 # Session is provider-issued, ephemeral and never printed or persisted.
                 tray_ids = list(dict.fromkeys(a['data-highlight-id'] for _, a in attrs if re.fullmatch(r'\d{1,24}', a.get('data-highlight-id', ''))))
                 result['highlight_ids'] = tray_ids
-                for section, highlight_id in [('stories', ''), ('highlight', tray_ids[0] if tray_ids else '18149629162594703')]:
+                for section, highlight_id in [('stories', ''), ('highlight', tray_ids[0] if tray_ids else '17924033100182948')]:
                     section_body, _ = request('https://snapinsta.im/viewer-api', {
                         'username': 'realrudyreyes', 'session': session, 'section': section,
                         'highlightId': highlight_id, 'cursor': '', 'locale': 'en', 'format': 'html',
