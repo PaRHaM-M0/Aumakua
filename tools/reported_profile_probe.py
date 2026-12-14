@@ -20,13 +20,13 @@ class Attributes(HTMLParser):
 
 def main():
     opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-    def request(path, body=None, token=None):
+    def request(path, body=None, token=None, limit=3_000_000):
         headers = {'User-Agent':'Mozilla/5.0', 'Accept':'application/json,text/html', 'Origin':BASE, 'Referer':BASE+'/'}
         if token: headers['X-CSRF-TOKEN'] = token
         if body is not None: headers.update({'Content-Type':'application/json', 'X-Requested-With':'XMLHttpRequest'})
         with opener.open(urllib.request.Request(BASE+path, data=json.dumps(body).encode() if body is not None else None, headers=headers), timeout=30) as response:
-            raw = response.read(3_000_001)
-            if len(raw) > 3_000_000: raise ValueError('size')
+            raw = response.read(limit+1)
+            if len(raw) > limit: raise ValueError('size')
             text = raw.decode()
             if re.search(r'cf-chl-|challenge-platform|<title>Just a moment', text, re.I): raise ValueError('challenge-stopped')
             return text
@@ -56,14 +56,18 @@ def main():
             # item link; it is a diagnostic hint, NOT an app identity/privacy fallback.
             owner = '1136775254'
             result['owner_source'] = 'reported-shared-item-suffix-unverified'
+        result['script_sources'] = [v for k,v in parser.values if k == 'src' and v and '.js' in v][:8]
         for path in [v for k,v in parser.values if k == 'src' and v and '.js' in v][:3]:
             if path.startswith(BASE): path = path[len(BASE):]
             if not path.startswith('/') or path.startswith('//'): continue
             try:
-                bundle = request(path)
+                bundle = request(path, limit=8_000_000)
+                result.setdefault('bundle_sizes', []).append(len(bundle))
+                for pattern in [r'66:[^,}]{1,120}', r'\.u=function.{0,450}', r'js/chunks.{0,120}']:
+                    result.setdefault('runtime_contract',[]).extend(re.findall(pattern, bundle)[:2])
                 matches = list(re.finditer('get-user-info', bundle))[:3]
                 result.setdefault('public_contract_snippets',[]).extend(bundle[max(0,m.start()-180):m.end()+350] for m in matches)
-            except Exception: pass
+            except Exception as exc: result.setdefault('bundle_errors',[]).append(type(exc).__name__)
         token = re.search(r'<meta\s+name=["\']csrf-token["\']\s+content=["\']([^"\']+)', page).group(1)
         for kind,path,body in [
             ('stories','/mystorysaver-data/get-user-last-stories',{'userName':USER,'isPrivate':False,'instagramUserId':owner}),

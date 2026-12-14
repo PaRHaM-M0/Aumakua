@@ -31,8 +31,13 @@ class BrowserLoginVerifierTest {
     @Test fun unsupportedWebFormFallsBackOnceToCurrentIdentity() = verifyFixture(false, 200, "123", currentStatus = 404)
     @Test fun currentUserWithoutServerNumericIdCannotBorrowCookieIdentity() = verifyFixture(false, 200, "", com.aumakua.app.core.AppError.LoginRequired, currentStatus = 404)
 
+    @Test fun webEditFormUsernameIsBoundToServerNumericIdentity() = verifyFixture(false, 200, "123", formOnly = true)
+    @Test fun webEditFormCannotBindAnotherUsersNumericId() = verifyFixture(false, 200, "456", com.aumakua.app.core.AppError.LoginRequired, formOnly = true)
+    @Test fun profileLookupCannotReplaceTheAuthenticatedFormUsername() = verifyFixture(false, 200, "123", com.aumakua.app.core.AppError.LoginRequired,
+        formOnly = true, profileUsername = "someone_else")
+
     private fun verifyFixture(tokens: Boolean, status: Int, id: String, expectedError: com.aumakua.app.core.AppError? = null,
-                              currentStatus: Int = 200) {
+                              currentStatus: Int = 200, formOnly: Boolean = false, profileUsername: String = "sample") {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var browser: WebView
             val loaded = CountDownLatch(1)
@@ -45,11 +50,14 @@ class BrowserLoginVerifierTest {
                         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse {
                             val url = request!!.url
                             val edit = url.path == "/api/v1/accounts/current_user/"
+                            val lookup = formOnly && url.path == "/api/v1/users/web_profile_info/" && url.getQueryParameter("username") == "sample"
                             val valid = url.scheme == "https" && url.host == "www.instagram.com" &&
-                                (url.path == "/api/v1/accounts/edit/web_form_data/" || edit && currentStatus in listOf(404, 405))
+                                (url.path == "/api/v1/accounts/edit/web_form_data/" || edit && currentStatus in listOf(404, 405) || lookup)
                             if (valid) calls.incrementAndGet()
                             val body = if (expectedError is com.aumakua.app.core.AppError.Challenge) """{"status":"fail","message":"challenge_required"}"""
-                                else if (edit) """{"form_data":{"user_id":"$id","username":"sample"}}"""
+                                else if (lookup) """{"data":{"user":{"id":"$id","username":"$profileUsername"}}}"""
+                                else if (formOnly) """{"form_data":{"username":"sample"},"status":"ok"}"""
+                                else if (edit) """{"user":{"pk":"$id","username":"sample"}}"""
                                 else if (valid) """{"user":{"pk":"$id","username":"sample"}}""" else "{}"
                             return WebResourceResponse("application/json", "UTF-8",
                                 if (!valid) 403 else if (!edit && currentStatus != 200) currentStatus else status,
@@ -65,13 +73,13 @@ class BrowserLoginVerifierTest {
                 val profile = try {
                     runBlocking { withContext(Dispatchers.Main) { BrowserLoginVerifier.verify(browser, "123") } }
                 } catch (e: com.aumakua.app.core.AppError) {
-                    if (expectedError != null) { assertEquals(expectedError, e); assertEquals(if (currentStatus in listOf(404, 405)) 2 else 1, calls.get()); return }
+                    if (expectedError != null) { assertEquals(expectedError, e); assertEquals(if (formOnly || currentStatus in listOf(404, 405)) 2 else 1, calls.get()); return }
                     throw AssertionError("Browser verification failed: ${e.messageKey}; stage=${(e as? com.aumakua.app.core.AppError.PublicAccessBlocked)?.stage}; intercepted=${calls.get()}")
                 }
                 assertNull("Expected verifier to reject this candidate", expectedError)
                 assertEquals("sample", profile.username)
                 assertFalse(profile.privacyKnown)
-                assertEquals(if (currentStatus in listOf(404, 405)) 2 else 1, calls.get())
+                assertEquals(if (formOnly || currentStatus in listOf(404, 405)) 2 else 1, calls.get())
             } finally { scenario.onActivity { browser.destroy() } }
         }
     }
