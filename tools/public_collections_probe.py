@@ -57,6 +57,7 @@ def main():
         ('fabula-tray', 'https://api-ig.storiesig.info/api/highlights/1428711664', None),
         ('snapinsta-profile', 'https://snapinsta.im/process', {'url': 'realrudyreyes', 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
         ('snapinsta-exact-story', 'https://snapinsta.im/process', {'url': STORY, 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
+        ('snapinsta-invalid-story-control', 'https://snapinsta.im/process', {'url': 'https://www.instagram.com/stories/realrudyreyes/1000000000000000000/', 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
         ('snapinsta-direct-highlight', 'https://snapinsta.im/process', {'url': HIGHLIGHT, 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
         ('saveig-highlight', 'https://saveig.app/api/ajaxSearch', {'q': HIGHLIGHT, 't': 'media', 'lang': 'en'}),
         ('instanon-page', 'https://www.insta-stories.com/en/realrudyreyes', None),
@@ -108,7 +109,7 @@ def main():
                 routes.update(re.findall(r'[\"\'](/(?:api/|profile/|process|ajax)[a-zA-Z0-9_./-]{0,100})[\"\']', script))
             result['same_origin_scripts'] = script_paths
             result['public_routes'] = sorted(routes)
-            if name == 'snapinsta-exact-story':
+            if name in ('snapinsta-exact-story', 'snapinsta-invalid-story-control'):
                 result['target_numeric_id_in_html'] = bool(re.search(r'(?<!\d)4051471733541466264(?!\d)', html))
                 result['media_owner_values'] = [a['data-media-owner'] for _, a in attrs if re.fullmatch(r'[A-Za-z0-9_.]{1,50}', a.get('data-media-owner', ''))]
                 playback = [a.get('data-playback-url', '') for _, a in attrs if a.get('data-profile-play') == 'video']
@@ -121,6 +122,8 @@ def main():
                             prefix = response.read(65536)
                             result['media_probe'] = 'mp4-prefix-only' if prefix[4:8] == b'ftyp' else 'not-mp4-prefix'
                             result['media_prefix_bytes'] = len(prefix)
+                            import hashlib
+                            result['media_prefix_sha256'] = hashlib.sha256(prefix).hexdigest()
             if name == 'snapinsta-profile':
                 viewers = [a for _, a in attrs if a.get('data-viewer-username', '').lower() == 'realrudyreyes']
                 if len(viewers) != 1:

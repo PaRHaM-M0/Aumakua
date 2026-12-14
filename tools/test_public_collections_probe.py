@@ -23,7 +23,7 @@ class PublicCollectionsProbeTest(unittest.TestCase):
                 calls.append(request)
                 raise urllib.error.HTTPError(request.full_url, 403, 'SECRET_BODY', {}, None)
         rows = self.run_probe(Opener())
-        self.assertEqual(11, len(rows))
+        self.assertEqual(12, len(rows))
         self.assertEqual(1, sum('api-ig.storiesig.info' in req.full_url for req in calls))
         self.assertNotIn('SECRET_BODY', json.dumps(rows))
         self.assertTrue(all(req.get_header('Cookie') is None for req in calls))
