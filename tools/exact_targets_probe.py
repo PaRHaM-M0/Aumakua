@@ -76,12 +76,23 @@ def main():
             if k.lower().lstrip(':') in ('user-id', 'instagram-user-id', 'instagramuserid', 'data-user-id', 'data-instagram-user-id') and v and re.fullmatch(r'\d{1,24}', v): ids.append(v)
         # Numeric public identity in embedded app state; no cookies/tokens/HTML retained.
         ids.extend(re.findall(r'(?:userId|user_id)[\"\']?\s*[:=]\s*[\"\']?(\d{1,24})', profile))
+        for k, v in attrs.values:
+            if k.lstrip(':').endswith('user-info-prop') and v:
+                try: info = json.loads(v)
+                except ValueError: continue
+                result['profile_user_info_type'] = type(info).__name__
+                if isinstance(info, dict):
+                    result['profile_user_info_keys'] = sorted(info)[:40]
+                    for key in ('id', 'pk', 'userId', 'instagramUserId'):
+                        value = str(info.get(key, ''))
+                        if re.fullmatch(r'\d{1,24}', value): ids.append(value)
         result['story_profile_id_candidates'] = len(set(ids))
         if len(set(ids)) == 1:
             stories = json.loads(request('/get-user-last-stories', {'userName': 'nealsoltani', 'isPrivate': '', 'instagramUserId': int(ids[0])}, token))
             result['stories_root_type'] = type(stories).__name__
             if isinstance(stories, list):
                 result['stories_count'] = len(stories)
+                result['story_item_keys'] = sorted({k for x in stories if isinstance(x, dict) for k in x})[:40]
                 matches = [x for x in stories if isinstance(x, dict) and any(str(x.get(k, '')).split('_')[0] == STORY for k in ('id', 'pk', 'media_id'))]
                 result['exact_story_matches'] = len(matches)
                 if len(matches) == 1:
