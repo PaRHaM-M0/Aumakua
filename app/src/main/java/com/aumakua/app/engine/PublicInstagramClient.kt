@@ -35,7 +35,7 @@ class PublicInstagramClient(
             }
             @Synchronized override fun loadForRequest(url: HttpUrl): List<Cookie> =
                 cookies.filter { it.expiresAt > System.currentTimeMillis() && it.matches(url) }
-        }).callTimeout(25, java.util.concurrent.TimeUnit.SECONDS).build()
+        }).callTimeout(0, java.util.concurrent.TimeUnit.SECONDS).build()
 
         internal fun webActor(html: String): String? = Regex(""""IG_USER_EIMU"\s*:\s*"?([0-9]+)""")
             .find(html)?.groupValues?.get(1)

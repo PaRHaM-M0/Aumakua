@@ -28,11 +28,12 @@ fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle
         val urls = remember(post.thumbUrl, post.previewUrls, post.items) {
             (listOfNotNull(post.thumbUrl?.takeIf { it.isNotBlank() }) + post.previewUrls + post.items.mapNotNull { it.imageUrl }).distinct()
         }
+        var retry by remember(urls) { mutableIntStateOf(0) }
         var attempt by remember(urls) { mutableIntStateOf(0) }
         var loading by remember(urls) { mutableStateOf(true) }
         var failed by remember(urls) { mutableStateOf(urls.isEmpty()) }
         AsyncImage(model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
-            .data(urls.getOrNull(attempt))
+            .data(urls.getOrNull(attempt)).setParameter("manual-preview-retry", retry)
             .addHeader("User-Agent", com.aumakua.app.engine.Http.WEB_USER_AGENT)
             .addHeader("Referer", com.aumakua.app.engine.AnonymousStories.referer(urls.getOrNull(attempt))).build(),
             contentDescription = post.caption?.take(80) ?: post.ownerUsername,
@@ -47,7 +48,10 @@ fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle
                 else { loading = false; failed = true }
             })
         if (loading && urls.isNotEmpty()) CircularProgressIndicator(Modifier.align(Alignment.Center).size(22.dp), strokeWidth = 2.dp)
-        if (failed) Text("↻", Modifier.align(Alignment.Center), style = MaterialTheme.typography.headlineMedium)
+        if (failed) IconButton(onClick = { attempt = 0; retry++; failed = false; loading = urls.isNotEmpty() },
+            modifier = Modifier.align(Alignment.Center).testTag("profile-post-preview-retry")) {
+            Text("↻", style = MaterialTheme.typography.headlineMedium)
+        }
         Checkbox(selected, { onToggle() }, Modifier.align(Alignment.TopStart).size(36.dp).testTag("profile-post-select"))
         val icon = when {
             post.items.size > 1 -> Icons.Default.Collections

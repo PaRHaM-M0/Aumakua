@@ -158,13 +158,13 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                     // A mobile profile may omit Relay bootstrap modules. One plain HTML
                     // fetch of official home may provide DTSG; no inbox or story viewer.
                     if(!dtsg) {
-                        const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),7000);
+                        const controller=new AbortController();
                         try {
                             const home=await fetch('/',{credentials:'same-origin',redirect:'error',signal:controller.signal});
                             const text=await home.text();
                             if(!home.ok) {window[key]=JSON.stringify({status:home.status,body:''});return;}
                             if(text.length<=20971520) dtsg=tokenFrom(text,'DTSGInitialData');
-                        } finally { clearTimeout(timer); }
+                        } finally {  }
                     }
                     if(!dtsg) { window[key]=JSON.stringify({stage:'browser-operation-dtsg-missing'});return; }
                     // DTSG is required for these same-origin operations; optional desktop
@@ -179,13 +179,13 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                     if(lsd) form.set('lsd',lsd);
                     if(actor && /^[0-9]+${'$'}/.test(String(actor))) form.set('av',String(actor));
                     if(input.name) form.set('fb_api_req_friendly_name',input.name);
-                    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),10000);
+                    const controller=new AbortController();
                     try {
                         const response=await fetch('/api/graphql',{method:'POST',headers,body:form.toString(),
                             credentials:'same-origin',redirect:'error',signal:controller.signal});
                         const text=await response.text();
                         window[key]=JSON.stringify({status:response.status,body:text.length<=4194304?text:''});
-                    } finally { clearTimeout(timer); }
+                    } finally {  }
                 })().catch(()=>{window[key]=JSON.stringify({stage:'browser-operation-network'});});
             })()""".trimIndent())
             while (true) {

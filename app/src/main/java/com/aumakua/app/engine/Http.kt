@@ -7,9 +7,9 @@ import java.util.concurrent.TimeUnit
 /** Shared OkHttp client with sane timeouts for Instagram endpoints. */
 object Http {
     val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(40, TimeUnit.SECONDS)
-        .writeTimeout(40, TimeUnit.SECONDS)
+        .connectTimeout(120, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.SECONDS)
+        .writeTimeout(0, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()

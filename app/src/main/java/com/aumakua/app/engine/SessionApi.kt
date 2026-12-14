@@ -222,7 +222,8 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             if (code.isBlank()) throw AppError.PublicAccessBlocked("profile-page-code")
             val post = EmbedResolver.nodeToPost(node, LinkParser.permalink(code, LinkParser.Parsed.Post.Kind.P), code,
                 LinkParser.Parsed.Post.Kind.P).copy(ownerUsername = profile.username,
-                    ownerUrl = "https://www.instagram.com/${profile.username}/", previewUrls = BestImage.candidates(node))
+                    ownerUrl = "https://www.instagram.com/${profile.username}/", previewUrls = BestImage.previewCandidates(node),
+                    thumbUrl = BestImage.previewCandidates(node).firstOrNull() ?: BestImage.from(node))
             remember(if (node.optBoolean("__aumakua_summary")) post.copy(items = emptyList(),
                 thumbUrl = post.thumbUrl ?: BestImage.from(node)) else post)
         }
@@ -348,10 +349,19 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     private fun anonymousCollections() = StoryNavigation(profileLookup = { publicClient.profileMetadata(it) })
 
+    private fun useGuestCollections(username: String): Boolean {
+        if (!session.isLoggedIn()) return true
+        if (publicAccountEnabled()) return false
+        // Public opt-in is unrelated to following/own-private permission. Preserve
+        // that separate route when independent metadata explicitly says private.
+        val profile = publicClient.profileMetadata(username)
+        return !profile.privacyKnown || !profile.isPrivate
+    }
+
     fun activeStories(username: String): List<StoryItem> {
         // Anonymous public viewer has its own backend. Never pass account cookies,
         // and never use it as a fallback after an authenticated privacy/refusal check.
-        if (!session.isLoggedIn() || !publicAccountEnabled()) return anonymousCollections().stories(username)
+        if (useGuestCollections(username)) return anonymousCollections().stories(username)
         val profile = profileByUsername(username)
         val authenticated = privateAccess(profile)
         val json = (if (authenticated) accountClient() else webClient()).storyReels(profile.id)
@@ -414,13 +424,13 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     data class Highlight(val id: String, val title: String, val coverUrl: String?, val mediaCount: Int)
 
     fun exactStory(username: String, id: String): StoryItem {
-        if (!session.isLoggedIn() || !publicAccountEnabled()) return anonymousCollections().story(username, id)
+        if (useGuestCollections(username)) return anonymousCollections().story(username, id)
         return activeStories(username).firstOrNull { LinkParser.sameMediaId(it.mediaId, id) }
             ?: throw AppError.ExpiredStory
     }
 
     fun highlights(username: String): List<Highlight> {
-        if (!session.isLoggedIn() || !publicAccountEnabled()) {
+        if (useGuestCollections(username)) {
             val highlights = anonymousCollections().highlights(username)
             if (highlightOwners.size > 4096) highlightOwners.clear()
             highlights.forEach { highlightOwners[it.id] = username }
@@ -459,7 +469,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         if (usernameHint != null && LinkParser.looksLikeUsername(usernameHint) != usernameHint)
             throw AppError.InvalidLink("highlight-username")
         val knownOwner = usernameHint ?: highlightOwners[highlightId]
-        if (!session.isLoggedIn() || !publicAccountEnabled()) {
+        if (!session.isLoggedIn() || !publicAccountEnabled() && (knownOwner == null || useGuestCollections(knownOwner))) {
             val provider = anonymousCollections()
             val (username, items) = if (knownOwner != null)
                 knownOwner to provider.highlightForUser(knownOwner, highlightId)
