@@ -7,6 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LinkParserTest {
+    @Test fun `nazanin shared links strip trackers but retain exact identities`() {
+        val story = "https://www.instagram.com/stories/nazanin.aygani/4052080003335373681?utm_source=ig_story_item_share&lqvp=MXZkZ3A4Z3BtOWYwYw=="
+        assertEquals("https://www.instagram.com/stories/nazanin.aygani/4052080003335373681", LinkParser.extractUrl(story))
+        assertEquals(LinkParser.Parsed.Story("nazanin.aygani", "4052080003335373681"), LinkParser.parse(story))
+        val highlight = "https://www.instagram.com/s/aGlnaGxpZ2h0OjE4MDQ1MzU0OTIzMjUwNTU4?story_media_id=3570833841587609056_1136775254&bqrl=NzA0dTI3dGhqdGgx"
+        assertEquals(LinkParser.Parsed.Highlight("18045354923250558", null, "3570833841587609056", "1136775254"), LinkParser.parse(highlight))
+        assertFalse(LinkParser.extractUrl(highlight)!!.contains("bqrl"))
+        assertEquals(LinkParser.parse(highlight), LinkParser.parse(LinkParser.extractUrl(highlight)!!))
+    }
+
     @Test fun `beta21 phone failure links retain exact targets`() {
         assertEquals(LinkParser.Parsed.Story("nealsoltani", "4051165640632907614"), LinkParser.parse("https://www.instagram.com/stories/nealsoltani/4051165640632907614?utm_source=ig_story_item_share&fqnt=czNiZXdqbHMyN3Y1"))
         val url = "https://www.instagram.com/s/aGlnaGxpZ2h0OjE3OTI0MDMzMTAwMTgyOTQ4?story_media_id=3970819258341071671_1428711664&gwpx=MThidXAybTlmZ2xmNw=="

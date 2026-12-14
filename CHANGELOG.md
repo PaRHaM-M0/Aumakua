@@ -1,3 +1,12 @@
+# 1.2.0-beta.26 (code 28) — phone-feedback candidate
+
+- Resolve empty lazy public-profile placeholders with the source-reviewed profile endpoint before listing stories/highlights; retain strict username, numeric owner and privacy checks. Exact reported nazanin story/image transfer and highlight listing pass the opt-in Android gate, not inferred from a successful build.
+- Add persistent local Favorites with profile star, home shortcut and three-column cards; preserve favorites independently of account logout.
+- Handle keyboard Go/Done/Send in editable profile capsules and invalidate stale retained profile state when the requested username changes.
+- Slightly increase avatar inset to 6dp and round its image corners; preserve centered Download, right close and outside dismissal.
+- Verify login with the authenticated web edit form first, bind numeric identity to its authenticated username when needed, and reverify rotated session cookies. Ten browser identity fixtures and capture/persistence integration tests are synthetic evidence, NOT proof of successful real-account login.
+- Isolated trial package `com.aumakua.app.trial.b28`; no credentials or previous-beta sessions are imported. Real-account verification on the user's phone remains required.
+
 # 1.2.0-beta.23 (code 25) — isolated phone verification candidate
 
 - Use the verified current public user-page protocol for anonymous profile stories and highlight browsing, keeping Instagram account cookies out of third-party requests and verifying owner/privacy before media access.
