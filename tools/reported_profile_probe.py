@@ -57,13 +57,13 @@ def main():
             owner = '1136775254'
             result['owner_source'] = 'reported-shared-item-suffix-unverified'
         result['script_sources'] = [v for k,v in parser.values if k == 'src' and v and '.js' in v][:8]
-        for path in [v for k,v in parser.values if k == 'src' and v and '.js' in v][:3]:
+        for path in [v for k,v in parser.values if k == 'src' and v and '.js' in v and (v.startswith('/') or v.startswith(BASE))][:3]:
             if path.startswith(BASE): path = path[len(BASE):]
             if not path.startswith('/') or path.startswith('//'): continue
             try:
                 bundle = request(path, limit=8_000_000)
                 result.setdefault('bundle_sizes', []).append(len(bundle))
-                for pattern in [r'66:[^,}]{1,120}', r'\.u=function.{0,450}', r'js/chunks.{0,120}']:
+                for pattern in [r'66:[^,}]{1,120}', r'\.u=.{0,1000}', r'js/chunks.{0,120}']:
                     result.setdefault('runtime_contract',[]).extend(re.findall(pattern, bundle)[:2])
                 matches = list(re.finditer('get-user-info', bundle))[:3]
                 result.setdefault('public_contract_snippets',[]).extend(bundle[max(0,m.start()-180):m.end()+350] for m in matches)
@@ -86,6 +86,34 @@ def main():
                     row['item_keys'] = sorted({k for x in items if isinstance(x,dict) for k in x})
                     row['exact_story_present'] = any(str(x.get('id','')).split('_')[0] == EXACT for x in items if isinstance(x,dict))
                     row['shared_highlight_present'] = any(str(x.get('id','')).removeprefix('highlight:') == HIGHLIGHT for x in items if isinstance(x,dict))
+                    if kind == 'stories':
+                        import base64, urllib.parse
+                        mismatches = 0
+                        for item in items:
+                            if not isinstance(item,dict): continue
+                            raw = item.get('thumbnailUrl','')
+                            try:
+                                image = raw if raw.startswith('https://') else base64.b64decode(raw).decode()
+                                cache = urllib.parse.parse_qs(urllib.parse.urlsplit(image).query).get('ig_cache_key',[])
+                                if cache:
+                                    encoded = cache[0].split('.')[0]
+                                    media_id = base64.urlsafe_b64decode(encoded+'='*(-len(encoded)%4)).decode().split('_')[0]
+                                    mismatches += media_id != str(item.get('id','')).split('_')[0]
+                            except Exception: pass
+                        row['poster_identity_mismatches'] = mismatches
+                        exact = next((x for x in items if str(x.get('id','')).split('_')[0] == EXACT),None)
+                        if exact:
+                            row['exact_type'] = exact.get('type')
+                            raw = exact.get('videoUrl') if exact.get('type') == 'video' else exact.get('thumbnailUrl')
+                            try:
+                                url = raw if raw.startswith('https://') else base64.b64decode(raw).decode()
+                                host = urllib.parse.urlsplit(url).hostname or ''
+                                if any(host == h or host.endswith('.'+h) for h in ('cdninstagram.com','fbcdn.net')):
+                                    with urllib.request.build_opener(NoRedirect()).open(urllib.request.Request(url,
+                                        headers={'Range':'bytes=0-65535','User-Agent':'Mozilla/5.0','Referer':'https://www.instagram.com/'}),timeout=20) as media:
+                                        row['exact_media_prefix_bytes'] = len(media.read(65536))
+                                        row['exact_media_content_type'] = media.headers.get_content_type()
+                            except Exception as exc: row['media_error'] = type(exc).__name__
                     row['owner_mismatches'] = sum(str(x.get('owner_id','')) != owner for x in items if isinstance(x,dict)) if kind == 'stories' else None
                     row['field_types'] = {k:sorted({type(x.get(k)).__name__ for x in items if isinstance(x,dict)}) for k in ('id','owner_id','type','thumbnailUrl','imageThumbnail','image','videoUrl')}
                 else: row['collection_type'] = type(items).__name__

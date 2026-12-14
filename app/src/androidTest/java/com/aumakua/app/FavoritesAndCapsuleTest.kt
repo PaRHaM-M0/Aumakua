@@ -1,0 +1,71 @@
+package com.aumakua.app
+
+import androidx.activity.compose.setContent
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.aumakua.app.data.FavoritesRepository
+import com.aumakua.app.ui.browser.FavoritesScreen
+import com.aumakua.app.ui.components.SearchTitle
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class FavoritesAndCapsuleTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun keyboardGoAndDoneSubmitEditedCapsuleWithoutReturningHome() {
+        val submitted = mutableListOf<String>()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent { MaterialTheme {
+                SearchTitle("@first", "@first", { submitted.add(it) })
+            } } }
+            for (action in listOf(android.view.inputmethod.EditorInfo.IME_ACTION_GO, android.view.inputmethod.EditorInfo.IME_ACTION_DONE)) {
+                compose.onNodeWithTag("page-search").performClick().performTextReplacement("@second")
+                scenario.onActivity { activity ->
+                    val connection = activity.currentFocus?.onCreateInputConnection(android.view.inputmethod.EditorInfo())
+                    assertNotNull("Capsule has no active keyboard input connection", connection)
+                    connection!!.performEditorAction(action)
+                }
+            }
+            compose.runOnIdle { assertEquals(listOf("@second", "@second"), submitted) }
+        }
+    }
+
+    @Test fun favoritesSurviveRecreationAndUseThreeColumnClickableCards() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        val names = (1..3).map { "favorite_fixture_$it" }
+        val added = names.filter { name -> container.favorites.profiles.value.none { it.username == name } }
+        var opened = ""
+        try {
+            added.forEach { container.favorites.toggle(FavoritesRepository.Profile(it, it, null)) }
+            val restored = FavoritesRepository(context)
+            assertTrue(restored.profiles.value.map { it.username }.containsAll(names))
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity -> activity.setContent { MaterialTheme {
+                    FavoritesScreen(container, {}, { opened = it })
+                } } }
+                val bounds = names.map { compose.onNodeWithTag("favorite-profile-$it").fetchSemanticsNode().boundsInRoot }
+                assertEquals(bounds[0].top, bounds[1].top, 1f)
+                assertEquals(bounds[1].top, bounds[2].top, 1f)
+                assertEquals(bounds[0].width, bounds[2].width, 1f)
+                assertTrue(bounds[0].right <= bounds[1].left || bounds[1].right <= bounds[0].left)
+                compose.onNodeWithTag("favorite-profile-${names[1]}").performClick()
+                compose.runOnIdle { assertEquals(names[1], opened) }
+            }
+            container.favorites.toggle(FavoritesRepository.Profile(names[0], names[0], null))
+            assertFalse(FavoritesRepository(context).profiles.value.any { it.username == names[0] })
+        } finally {
+            added.forEach { name ->
+                if (container.favorites.profiles.value.any { it.username == name })
+                    container.favorites.toggle(FavoritesRepository.Profile(name, name, null))
+            }
+        }
+    }
+}
