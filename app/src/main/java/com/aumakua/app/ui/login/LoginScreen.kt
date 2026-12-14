@@ -327,7 +327,9 @@ internal fun InstagramLoginWebView(
     onViewCreated: (WebView?) -> Unit,
     modifier: Modifier = Modifier,
     onReady: () -> Unit = {},
+    onFailureCode: (String) -> Unit = {},
 ) {
+    val failureCodeCallback by androidx.compose.runtime.rememberUpdatedState(onFailureCode)
     val readyCallback by androidx.compose.runtime.rememberUpdatedState(onReady)
     val currentOnDetected by androidx.compose.runtime.rememberUpdatedState(onSessionDetected)
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -398,16 +400,25 @@ internal fun InstagramLoginWebView(
                         loadingCallback(true)
                     }
                     override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
-                        if (request?.isForMainFrame == true) { navigating = false; errorCallback() }
+                        if (request?.isForMainFrame == true) {
+                            failureCodeCallback("network:${error?.errorCode}")
+                            navigating = false; errorCallback()
+                        }
                     }
                     override fun onReceivedSslError(view: WebView?, handler: android.webkit.SslErrorHandler?, error: android.net.http.SslError?) {
                         // Never proceed through certificate failures to make login appear to work.
                         handler?.cancel()
-                        navigating = false
-                        errorCallback()
+                        // A rejected image/subresource is not a failed main document.
+                        if (error?.url == view?.url) {
+                            failureCodeCallback("tls:${error?.primaryError}")
+                            navigating = false; errorCallback()
+                        }
                     }
                     override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: android.webkit.WebResourceResponse?) {
-                        if (request?.isForMainFrame == true) { navigating = false; errorCallback() }
+                        if (request?.isForMainFrame == true) {
+                            failureCodeCallback("http:${response?.statusCode}")
+                            navigating = false; errorCallback()
+                        }
                     }
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)

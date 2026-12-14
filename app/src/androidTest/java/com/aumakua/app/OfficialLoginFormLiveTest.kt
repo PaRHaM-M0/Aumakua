@@ -29,10 +29,12 @@ class OfficialLoginFormLiveTest {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveLoginForm") == "true")
         var browser: WebView? = null
         val refusal = AtomicBoolean(false)
+        val failureCode = java.util.concurrent.atomic.AtomicReference("none")
         compose.runOnUiThread { compose.activity.setContent {
             InstagramLoginWebView(false, onBlank = {}, onLoading = {},
                 onError = { refusal.set(true) }, onSessionDetected = {},
-                onViewCreated = { browser = it }, modifier = Modifier.fillMaxSize())
+                onViewCreated = { browser = it }, modifier = Modifier.fillMaxSize(),
+                onFailureCode = { failureCode.set(it) })
         } }
         try {
             var formReady = false
@@ -62,7 +64,7 @@ class OfficialLoginFormLiveTest {
                     formReady
                 }
             }
-            assertFalse("Official production WebView HTTP/transport refusal; not a successful login", refusal.get())
+            assertFalse("Official production WebView refusal (${failureCode.get()}); not a successful login", refusal.get())
             assertTrue("Official username/password controls did not render; account login remains unverified", formReady)
         } finally {
             compose.runOnIdle { browser?.stopLoading() }
