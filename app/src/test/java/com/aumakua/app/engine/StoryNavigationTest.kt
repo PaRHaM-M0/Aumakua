@@ -180,4 +180,16 @@ class StoryNavigationTest {
         }
     }
 
+    @Test fun emptyOrMalformedSuccessfulPlaylistIsAnUpstreamErrorNotRawUnknownOrSubstitute() {
+        for (body in listOf("", "<html>unavailable</html>")) MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("<meta name='csrf-token' content='PUBLIC_CSRF'>"))
+            server.enqueue(MockResponse().setBody(body))
+            try { StoryNavigation(server.url("/").toString().trimEnd('/')).highlight("17924033100182948"); fail("invalid playlist") }
+            catch (error: AppError.PublicAccessBlocked) {
+                assertTrue(error.stage in setOf("storynav-empty-playlist", "storynav-playlist-format"))
+            }
+            assertEquals(2, server.requestCount)
+        }
+    }
+
 }

@@ -73,7 +73,11 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
         val csrf = home.selectFirst("meta[name=csrf-token]")?.attr("content")
             ?.takeIf { it.length in 1..4096 } ?: throw AppError.PublicAccessBlocked("storynav-csrf")
         val path = if (currentUserPage) "/mystorysaver-data/get-highlight-stories" else "/get-highlight-stories"
-        return parse(JSONArray(exchange(path, JSONObject().put("highlightId", "highlight:$id"), csrf)))
+        val payload = exchange(path, JSONObject().put("highlightId", "highlight:$id"), csrf)
+        if (payload.isBlank()) throw AppError.PublicAccessBlocked("storynav-empty-playlist")
+        val items = try { JSONArray(payload) }
+            catch (_: org.json.JSONException) { throw AppError.PublicAccessBlocked("storynav-playlist-format") }
+        return parse(items)
     }
 
     /** Current public user-page contract. Verify owner/privacy before requesting media. */
