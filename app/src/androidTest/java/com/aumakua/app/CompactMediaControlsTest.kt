@@ -42,6 +42,7 @@ class CompactMediaControlsTest {
                 bounds.forEach { assertTrue(it.width > 0); assertEquals(row.center.y, it.center.y, 1f) }
                 bounds.zipWithNext().forEach { (a, b) -> assertTrue("Actions overlap", a.right <= b.left + 1) }
                 assertTrue(bounds.last().right <= row.right + 1)
+                if (width == 360 && direction == LayoutDirection.Ltr) screenshot("media-actions")
                 nodes.forEach { it.performClick() }
             }
             compose.runOnIdle { assertEquals(List(4) { listOf("zip", "files", "all", "clear") }.flatten(), calls) }
@@ -82,6 +83,7 @@ class CompactMediaControlsTest {
             val density = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
             assertTrue(image.left - dialog.left <= 5 * density)
             compose.onNodeWithText("Profile picture").assertDoesNotExist()
+            screenshot("avatar")
             compose.onNodeWithTag("avatar-dialog-download").performClick()
             compose.onNodeWithTag("avatar-dialog").assertExists()
             compose.onNodeWithTag("avatar-dialog-close").performClick()
@@ -89,4 +91,21 @@ class CompactMediaControlsTest {
             compose.runOnIdle { assertEquals(1, downloads); assertEquals(1, closes) }
         }
     }
+    private fun screenshot(name: String) {
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        val original = instrumentation.uiAutomation.takeScreenshot()!!
+        val small = android.graphics.Bitmap.createScaledBitmap(original, 360, original.height * 360 / original.width, true)
+        val filename = "$name-${android.os.Build.VERSION.SDK_INT}-LIGHT.jpg"
+        val file = java.io.File(instrumentation.targetContext.cacheDir, filename)
+        try {
+            file.outputStream().use { small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, it) }
+            instrumentation.uiAutomation.executeShellCommand("mkdir -p /data/local/tmp/aumakua-smoke").use {
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+            }
+            instrumentation.uiAutomation.executeShellCommand("cp ${file.absolutePath} /data/local/tmp/aumakua-smoke/$filename").use {
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+            }
+        } finally { small.recycle(); original.recycle(); file.delete() }
+    }
+
 }

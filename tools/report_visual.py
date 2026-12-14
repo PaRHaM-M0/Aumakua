@@ -6,7 +6,7 @@ import sys
 mode = sys.argv[1]
 assert mode in {"DARK", "LIGHT", "LIQUID_GLASS"}
 prefix = sys.argv[2] if len(sys.argv) > 2 else "home"
-assert prefix in {"home", "settings", "batch", "downloads"}
+assert prefix in {"home", "settings", "batch", "downloads", "avatar", "media-actions"}
 for image in sorted(Path("device-smoke").rglob(f"{prefix}-33-{mode}.jpg")):
     data = base64.b64encode(image.read_bytes()).decode("ascii")
     parts = [data[i:i + 3000] for i in range(0, len(data), 3000)]
