@@ -21,8 +21,8 @@ class AnonymousStories(
 ) {
     companion object {
         private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-            .connectTimeout(12, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS)
-            .callTimeout(15, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
+            .connectTimeout(120, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS)
+            .callTimeout(0, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
         const val ORIGIN = "https://insta-stories-viewer.com/"
         fun isProxy(url: String?): Boolean = runCatching {
             val u = url?.toHttpUrl() ?: return false
@@ -83,9 +83,7 @@ class AnonymousStories(
 
     fun stories(username: String): List<SessionApi.StoryItem> {
         if (LinkParser.looksLikeUsername(username) != username) throw AppError.InvalidLink("viewer-username")
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(90)
         fun exchange(path: String, body: String? = null): String {
-            if (System.nanoTime() > deadline) throw AppError.Network
             val builder = Request.Builder().url(base + path).header("User-Agent", Http.WEB_USER_AGENT)
                 .header("Accept", "application/json,text/plain,*/*").header("Origin", base).header("Referer", "$base/$username/")
             if (body == null) builder.get() else builder.post(body.toRequestBody("text/plain;charset=UTF-8".toMediaType()))

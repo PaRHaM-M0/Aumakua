@@ -1,3 +1,12 @@
+# 1.2.0-beta.27 (code 29) — slow-network and phone-feedback candidate
+
+- Keep Instagram media transfers alive without read/total deadlines, including a tested 128-byte/second stream; resume supported partial downloads and requeue classified transient connection failures. Public collection metadata transports follow the same no-read/total-deadline policy. Connection establishment, upstream refusals, expired media and server-side protocol limits can still fail; native external-service extraction retains separate limits.
+- Recover public collections through independently verified owner metadata and a reviewed alternate transport only for semantic payload failures. Reject foreign usernames, unconfirmed privacy and unproven exact-story IDs. No username-specific production fixes. Live maneliaygani acceptance remains unresolved; never replace it with another account's content.
+- Prefer usable medium post thumbnails, support structured image candidates and add a corner retry control that does not intercept tile open/selection.
+- Recognize named acting-viewer modules in the login WebView, prefer current runtime identity and reject conflicting numeric IDs. Remove blanket signed-in collection gates while preserving explicit account opt-in and per-target private permission checks. Synthetic tests do not prove real-account login on a phone.
+- Add internal @username biography navigation, smaller external biography links, a Favorites picker for monitoring and a Favorites archive filter. Align light-mode accents and the home star with the dark-red/maroon theme.
+- Isolated trial package `com.aumakua.app.trial.b29`; no credentials are imported from an older beta. Final CI/artifact evidence is recorded separately in `docs/maintenance/beta27-validation.md`.
+
 # 1.2.0-beta.26 (code 28) — phone-feedback candidate
 
 - Resolve empty lazy public-profile placeholders with the source-reviewed profile endpoint before listing stories/highlights; retain strict username, numeric owner and privacy checks. Exact reported nazanin story/image transfer and highlight listing pass the opt-in Android gate, not inferred from a successful build.
