@@ -42,26 +42,36 @@ fun PageReloadEffect(busy: Boolean, onReload: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageReloadHost(route: Any?, content: @Composable () -> Unit) {
-    val state = remember(route) { PageReloadState() }
-    CompositionLocalProvider(LocalPageReload provides state) {
-        var pullRequested by remember(route) { mutableStateOf(false) }
-        LaunchedEffect(pullRequested, state.busy) {
-            if (pullRequested && !state.busy) {
-                kotlinx.coroutines.delay(250)
-                if (!state.busy) pullRequested = false
-            }
-        }
-        val pullState = rememberPullToRefreshState()
-        PullToRefreshBox(isRefreshing = pullRequested && state.busy, state = pullState,
-            indicator = {
-                if (pullRequested || pullState.distanceFraction > 0f) {
-                    PullToRefreshDefaults.Indicator(state = pullState, isRefreshing = pullRequested && state.busy,
-                        modifier = Modifier.align(Alignment.TopCenter).testTag("page-pull-indicator"))
+    // Reset both the loader registration AND Material's nested-scroll offset on navigation.
+    key(route) {
+        val state = remember { PageReloadState() }
+        CompositionLocalProvider(LocalPageReload provides state) {
+            var pullRequested by remember { mutableStateOf(false) }
+            LaunchedEffect(pullRequested, state.busy) {
+                if (pullRequested && !state.busy) {
+                    // Acknowledge even a synchronous/cached/no-op refresh for one rendered
+                    // cycle. Material needs a true -> false transition to retract its offset.
+                    kotlinx.coroutines.delay(250)
+                    if (!state.busy) pullRequested = false
                 }
-            },
-            onRefresh = { if (!state.busy && state.reload != null) { pullRequested = true; state.reload?.invoke() } },
-            modifier = Modifier.fillMaxSize()) {
-            content()
+            }
+            val pullState = rememberPullToRefreshState()
+            PullToRefreshBox(isRefreshing = pullRequested, state = pullState,
+                indicator = {
+                    if (pullRequested || pullState.distanceFraction > 0f) {
+                        PullToRefreshDefaults.Indicator(state = pullState, isRefreshing = pullRequested,
+                            modifier = Modifier.align(Alignment.TopCenter).testTag("page-pull-indicator"))
+                    }
+                },
+                onRefresh = {
+                    if (!pullRequested) {
+                        pullRequested = true
+                        if (!state.busy) state.reload?.invoke()
+                    }
+                },
+                modifier = Modifier.fillMaxSize()) {
+                content()
+            }
         }
     }
 }

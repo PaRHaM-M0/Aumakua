@@ -53,7 +53,11 @@ class DeviceSmokeTest {
                 val layouts = mutableListOf<TextLayoutResult>()
                 val action = compose.onNodeWithTag("home-title").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
                 assertTrue(action?.invoke(layouts) == true)
-                val titleInk = layouts.first().layoutInput.style.color
+                val titleStyle = layouts.first().layoutInput.style
+                assertEquals("Only the home wordmark uses Damion",
+                    androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(R.font.damion_regular)), titleStyle.fontFamily)
+                assertEquals(androidx.compose.ui.text.font.FontWeight.Normal, titleStyle.fontWeight)
+                val titleInk = titleStyle.color
                 if (mode == "DARK") assertTrue("Dark title must not be black", titleInk.luminance() > 0.7f)
                 if (mode == "LIGHT") assertTrue("Light title must be dark", titleInk.luminance() < 0.1f)
                 val home = compose.onNodeWithTag("tab-home").getUnclippedBoundsInRoot()

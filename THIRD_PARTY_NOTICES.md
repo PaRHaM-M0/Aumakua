@@ -33,3 +33,7 @@ Public source does not make credentials public. Cookies/tokens/signing keys must
 ## Attribution correction
 
 The unrelated GitHub account shown in Contributors was associated with an erroneously used historical author email. `.mailmap` records the correction to PaRHaM-M0. GitHub's contributor graph is generated from default-branch history and cache, and currently still reports that account. It cannot be honestly claimed removed by editing this document. Rewriting the shared default-branch history requires a separately coordinated repository operation; no such rewrite or force-push is performed by this integration. Legitimate dependency copyright notices must not be removed to alter the graph.
+
+## Home wordmark font
+
+Damion Regular, Copyright 2014 The Damion Project Authors, is bundled unmodified under SIL OFL 1.1; see `licenses/Damion-OFL.txt`. Source: `google/fonts` commit `99c71a05dd6b9e1224bd42d3ecef52ad91f72f65`, `ofl/damion/Damion-Regular.ttf`. It is used only for the home-screen application name; the global typography and other labels are unchanged.

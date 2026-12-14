@@ -30,6 +30,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -129,7 +131,8 @@ fun HomeScreen(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
+                fontFamily = FontFamily(Font(R.font.damion_regular)), fontWeight = FontWeight.Normal,
+                color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f).testTag("home-title"))
             IconButton(onFavorites, Modifier.testTag("home-favorites")) {
                 Icon(androidx.compose.material.icons.Icons.Default.Star, stringResource(R.string.favorites_title),

@@ -66,4 +66,61 @@ class PageControlsTest {
             compose.onNodeWithTag("page-reload").assertDoesNotExist()
         }
     }
+    @Test fun completedRefreshRetractsWithoutAnotherGestureAndCanRunAgain() = refreshRetracts(asynchronous = true)
+
+    @Test fun synchronousRefreshRetractsWithoutBusyTransition() = refreshRetracts(asynchronous = false)
+
+    private fun refreshRetracts(asynchronous: Boolean) {
+        val calls = AtomicInteger()
+        val busy = mutableStateOf(false)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                MaterialTheme {
+                    PageReloadHost("refresh") {
+                        PageReloadEffect(busy.value) { calls.incrementAndGet(); busy.value = asynchronous }
+                        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("refresh-content"))
+                    }
+                }
+            } }
+            repeat(2) { index ->
+                compose.onNodeWithTag("refresh-content").performTouchInput { swipeDown() }
+                compose.waitUntil(5000) { calls.get() == index + 1 }
+                if (asynchronous) {
+                    compose.onNodeWithTag("page-pull-indicator").assertIsDisplayed()
+                    // Both success and failure complete the loader by clearing busy.
+                    compose.runOnIdle { busy.value = false }
+                }
+                // Crucially no upward swipe/touch is sent after completion.
+                compose.waitUntil(5000) {
+                    compose.onAllNodesWithTag("page-pull-indicator").fetchSemanticsNodes().isEmpty()
+                }
+            }
+            compose.runOnIdle { assertEquals(2, calls.get()) }
+        }
+    }
+
+    @Test fun absentLoaderAndRouteChangeNeverLeaveAnIndicatorBehind() {
+        val busy = mutableStateOf(false)
+        val route = mutableStateOf(1)
+        val calls = AtomicInteger()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                MaterialTheme {
+                    PageReloadHost(route.value) {
+                        if (route.value == 1) PageReloadEffect(busy.value) { calls.incrementAndGet(); busy.value = true }
+                        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("refresh-content"))
+                    }
+                }
+            } }
+            compose.onNodeWithTag("refresh-content").performTouchInput { swipeDown() }
+            compose.waitUntil(5000) { calls.get() == 1 }
+            compose.onNodeWithTag("page-pull-indicator").assertIsDisplayed()
+            compose.runOnIdle { route.value = 2 }
+            compose.waitUntil(5000) { compose.onAllNodesWithTag("page-pull-indicator").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag("refresh-content").performTouchInput { swipeDown() }
+            compose.waitUntil(5000) { compose.onAllNodesWithTag("page-pull-indicator").fetchSemanticsNodes().isEmpty() }
+            compose.runOnIdle { assertEquals("Disposed loader must not run", 1, calls.get()) }
+        }
+    }
+
 }
