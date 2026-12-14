@@ -327,7 +327,7 @@ fun BrowserScreen(
                             IconButton(onClick = {
                                 container.favorites.toggle(com.aumakua.app.data.FavoritesRepository.Profile(
                                     p.username, p.fullName ?: p.username, p.avatarUrl))
-                            }, modifier = Modifier.testTag("profile-favorite")) {
+                            }, modifier = Modifier.align(Alignment.Top).testTag("profile-favorite")) {
                                 Icon(if (favorite) Icons.Default.Star else Icons.Outlined.StarBorder,
                                     stringResource(if (favorite) R.string.favorite_remove else R.string.favorite_add),
                                     tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
