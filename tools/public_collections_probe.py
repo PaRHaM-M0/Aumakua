@@ -111,7 +111,13 @@ def main():
         except Exception as error:
             result.update(result='transport-or-protocol-unavailable', error_type=type(error).__name__)
         finally:
-            print(json.dumps(result, sort_keys=True), flush=True)
+            evidence = json.dumps(result, sort_keys=True)
+            print(evidence, flush=True)
+            # Also expose redacted evidence via Checks API when log downloads are unavailable.
+            import os
+            if os.environ.get('GITHUB_ACTIONS') == 'true':
+                escaped = evidence.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                print('::notice title=Public collection schema::' + escaped, flush=True)
 
 
 if __name__ == '__main__':
