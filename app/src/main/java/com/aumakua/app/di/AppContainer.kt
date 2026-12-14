@@ -56,34 +56,34 @@ class ArchiveRepository(private val db: AppDatabase) {
         val id = post.mediaId ?: post.shortcode ?: post.permalink
         if (id.isBlank()) return
         db.withTransaction {
-        val previous = db.archiveDao().getById(id)
-        val oldPaths = previous?.localPaths?.let { text ->
-            val array = JSONArray(text)
-            (0 until array.length()).map { array.getString(it) }
-        }.orEmpty()
-        val combinedPaths = (oldPaths + localPaths).distinct()
-        db.archiveDao().upsert(
-            ArchiveEntity(
-                id = id,
-                shortcode = post.shortcode,
-                url = post.permalink,
-                type = post.type.name,
-                caption = post.caption,
-                takenAt = post.takenAt,
-                receivedAt = post.receivedAt,
-                pageUsername = post.ownerUsername,
-                pageUrl = post.ownerUrl,
-                likeCount = post.likeCount,
-                commentCount = post.commentCount,
-                viewCount = post.viewCount,
-                location = post.location,
-                taggedUsers = JSONArray(post.taggedUsers.map { it.username }).toString(),
-                hashtags = JSONArray(post.hashtags).toString(),
-                itemCount = maxOf(post.items.size, post.sourceItemCount, previous?.itemCount ?: 0),
-                thumbUrl = post.thumbUrl,
-                localPaths = JSONArray(combinedPaths).toString(),
-            ),
-        )
+            val previous = db.archiveDao().getById(id)
+            val oldPaths = previous?.localPaths?.let { text ->
+                val array = JSONArray(text)
+                (0 until array.length()).map { array.getString(it) }
+            }.orEmpty()
+            val combinedPaths = (oldPaths + localPaths).distinct()
+            db.archiveDao().upsert(
+                ArchiveEntity(
+                    id = id,
+                    shortcode = post.shortcode,
+                    url = post.permalink,
+                    type = post.type.name,
+                    caption = post.caption,
+                    takenAt = post.takenAt,
+                    receivedAt = post.receivedAt,
+                    pageUsername = post.ownerUsername,
+                    pageUrl = post.ownerUrl,
+                    likeCount = post.likeCount,
+                    commentCount = post.commentCount,
+                    viewCount = post.viewCount,
+                    location = post.location,
+                    taggedUsers = JSONArray(post.taggedUsers.map { it.username }).toString(),
+                    hashtags = JSONArray(post.hashtags).toString(),
+                    itemCount = maxOf(post.items.size, post.sourceItemCount, previous?.itemCount ?: 0),
+                    thumbUrl = post.thumbUrl,
+                    localPaths = JSONArray(combinedPaths).toString(),
+                ),
+            )
         }
     }
 

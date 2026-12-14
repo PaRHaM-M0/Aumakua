@@ -281,8 +281,13 @@ fun LoginScreen(
                     Text(stringResource(if (desktopMode) R.string.login_mobile_page else R.string.login_desktop_page))
                 }
             }
-            if (pageError) Text(stringResource(R.string.error_network), color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(8.dp))
+            if (pageError) {
+                Text(stringResource(R.string.error_network), color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(8.dp))
+                com.aumakua.app.ui.components.ReloadButton(onClick = {
+                    pageError = false; loginView?.reload()
+                })
+            }
             androidx.compose.runtime.key(desktopMode) {
                 InstagramLoginWebView(
                     desktopMode = desktopMode,
@@ -335,7 +340,7 @@ internal fun InstagramLoginWebView(
                 navigating = false; loadingCallback(false); readyCallback()
                 return@LaunchedEffect
             }
-            if (attempt >= 4 && (snapshot?.visibleFrames ?: 0) == 0) blankCallback()
+            if (attempt >= 4 && snapshot?.blank == true) blankCallback()
         }
     }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle

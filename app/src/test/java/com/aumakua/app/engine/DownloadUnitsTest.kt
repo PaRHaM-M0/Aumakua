@@ -1,0 +1,27 @@
+package com.aumakua.app.engine
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class DownloadUnitsTest {
+    private fun fixture() = ThumbnailMedia.from(
+        ExternalMedia("clip", "Title", "owner", "https://i.pinimg.com/a.jpg", emptyList(), false),
+        "https://www.instagram.com/p/fixture/")!!
+
+    @Test fun `carousel tasks retain original indices and collection count`() {
+        val base = fixture()
+        val post = base.copy(items = (1..3).map { base.items.single().copy(index = it, mediaId = "$it") })
+        val units = DownloadUnits.posts(listOf(post))
+        assertEquals(3, units.size)
+        assertEquals(listOf(1, 2, 3), units.map { it.items.single().index })
+        assertTrue(units.all { it.sourceItemCount == 3 && it.permalink == post.permalink })
+        assertEquals(units, DownloadUnits.posts(units))
+        units.forEach { assertEquals(it, PostInfo.fromJson(it.toJson())) }
+    }
+
+    @Test fun `unresolved summaries remain independent rather than disappearing`() {
+        val summary = fixture().copy(items = emptyList())
+        assertEquals(listOf(summary, summary), DownloadUnits.posts(listOf(summary, summary)))
+        assertTrue(DownloadUnits.posts(emptyList()).isEmpty())
+    }
+}

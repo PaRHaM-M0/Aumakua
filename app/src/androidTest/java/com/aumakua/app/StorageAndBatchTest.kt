@@ -59,6 +59,25 @@ class StorageAndBatchTest {
         }
     }
 
+    @Test fun independentCarouselArchiveWritesPreserveEverySavedPath() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        val base = com.aumakua.app.engine.ThumbnailMedia.from(com.aumakua.app.engine.ExternalMedia(
+            "archive-split-fixture", "Offline", "fixture", "https://invalid.example/image.jpg", emptyList(), false),
+            "https://www.instagram.com/p/ArchiveSplitFixture/")!!.copy(mediaId = "archive-split-fixture")
+        val post = base.copy(items = (1..3).map { base.items.single().copy(index = it) })
+        try {
+            com.aumakua.app.engine.DownloadUnits.posts(listOf(post)).forEachIndexed { index, unit ->
+                container.archiveRepo.archivePost(unit, listOf("content://fixture/$index"), true)
+            }
+            val saved = requireNotNull(container.db.archiveDao().getById("archive-split-fixture"))
+            assertEquals(3, saved.itemCount)
+            assertEquals(3, org.json.JSONArray(saved.localPaths).length())
+        } finally {
+            container.db.archiveDao().getById("archive-split-fixture")?.let { container.db.archiveDao().deleteById(it.id) }
+        }
+    }
+
     @Test fun twoHundredUrlsAreDurablyQueuedOutsideWorkManagerData() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val container = (context.applicationContext as AumakuaApp).container

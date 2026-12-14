@@ -338,7 +338,7 @@ fun BrowserScreen(
                             }
                             com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
                                 com.aumakua.app.engine.ProfileMedia.avatar(p).takeIf { p.avatarUrl != null },
-                                modifier = Modifier.weight(1f), label = stringResource(R.string.download_short))
+                                modifier = Modifier.weight(1f), label = stringResource(R.string.profile_avatar_download_action))
                         }
                     }
                 }
@@ -379,7 +379,9 @@ fun BrowserScreen(
             if (busy) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
                 if (fetchJob?.isActive == true) TextButton(onClick = {
                     fetchGeneration++; fetchJob?.cancel(); busy = false
                 }) { Text(stringResource(R.string.downloads_cancel)) }
