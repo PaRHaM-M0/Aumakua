@@ -21,8 +21,7 @@ import java.util.concurrent.TimeUnit
  * The exact highlight is requested, not a different/current profile collection.
  */
 class StoryNavigation(private val base: String = "https://storynavigation.com",
-    private val transport: ((Request) -> Response)? = null,
-    private val profileLookup: ((String) -> SessionApi.Profile)? = null) {
+    private val transport: ((Request) -> Response)? = null) {
     private val host = base.toHttpUrl().host
     private val jar = object : CookieJar {
         private val cookies = mutableListOf<Cookie>()
@@ -82,7 +81,7 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
     }
 
     /** Current public user-page contract. Verify owner/privacy before requesting media. */
-    private fun publicProfile(username: String): Pair<String, String> {
+    private fun publicProfile(username: String): Pair<SessionApi.Profile, String> {
         if (LinkParser.looksLikeUsername(username) != username) throw AppError.InvalidLink("storynav-username")
         val page = Jsoup.parse(exchange("/en/user/$username"))
         val csrf = page.selectFirst("meta[name=csrf-token]")?.attr("content")
@@ -90,7 +89,7 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
         val infoText = page.getAllElements().asSequence().flatMap { it.attributes().asSequence() }
             .firstOrNull { it.key == "v-bind:user-info-prop" || it.key == ":user-info-prop" }?.value
         val missing = infoText.isNullOrBlank() || infoText.trim() in setOf("[]", "{}", "null")
-        val owner = if (missing) {
+        val info = if (missing) {
             // Reviewed app.js getUserProfile: [] is a lazy placeholder.
             val root = try { JSONObject(exchange("/mystorysaver-data/get-user-profile",
                 JSONObject().put("userName", username), csrf)) }
@@ -102,7 +101,7 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
             if (!info.optString("username").equals(username, true) ||
                 (info.has("isPrivate") && info.opt("isPrivate") != false))
                 throw AppError.PublicAccessBlocked("storynav-lazy-profile-owner")
-            info.optString("id")
+            info
         } else {
             val info = try { JSONObject(infoText!!) }
                 catch (_: org.json.JSONException) { throw AppError.PublicAccessBlocked("storynav-profile-format") }
@@ -110,15 +109,22 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
                 throw AppError.PublicAccessBlocked("storynav-owner")
             if (!info.has("isPrivate") || info.opt("isPrivate") != false)
                 throw AppError.PublicAccessBlocked("storynav-private")
-            info.optString("id")
+            info
         }
+        val owner = info.optString("id")
         if (!owner.matches(Regex("[0-9]{1,24}"))) throw AppError.PublicAccessBlocked("storynav-owner-id")
 
-        return owner to csrf
+        return SessionApi.Profile(owner, info.getString("username"), info.optString("fullName").takeIf { it.isNotBlank() },
+            decode(info.optString("profilePicUrl")), false, info.optString("mediaCount").toLongOrNull(),
+            biography = info.optString("biography"), followerCount = info.optString("followedByCount").toLongOrNull(),
+            followingCount = info.optString("followsCount").toLongOrNull()) to csrf
     }
 
+    fun profile(username: String): SessionApi.Profile = publicProfile(username).first
+
     fun stories(username: String): List<SessionApi.StoryItem> {
-        val (owner, csrf) = publicProfile(username)
+        val (profile, csrf) = publicProfile(username)
+        val owner = profile.id
         val raw = exchange("/mystorysaver-data/get-user-last-stories",
             JSONObject().put("userName", username).put("isPrivate", false).put("instagramUserId", owner), csrf)
         val data = try { JSONObject(raw) }
@@ -128,7 +134,8 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
     }
 
     fun highlights(username: String): List<SessionApi.Highlight> {
-        val (owner, csrf) = publicProfile(username)
+        val (profile, csrf) = publicProfile(username)
+        val owner = profile.id
         val items = JSONArray(exchange("/mystorysaver-data/get-user-highlights",
             JSONObject().put("userName", username).put("userId", owner), csrf))
         if (items.length() > 1000) throw AppError.PublicAccessBlocked("storynav-tray-size")

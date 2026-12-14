@@ -144,7 +144,10 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     fun profileByUsername(username: String): Profile {
         val clean = LinkParser.profileUsername(username)?.lowercase() ?: throw AppError.InvalidLink(username)
-        return webClient().profileMetadata(clean)
+        return try { webClient().profileMetadata(clean) } catch (error: AppError) {
+            if (session.isLoggedIn() || (error !is AppError.PublicAccessBlocked && error !is AppError.Unknown && error != AppError.Network)) throw error
+            StoryNavigation().profile(clean)
+        }
     }
 
     private val privatePermissions = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
@@ -343,7 +346,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val providerKey: String? = null,
     )
 
-    private fun anonymousCollections() = StoryNavigation(profileLookup = { profileByUsername(it) })
+    private fun anonymousCollections() = StoryNavigation()
 
     fun activeStories(username: String): List<StoryItem> {
         // Anonymous public viewer has its own backend. Never pass account cookies,
