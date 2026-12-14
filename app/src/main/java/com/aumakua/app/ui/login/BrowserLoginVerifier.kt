@@ -18,7 +18,6 @@ internal object BrowserLoginVerifier {
     private fun checkOrigin(view: WebView) {
         val url = view.url?.toHttpUrlOrNull() ?: throw AppError.PublicAccessBlocked("login-browser-origin-missing")
         if (url.encodedPath.startsWith("/challenge")) throw AppError.Challenge
-        if (url.encodedPath.startsWith("/accounts/login")) throw AppError.LoginRequired
         if (!url.isHttps || url.host !in setOf("www.instagram.com", "instagram.com") || url.port != 443) throw AppError.PublicAccessBlocked("login-browser-origin")
     }
     private suspend fun evaluate(view: WebView, script: String): String = suspendCancellableCoroutine { continuation ->
@@ -43,7 +42,7 @@ internal object BrowserLoginVerifier {
                     const visit=(v,depth)=>{
                         if (!v || depth>40 || ++visited>50000) return;
                         if (Array.isArray(v)) {
-                            if (v.length>=3 && ['PolarisViewer','XIGSharedData'].includes(v[0]) && v[2] && typeof v[2]==='object') modules[v[0]]=v[2];
+                            if (v.length>=3 && ['PolarisViewer','XIGSharedData'].includes(v[0]) && v[2] && typeof v[2]==='object') if (!modules[v[0]]) modules[v[0]]=v[2];
                             for (const child of v) visit(child,depth+1);
                         } else if (typeof v==='object') for (const child of Object.values(v)) visit(child,depth+1);
                     };
@@ -53,7 +52,8 @@ internal object BrowserLoginVerifier {
                         if (bytes>20971520) break;
                         try { visit(JSON.parse(text),0); } catch (_) {}
                     }
-                    let viewer=modules.PolarisViewer && modules.PolarisViewer.data;
+                    const polaris=modules.PolarisViewer;
+                    let viewer=polaris && polaris.data && Object.assign({},polaris.data,{id:polaris.data.id || polaris.id});
                     if (!viewer && modules.XIGSharedData && typeof modules.XIGSharedData.raw === 'string') {
                         try { const shared=JSON.parse(modules.XIGSharedData.raw); viewer=shared.config && shared.config.viewer; } catch (_) {}
                     }

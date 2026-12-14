@@ -348,7 +348,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     )
 
     private fun anonymousCollections() = PublicCollectionRouter(StoryNavigation(profileLookup = {
-        publicClient.cachedProfile(it) ?: throw AppError.PublicAccessBlocked("storynav-owner")
+        publicClient.cachedProfile(it) ?: publicClient.profileMetadata(it)
     }))
 
     private fun useGuestCollections(username: String): Boolean {
