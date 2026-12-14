@@ -57,12 +57,14 @@ class LoginPageInspectorTest {
         <button>Log in</button></body></html>""") {
         assertFalse(it.blank)
         assertEquals(3, it.visibleControls)
+        assertTrue(it.formReady)
         assertFalse(it.toString().contains("SYNTHETIC"))
     }
 
     @Test fun hiddenBootstrapInputsDoNotMakeAnEmptyPageReady() = inspect("""<html><body>
         <input type="hidden" value="SYNTHETIC_TOKEN"><input style="display:none" name="username"></body></html>""") {
         assertTrue(it.blank)
+        assertFalse(it.formReady)
     }
 
     @Test fun securityCheckTextIsNotMisclassifiedAsAnEmptyPage() = inspect("""<html><body>

@@ -161,8 +161,12 @@ object DownloadLauncher {
                     ids.add(dao.insert(task.copy(id = 0, payload = payload, totalItems = 1,
                         title = "${task.title} · ${index + 2}/${bodies.size}", state = "QUEUED",
                         progress = 0, doneItems = 0, outputPath = null, finishedAt = null,
-                        errorKey = null, errorDetail = null)))
+                        errorKey = null, errorDetail = null, bytesPerSecond = 0, etaSeconds = -1,
+                        transferredBytes = 0, transferTotalBytes = -1, activeMillis = 0, averageBytesPerSecond = 0)))
                 }
+                val preferences = container.appContext.getSharedPreferences("download_quality", Context.MODE_PRIVATE).edit()
+                ids.forEach { preferences.putString(it.toString(), quality.name) }
+                check(preferences.commit())
             }
             committed = true
             ids.forEach { enqueue(container.appContext, it, DownloadWorker.MODE_FILES, quality, notify) }
@@ -233,6 +237,17 @@ object DownloadLauncher {
                 ExistingWorkPolicy.REPLACE,
                 req,
             )
+    }
+
+    /** Recover a Room commit followed by process death before WorkManager enqueue. */
+    suspend fun recoverUnscheduled(container: AppContainer) {
+        val manager = WorkManager.getInstance(container.appContext)
+        container.db.downloadDao().allTasks().filter { it.state == "QUEUED" && it.payload != null }.forEach { task ->
+            val work = manager.getWorkInfosByTag(DownloadWorker.uniqueName(task.id)).get()
+            if (work.none { !it.state.isFinished } && container.db.downloadDao().getById(task.id)?.state == "QUEUED") {
+                enqueue(container.appContext, task.id, task.mode, savedQuality(container, task.id), true)
+            }
+        }
     }
 
     private fun savedQuality(container: AppContainer, id: Long) = runCatching {

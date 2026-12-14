@@ -23,6 +23,7 @@ class AumakuaApp : Application(), coil.ImageLoaderFactory {
         androidx.work.WorkManager.getInstance(this).enqueueUniquePeriodicWork("storage-maintenance",
             androidx.work.ExistingPeriodicWorkPolicy.KEEP, cleanup)
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching { com.aumakua.app.work.DownloadLauncher.recoverUnscheduled(container) }
             runCatching { com.aumakua.app.work.StorageMaintenance.sweep(container) }
         }
     }
