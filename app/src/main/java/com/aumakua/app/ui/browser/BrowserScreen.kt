@@ -310,10 +310,11 @@ fun BrowserScreen(
 
                 Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        Box(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth().padding(end = 52.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             AsyncImage(p.avatarUrl, stringResource(R.string.profile_avatar_preview),
-                                Modifier.size(88.dp).then(Modifier.clickable(enabled = p.avatarUrl != null) { avatarOpen = true })
+                                Modifier.size(88.dp).testTag("profile-avatar").then(Modifier.clickable(enabled = p.avatarUrl != null) { avatarOpen = true })
                                     .then(Modifier.clip(androidx.compose.foundation.shape.CircleShape)),
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                             Column(Modifier.weight(1f)) {
@@ -323,11 +324,12 @@ fun BrowserScreen(
                                     modifier = Modifier.testTag("profile-privacy"), style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        }
                             val favorite = favorites.any { it.username.equals(p.username, true) }
                             IconButton(onClick = {
                                 container.favorites.toggle(com.aumakua.app.data.FavoritesRepository.Profile(
                                     p.username, p.fullName ?: p.username, p.avatarUrl))
-                            }, modifier = Modifier.align(Alignment.Top).testTag("profile-favorite")) {
+                            }, modifier = Modifier.align(Alignment.TopEnd).testTag("profile-favorite")) {
                                 Icon(if (favorite) Icons.Default.Star else Icons.Outlined.StarBorder,
                                     stringResource(if (favorite) R.string.favorite_remove else R.string.favorite_add),
                                     tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)

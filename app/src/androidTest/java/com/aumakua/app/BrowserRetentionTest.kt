@@ -71,8 +71,8 @@ class BrowserRetentionTest {
                 runCatching { compose.onAllNodesWithTag("profile-post-grid", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
             }
             val star = compose.onNodeWithTag("profile-favorite").fetchSemanticsNode().boundsInRoot
-            val avatar = compose.onNodeWithContentDescription(context.getString(R.string.profile_avatar_preview)).fetchSemanticsNode().boundsInRoot
-            assertTrue("Favorite star must be at the physical upper right", star.left > avatar.right && star.top <= avatar.top + 2f)
+            val avatar = compose.onNodeWithTag("profile-avatar", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue("Favorite star must be at the physical upper right: star=$star avatar=$avatar", star.left > avatar.right && star.top <= avatar.top + 2f)
             compose.onNodeWithTag("profile-post-grid").performScrollToNode(hasTestTag("profile-post-tile"))
             compose.onNodeWithTag("profile-post-tile").performClick()
             compose.onNodeWithTag("post-downloads").performClick()

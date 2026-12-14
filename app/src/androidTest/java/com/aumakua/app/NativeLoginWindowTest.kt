@@ -32,9 +32,12 @@ class NativeLoginWindowTest {
                     <h1>Offline rendering fixture</h1><input name="username" autocomplete="username">
                     <input type="password"><button>Log in</button></body></html>""", "text/html", "UTF-8", null)
             }
-            assertTrue("Native WebView never completed the offline layout", loaded.await(10, TimeUnit.SECONDS))
             runBlocking { withContext(Dispatchers.Main) {
-                delay(300)
+                // Android 10 does not reliably deliver onPageFinished for loadData
+                // after stopping a navigation. Wait for the actual form, not that event.
+                withTimeout(20_000) {
+                    while (LoginPageInspector.inspect(view)?.formReady != true) delay(100)
+                }
                 assertTrue(view.isAttachedToWindow)
                 assertEquals(View.LAYER_TYPE_SOFTWARE, view.layerType)
                 assertEquals(View.VISIBLE, view.visibility)
