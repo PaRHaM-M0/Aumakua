@@ -416,7 +416,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     fun highlights(username: String): List<Highlight> {
         if (!session.isLoggedIn()) {
-            val highlights = PublicCollections().highlights(username)
+            val highlights = StoryNavigation().highlights(username)
             if (highlightOwners.size > 4096) highlightOwners.clear()
             highlights.forEach { highlightOwners[it.id] = username }
             return highlights
@@ -455,9 +455,9 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             throw AppError.InvalidLink("highlight-username")
         val knownOwner = usernameHint ?: highlightOwners[highlightId]
         if (!session.isLoggedIn()) {
-            val provider = PublicCollections()
+            val provider = StoryNavigation()
             val (username, items) = if (knownOwner != null)
-                knownOwner to provider.highlight(knownOwner, highlightId)
+                knownOwner to provider.highlightForUser(knownOwner, highlightId)
                 else "" to StoryNavigation().highlight(highlightId)
             // ownerHint is only URL metadata, not account permission or verified attribution.
             // Request the exact collection; never replace it with a different tray entry.

@@ -1,6 +1,7 @@
 package com.aumakua.app
 
 import android.webkit.WebView
+import androidx.activity.compose.setContent
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -28,11 +29,11 @@ class OfficialLoginFormLiveTest {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveLoginForm") == "true")
         var browser: WebView? = null
         val refusal = AtomicBoolean(false)
-        compose.setContent {
+        compose.runOnUiThread { compose.activity.setContent {
             InstagramLoginWebView(false, onBlank = {}, onLoading = {},
                 onError = { refusal.set(true) }, onSessionDetected = {},
                 onViewCreated = { browser = it }, modifier = Modifier.fillMaxSize())
-        }
+        } }
         try {
             var formReady = false
             compose.waitUntil(60_000) {

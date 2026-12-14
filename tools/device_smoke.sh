@@ -59,6 +59,7 @@ if os.environ.get('LIVE_ANONYMOUS') == 'true':
         'profileButtonsFetchStoriesThenHighlightsThenOpenCollectionWithoutLogin',
         'directHighlightPreviewDoesNotStopAtLoginGate',
         'reportedSharedHighlightTransfersAllItemsThroughPreviewAndMediaStore',
+        'reportedExactNealsoltaniStoryLoadsWithoutSubstitutionAndTransfersMedia',
     }
     cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
              if case.get('classname') == 'com.aumakua.app.PublicCollectionsUiLiveTest']

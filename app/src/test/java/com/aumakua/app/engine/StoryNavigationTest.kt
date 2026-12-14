@@ -103,4 +103,29 @@ class StoryNavigationTest {
         }
     }
 
+    @Test fun profileTrayPreservesEveryOriginalHighlightAndValidatesOwner() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(profile()))
+            server.enqueue(MockResponse().setBody(JSONArray().put(JSONObject()
+                .put("id", "highlight:17924033100182948").put("title", "Original title")
+                .put("imageThumbnail", "https://img.cdninstagram.com/cover.jpg")).toString()))
+            val tray = StoryNavigation(server.url("/").toString().trimEnd('/')).highlights("nealsoltani")
+            assertEquals("17924033100182948", tray.single().id)
+            assertEquals("Original title", tray.single().title)
+            assertEquals(0, tray.single().mediaCount) // Unknown, not an invented count.
+            server.takeRequest()
+            assertEquals("/mystorysaver-data/get-user-highlights", server.takeRequest().path)
+        }
+    }
+
+    @Test fun unlistedHighlightCannotBeSubstitutedOrFetchedUnderAnotherOwner() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(profile()))
+            server.enqueue(MockResponse().setBody("[]"))
+            try { StoryNavigation(server.url("/").toString().trimEnd('/')).highlightForUser("nealsoltani", "17924033100182948"); fail("missing collection") }
+            catch (_: AppError.NotFound) { }
+            assertEquals(2, server.requestCount)
+        }
+    }
+
 }

@@ -74,7 +74,7 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
     }
 
     /** Current public user-page contract. Verify owner/privacy before requesting media. */
-    fun stories(username: String): List<SessionApi.StoryItem> {
+    private fun publicProfile(username: String): Pair<String, String> {
         if (LinkParser.looksLikeUsername(username) != username) throw AppError.InvalidLink("storynav-username")
         val page = Jsoup.parse(exchange("/en/user/$username"))
         val infoText = page.getAllElements().asSequence().flatMap { it.attributes().asSequence() }
@@ -89,9 +89,36 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
         if (!owner.matches(Regex("[0-9]{1,24}"))) throw AppError.PublicAccessBlocked("storynav-owner-id")
         val csrf = page.selectFirst("meta[name=csrf-token]")?.attr("content")
             ?.takeIf { it.length in 1..4096 } ?: throw AppError.PublicAccessBlocked("storynav-csrf")
+        return owner to csrf
+    }
+
+    fun stories(username: String): List<SessionApi.StoryItem> {
+        val (owner, csrf) = publicProfile(username)
         val data = JSONObject(exchange("/mystorysaver-data/get-user-last-stories",
             JSONObject().put("userName", username).put("isPrivate", false).put("instagramUserId", owner), csrf))
         return parseStories(data.getJSONArray("lastStories"), owner)
+    }
+
+    fun highlights(username: String): List<SessionApi.Highlight> {
+        val (owner, csrf) = publicProfile(username)
+        val items = JSONArray(exchange("/mystorysaver-data/get-user-highlights",
+            JSONObject().put("userName", username).put("userId", owner), csrf))
+        if (items.length() > 1000) throw AppError.PublicAccessBlocked("storynav-tray-size")
+        val seen = mutableSetOf<String>()
+        return (0 until items.length()).map { index ->
+            val item = items.getJSONObject(index)
+            val id = item.optString("id").removePrefix("highlight:")
+            if (!id.matches(Regex("[0-9]{1,24}")) || !seen.add(id))
+                throw AppError.PublicAccessBlocked("storynav-tray-id")
+            val cover = decode(item.optString("imageThumbnail"))
+                ?: throw AppError.PublicAccessBlocked("storynav-tray-cover")
+            SessionApi.Highlight(id, item.optString("title"), cover, 0)
+        }
+    }
+
+    fun highlightForUser(username: String, id: String): List<SessionApi.StoryItem> {
+        if (highlights(username).none { it.id == id }) throw AppError.NotFound
+        return highlight(id)
     }
 
     fun story(username: String, id: String): SessionApi.StoryItem {

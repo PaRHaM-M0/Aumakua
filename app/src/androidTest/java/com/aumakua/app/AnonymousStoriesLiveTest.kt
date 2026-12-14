@@ -3,7 +3,7 @@ package com.aumakua.app
 import android.media.MediaExtractor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.aumakua.app.engine.PublicCollections
+import com.aumakua.app.engine.StoryNavigation
 import com.aumakua.app.engine.AnonymousStories
 import com.aumakua.app.engine.Http
 import org.junit.Assert.*
@@ -40,10 +40,10 @@ class AnonymousStoriesLiveTest {
 
     @Test fun publicHighlightTrayOpensCollectionAndTransfersVideo() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveAnonymous") == "true")
-        val provider = PublicCollections()
+        val provider = StoryNavigation()
         val highlights = provider.highlights("realrudyreyes")
         assertTrue("No public highlights returned", highlights.isNotEmpty())
-        val items = provider.highlight("realrudyreyes", highlights.first().id)
+        val items = provider.highlightForUser("realrudyreyes", highlights.first().id)
         assertTrue("No public highlight video returned", items.any { it.isVideo })
         assertEquals(items.size, items.distinctBy { it.mediaId }.size)
         assertTrue("Collection thumbnails missing", items.all { it.imageUrl != null })

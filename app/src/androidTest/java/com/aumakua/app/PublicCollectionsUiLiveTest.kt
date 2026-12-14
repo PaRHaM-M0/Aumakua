@@ -135,6 +135,47 @@ class PublicCollectionsUiLiveTest {
         } finally { directory.deleteRecursively() }
     }
 
+    @Test fun reportedExactNealsoltaniStoryLoadsWithoutSubstitutionAndTransfersMedia() {
+        requireLive()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        assertFalse(container.session.isLoggedIn())
+        lateinit var model: PreviewViewModel
+        instrumentation.runOnMainSync {
+            model = PreviewViewModel(container, "https://www.instagram.com/stories/nealsoltani/4051165640632907614?utm_source=ig_story_item_share&fqnt=czNiZXdqbHMyN3Y1")
+            model.load()
+        }
+        val result = runBlocking { withTimeout(120_000) { model.state.first { it !is PreviewViewModel.State.Loading } } }
+        assertTrue("Exact reported story must load, not another current story: ${(result as? PreviewViewModel.State.Failed)?.error?.messageKey}", result is PreviewViewModel.State.Loaded)
+        val post = (result as PreviewViewModel.State.Loaded).post
+        assertEquals("nealsoltani", post.ownerUsername)
+        assertEquals("4051165640632907614", post.mediaId?.substringBefore('_'))
+        assertEquals(1, post.items.size)
+        val item = post.items.single()
+        val url = if (item.isVideo) item.videoVariants.first().url else item.imageUrl!!
+        val file = java.io.File.createTempFile("reported-exact-story-", if (item.isVideo) ".mp4" else ".jpg", context.cacheDir)
+        try {
+            com.aumakua.app.engine.ResumableFile.download(com.aumakua.app.engine.Http.client.newBuilder()
+                .followRedirects(false).followSslRedirects(false).build(), url, file,
+                headers = mapOf("Referer" to "https://www.instagram.com/"),
+                acceptContentType = { it?.startsWith(if (item.isVideo) "video/" else "image/") == true },
+                progress = { done, _ -> assertTrue(done <= 30_000_000) })
+            assertTrue(file.length() > 0)
+            if (item.isVideo) {
+                val extractor = android.media.MediaExtractor()
+                try {
+                    extractor.setDataSource(file.path)
+                    assertTrue((0 until extractor.trackCount).any { extractor.getTrackFormat(it).getString("mime").orEmpty().startsWith("video/") })
+                } finally { extractor.release() }
+            } else {
+                val bitmap = android.graphics.BitmapFactory.decodeFile(file.path)
+                assertNotNull(bitmap)
+                bitmap.recycle()
+            }
+        } finally { file.delete() }
+    }
+
     @Test fun directHighlightPreviewDoesNotStopAtLoginGate() {
         requireLive()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
