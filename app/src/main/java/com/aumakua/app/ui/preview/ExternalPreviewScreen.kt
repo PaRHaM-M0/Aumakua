@@ -103,7 +103,11 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
             if (rssPhotos && media.isNotEmpty()) item {
                 Text(stringResource(R.string.pinterest_rss_count, media.first().rssListed, media.size, media.first().rssMissing))
             }
-            if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (busy) item {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
             error?.let { e -> item {
                 Text(when (e) {
                     is AppError.ExternalAccessBlocked -> (if (e.stage.startsWith("pinterest-board-item-unavailable") ||

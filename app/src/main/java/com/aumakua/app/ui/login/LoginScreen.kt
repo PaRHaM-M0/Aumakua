@@ -271,7 +271,6 @@ fun LoginScreen(
                 else -> Unit
             }
 
-            if (pageBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (pageBlank) {
                 Text(stringResource(R.string.login_blank_page), color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(12.dp))
@@ -289,7 +288,8 @@ fun LoginScreen(
                     pageError = false; loginView?.reload()
                 })
             }
-            androidx.compose.runtime.key(desktopMode) {
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()) {
+              androidx.compose.runtime.key(desktopMode) {
                 InstagramLoginWebView(
                     desktopMode = desktopMode,
                     onBlank = {
@@ -305,10 +305,12 @@ fun LoginScreen(
                     onError = { pageError = true; pageBusy = false },
                     onSessionDetected = { vm.onCookiesDetected(it) },
                     onViewCreated = { loginView = it },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                 )
+              }
+              if (pageBusy && state !is LoginViewModel.State.Verifying) {
+                  CircularProgressIndicator(Modifier.align(Alignment.Center))
+              }
             }
         }
     }

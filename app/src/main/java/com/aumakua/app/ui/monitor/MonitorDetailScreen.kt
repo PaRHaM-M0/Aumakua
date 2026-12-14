@@ -544,11 +544,7 @@ fun MonitorDetailScreen(
 
 @Composable
 private fun SectionHeader(title: String, action: @Composable () -> Unit = {}) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         action()
     }
