@@ -97,6 +97,22 @@ class PublicCollectionsTest {
             } catch (_: AppError.ExpiredStory) { }
         }
     }
+    @Test fun transientGatewayRefusalIsRetriedOnceThenFailsClosed() {
+        MockWebServer().use { server ->
+            val profile = """<section data-viewer-username="realrudyreyes" data-viewer-session="PUBLIC_EPHEMERAL">""" +
+                """<div data-profile-section="stories">$card</div></section>"""
+            server.enqueue(MockResponse().setResponseCode(502))
+            server.enqueue(MockResponse().setBody(profile))
+            val provider = PublicCollections(server.url("/").toString().trimEnd('/'))
+            assertEquals(1, provider.stories("realrudyreyes").size)
+            assertEquals(2, server.requestCount)
+            server.enqueue(MockResponse().setResponseCode(502))
+            server.enqueue(MockResponse().setResponseCode(502))
+            try { provider.stories("realrudyreyes"); fail("Sustained gateway failure must fail closed") }
+            catch (_: AppError.PublicAccessBlocked) { }
+            assertEquals(4, server.requestCount)
+        }
+    }
     @Test fun storiesSurviveHighlightTrayPaginationFailure() {
         MockWebServer().use { server ->
             val profile = """<section data-viewer-username="realrudyreyes" data-viewer-session="PUBLIC_EPHEMERAL">""" +

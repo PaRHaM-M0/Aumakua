@@ -64,7 +64,7 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
         }
     }
     private data class Viewer(val username: String, val session: String, val initialHighlights: List<SessionApi.Highlight>, val initialStories: org.jsoup.nodes.Element?, val root: org.jsoup.nodes.Element)
-    private fun exchange(path: String, fields: Map<String, String>, allowBusyRetry: Boolean = true): String {
+    private fun exchange(path: String, fields: Map<String, String>, allowRetry: Boolean = true): String {
         val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
         val req = Request.Builder().url(base + path).post(form).header("User-Agent", Http.WEB_USER_AGENT)
             .header("Origin", base).header("Referer", "$base/")
@@ -74,12 +74,19 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
             // The reviewed viewer protocol explicitly permits ONE local_busy retry.
             // Never retry authentication refusals, challenges or rate limits.
             val seconds = response.header("Retry-After")?.toLongOrNull()
-            if (allowBusyRetry && path == "/viewer-api" && response.code == 503 &&
+            if (allowRetry && path == "/viewer-api" && response.code == 503 &&
                 response.header("X-Viewer-Retry-Reason") == "local_busy" && seconds != null && seconds in 1..30) {
                 retryDelay = seconds * 1000
                 return@use null
             }
             if (response.code == 429) throw AppError.RateLimited
+            // 502/504 are upstream gateway hiccups: the same target has been
+            // observed failing and then succeeding minutes later. ONE bounded
+            // retry after a short pause; sustained failures still fail closed.
+            if (allowRetry && (response.code == 502 || response.code == 504)) {
+                retryDelay = 2_000
+                return@use null
+            }
             if (!response.isSuccessful) throw AppError.PublicAccessBlocked("collections-http-${response.code}")
             val source = response.body?.source() ?: throw AppError.Network
             val buffer = okio.Buffer()
@@ -94,7 +101,7 @@ class PublicCollections(private val base: String = "https://snapinsta.im",
         }
         if (text != null) return text
         Thread.sleep(retryDelay)
-        return exchange(path, fields, allowBusyRetry = false)
+        return exchange(path, fields, allowRetry = false)
     }
     private fun process(value: String) = Jsoup.parse(exchange("/process", mapOf("url" to value,
         "scope" to "storyDownloader", "locale" to "en", "viewerVersion" to "profile-r3")))
