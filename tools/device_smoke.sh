@@ -7,7 +7,7 @@ app_id=com.aumakua.app.debug
 if [ "${ISOLATED_TRIAL:-false}" = "true" ]; then
   version_code=$(sed -n 's/^VERSION_CODE=//p' gradle.properties)
   if ! [[ "$version_code" =~ ^[0-9]+$ ]]; then echo "Invalid trial version code" >&2; exit 1; fi
-  app_id="com.aumakua.app.trial.b$version_code"
+  app_id="com.aumakua.app.trial.a$version_code"
   args+=("-PisolatedTrial=true")
 fi
 if [ "${LIVE_ANONYMOUS:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveAnonymous=true"); fi

@@ -49,7 +49,7 @@ android {
 
     defaultConfig {
         applicationId = "com.aumakua.app"
-        manifestPlaceholders["appLabel"] = if (isolatedTrial) "Aumakua beta${appVersionName.substringAfterLast('.')}" else "@string/app_name"
+        manifestPlaceholders["appLabel"] = if (isolatedTrial) "Aumakua ${appVersionName.substringAfter('-', appVersionName)}" else "@string/app_name"
         minSdk = 29
         targetSdk = 35
         versionCode = appVersionCode
@@ -106,7 +106,7 @@ android {
             }
         }
         debug {
-            applicationIdSuffix = if (isolatedTrial) ".trial.b$appVersionCode" else ".debug"
+            applicationIdSuffix = if (isolatedTrial) ".trial.a$appVersionCode" else ".debug"
             versionNameSuffix = "-debug"
         }
     }

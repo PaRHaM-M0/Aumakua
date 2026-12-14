@@ -29,4 +29,20 @@ class LoginAttemptGateTest {
         assertEquals(LoginAttemptGate.Decision.STOP, gate.acquire(cookies, 60_000, false))
         assertEquals(LoginAttemptGate.Decision.ALLOW, gate.acquire(cookies, 60_000, true))
     }
+    @Test fun csrftokenRotationCannotReviveAFailedIdentity() {
+        // Instagram rotates csrftoken during ordinary page activity. The rotated
+        // cookie must not look like a new login and re-arm automatic verification
+        // after a refusal — that produced endless retry cycles.
+        val gate = LoginAttemptGate()
+        val first = cookies + ("csrftoken" to "csrf-a")
+        gate.acquire(first, 0, false)
+        gate.refused(false, 0)
+        assertEquals(LoginAttemptGate.Decision.STOP,
+            gate.acquire(first + ("csrftoken" to "csrf-b"), 120_000, false))
+        assertEquals(LoginAttemptGate.Decision.STOP,
+            gate.acquire(cookies + ("csrftoken" to "csrf-c"), 300_000, false))
+        // A genuinely new session (different sessionid) does clear the refusal.
+        assertEquals(LoginAttemptGate.Decision.ALLOW,
+            gate.acquire(cookies + ("sessionid" to "fresh-session"), 300_000, false))
+    }
 }

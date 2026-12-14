@@ -83,7 +83,11 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
     fun onCookiesDetected(view: WebView, retry: Boolean = false) {
         if (_state.value is State.Verifying || _state.value is State.Success) return
         val origin = view.url?.toHttpUrlOrNull()
-        if (origin == null || !origin.isHttps || origin.host != "www.instagram.com" || origin.port != 443) {
+        // Post-login landings are observed on both the apex and the www host;
+        // requiring exactly www.instagram.com made a valid session invisible.
+        if (origin == null || !origin.isHttps || origin.port != 443 ||
+            (origin.host != "www.instagram.com" && origin.host != "instagram.com")
+        ) {
             // Continue on a Facebook step or a not-yet-loaded browser must not
             // look like a dead button. It must not capture that origin's cookies.
             if (retry) _state.value = State.Failed(AppError.LoginRequired)
@@ -302,7 +306,7 @@ fun LoginScreen(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun InstagramLoginWebView(
+internal fun InstagramLoginWebView(
     desktopMode: Boolean,
     onBlank: () -> Unit,
     onLoading: (Boolean) -> Unit,
@@ -310,6 +314,7 @@ private fun InstagramLoginWebView(
     onSessionDetected: (WebView) -> Unit,
     onViewCreated: (WebView?) -> Unit,
     modifier: Modifier = Modifier,
+    onFailureCode: (String) -> Unit = {},
 ) {
     val currentOnDetected by androidx.compose.runtime.rememberUpdatedState(onSessionDetected)
     var webView by remember { mutableStateOf<WebView?>(null) }
@@ -317,6 +322,7 @@ private fun InstagramLoginWebView(
     val loadingCallback by androidx.compose.runtime.rememberUpdatedState(onLoading)
     val errorCallback by androidx.compose.runtime.rememberUpdatedState(onError)
     val blankCallback by androidx.compose.runtime.rememberUpdatedState(onBlank)
+    val failureCodeCallback by androidx.compose.runtime.rememberUpdatedState(onFailureCode)
     LaunchedEffect(webView, navigating) {
         val view = webView ?: return@LaunchedEffect
         if (!navigating) {
@@ -333,8 +339,19 @@ private fun InstagramLoginWebView(
     LaunchedEffect(webView, lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
             while (true) {
-                val allowed = webView?.url?.toHttpUrlOrNull()?.let(com.aumakua.app.engine.Http::canSendSessionCookies) == true
-                if (allowed && !navigating) webView?.let { currentOnDetected(it) }
+                // Detect from the cookie jar itself: the session is complete
+                // while the page may still be settling (SPA navigation, a
+                // post-login redirect), and gating on `navigating` or a single
+                // exact host missed that window entirely.
+                val view = webView
+                if (view != null) {
+                    val cookies = com.aumakua.app.engine.LoginCookies.parse(
+                        CookieManager.getInstance().getCookie("https://www.instagram.com/").orEmpty())
+                    val host = view.url?.toHttpUrlOrNull()?.host
+                    if (com.aumakua.app.engine.LoginCookies.ready(cookies) &&
+                        (host == "www.instagram.com" || host == "instagram.com")
+                    ) currentOnDetected(view)
+                }
                 kotlinx.coroutines.delay(1000)
             }
         }
@@ -384,16 +401,28 @@ private fun InstagramLoginWebView(
                         loadingCallback(true)
                     }
                     override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
-                        if (request?.isForMainFrame == true) { navigating = false; errorCallback() }
+                        if (request?.isForMainFrame == true) {
+                            failureCodeCallback("network:${error?.errorCode}")
+                            navigating = false
+                            errorCallback()
+                        }
                     }
                     override fun onReceivedSslError(view: WebView?, handler: android.webkit.SslErrorHandler?, error: android.net.http.SslError?) {
                         // Never proceed through certificate failures to make login appear to work.
                         handler?.cancel()
-                        navigating = false
-                        errorCallback()
+                        // A rejected image/subresource is not a failed main document.
+                        if (error?.url == view?.url) {
+                            failureCodeCallback("tls:${error?.primaryError}")
+                            navigating = false
+                            errorCallback()
+                        }
                     }
                     override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, response: android.webkit.WebResourceResponse?) {
-                        if (request?.isForMainFrame == true) { navigating = false; errorCallback() }
+                        if (request?.isForMainFrame == true) {
+                            failureCodeCallback("http:${response?.statusCode}")
+                            navigating = false
+                            errorCallback()
+                        }
                     }
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)

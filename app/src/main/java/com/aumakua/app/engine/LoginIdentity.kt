@@ -1,11 +1,29 @@
 package com.aumakua.app.engine
 
 import com.aumakua.app.core.AppError
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
 /** Login proves identity, not the privacy/profile schema of a target download. */
 object LoginIdentity {
-    fun parse(status: Int, body: String, expectedId: String): SessionApi.Profile {
+    /** @param finalUrl final URL after the verifier's fetch ("" when unknown).
+     * A redirect into the login page or off instagram.com means the session was
+     * not honored — classify that as LoginRequired instead of letting the raw
+     * transport status surface as a retryable network failure. */
+    fun parse(status: Int, body: String, expectedId: String, finalUrl: String = ""): SessionApi.Profile {
+        if (finalUrl.isNotEmpty()) {
+            val target = finalUrl.toHttpUrlOrNull()
+                ?: throw AppError.LoginRequired
+            if (!target.isHttps || (target.host != "www.instagram.com" && target.host != "instagram.com"))
+                throw AppError.LoginRequired
+            if (target.encodedPath.startsWith("/accounts/login") ||
+                target.encodedPath.startsWith("/challenge")
+            ) throw if (target.encodedPath.startsWith("/challenge")) AppError.Challenge else AppError.LoginRequired
+        }
+        // Instagram answers an expired/absent session with 401; without an
+        // explicit mapping this fell through to Unknown, which the attempt gate
+        // treats as retryable and loops on forever.
+        if (status == 401) throw AppError.LoginRequired
         if (status !in 200..299) throw AppError.fromHttp(status, body)
         val root = runCatching { JSONObject(body) }.getOrElse { throw AppError.LoginRequired }
         val errors = root.optJSONArray("errors")
