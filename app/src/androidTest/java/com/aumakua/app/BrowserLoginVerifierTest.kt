@@ -28,8 +28,8 @@ class BrowserLoginVerifierTest {
     @Test fun rateLimitIsNotRetriedThroughAnotherEndpoint() = verifyFixture(false, 429, "123", com.aumakua.app.core.AppError.RateLimited)
     @Test fun challengeIsNotMistakenForSuccessfulLogin() = verifyFixture(false, 200, "123", com.aumakua.app.core.AppError.Challenge)
 
-    @Test fun unsupportedCurrentUserFallsBackOnceToEditIdentity() = verifyFixture(false, 200, "123", currentStatus = 404)
-    @Test fun editFormWithoutServerNumericIdCannotBorrowCookieIdentity() = verifyFixture(false, 200, "", com.aumakua.app.core.AppError.LoginRequired, currentStatus = 404)
+    @Test fun unsupportedWebFormFallsBackOnceToCurrentIdentity() = verifyFixture(false, 200, "123", currentStatus = 404)
+    @Test fun currentUserWithoutServerNumericIdCannotBorrowCookieIdentity() = verifyFixture(false, 200, "", com.aumakua.app.core.AppError.LoginRequired, currentStatus = 404)
 
     private fun verifyFixture(tokens: Boolean, status: Int, id: String, expectedError: com.aumakua.app.core.AppError? = null,
                               currentStatus: Int = 200) {
@@ -44,9 +44,9 @@ class BrowserLoginVerifierTest {
                         override fun onPageFinished(view: WebView?, url: String?) { loaded.countDown() }
                         override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse {
                             val url = request!!.url
-                            val edit = url.path == "/api/v1/accounts/edit/web_form_data/"
+                            val edit = url.path == "/api/v1/accounts/current_user/"
                             val valid = url.scheme == "https" && url.host == "www.instagram.com" &&
-                                (url.path == "/api/v1/accounts/current_user/" || edit && currentStatus in listOf(404, 405))
+                                (url.path == "/api/v1/accounts/edit/web_form_data/" || edit && currentStatus in listOf(404, 405))
                             if (valid) calls.incrementAndGet()
                             val body = if (expectedError is com.aumakua.app.core.AppError.Challenge) """{"status":"fail","message":"challenge_required"}"""
                                 else if (edit) """{"form_data":{"user_id":"$id","username":"sample"}}"""

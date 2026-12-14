@@ -343,10 +343,12 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val providerKey: String? = null,
     )
 
+    private fun anonymousCollections() = StoryNavigation(profileLookup = { profileByUsername(it) })
+
     fun activeStories(username: String): List<StoryItem> {
         // Anonymous public viewer has its own backend. Never pass account cookies,
         // and never use it as a fallback after an authenticated privacy/refusal check.
-        if (!session.isLoggedIn()) return StoryNavigation().stories(username)
+        if (!session.isLoggedIn()) return anonymousCollections().stories(username)
         val profile = profileByUsername(username)
         val authenticated = privateAccess(profile)
         val json = (if (authenticated) accountClient() else webClient()).storyReels(profile.id)
@@ -409,14 +411,14 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     data class Highlight(val id: String, val title: String, val coverUrl: String?, val mediaCount: Int)
 
     fun exactStory(username: String, id: String): StoryItem {
-        if (!session.isLoggedIn()) return StoryNavigation().story(username, id)
+        if (!session.isLoggedIn()) return anonymousCollections().story(username, id)
         return activeStories(username).firstOrNull { LinkParser.sameMediaId(it.mediaId, id) }
             ?: throw AppError.ExpiredStory
     }
 
     fun highlights(username: String): List<Highlight> {
         if (!session.isLoggedIn()) {
-            val highlights = StoryNavigation().highlights(username)
+            val highlights = anonymousCollections().highlights(username)
             if (highlightOwners.size > 4096) highlightOwners.clear()
             highlights.forEach { highlightOwners[it.id] = username }
             return highlights
@@ -455,7 +457,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             throw AppError.InvalidLink("highlight-username")
         val knownOwner = usernameHint ?: highlightOwners[highlightId]
         if (!session.isLoggedIn()) {
-            val provider = StoryNavigation()
+            val provider = anonymousCollections()
             val (username, items) = if (knownOwner != null)
                 knownOwner to provider.highlightForUser(knownOwner, highlightId)
                 else "" to StoryNavigation().highlight(highlightId)

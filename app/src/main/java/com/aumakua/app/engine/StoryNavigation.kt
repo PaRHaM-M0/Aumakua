@@ -21,7 +21,8 @@ import java.util.concurrent.TimeUnit
  * The exact highlight is requested, not a different/current profile collection.
  */
 class StoryNavigation(private val base: String = "https://storynavigation.com",
-    private val transport: ((Request) -> Response)? = null) {
+    private val transport: ((Request) -> Response)? = null,
+    private val profileLookup: ((String) -> SessionApi.Profile)? = null) {
     private val host = base.toHttpUrl().host
     private val jar = object : CookieJar {
         private val cookies = mutableListOf<Cookie>()
@@ -84,26 +85,40 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
     private fun publicProfile(username: String): Pair<String, String> {
         if (LinkParser.looksLikeUsername(username) != username) throw AppError.InvalidLink("storynav-username")
         val page = Jsoup.parse(exchange("/en/user/$username"))
-        val infoText = page.getAllElements().asSequence().flatMap { it.attributes().asSequence() }
-            .firstOrNull { it.key == "v-bind:user-info-prop" || it.key == ":user-info-prop" }?.value
-            ?: throw AppError.PublicAccessBlocked("storynav-profile")
-        val info = JSONObject(infoText)
-        if (!info.optString("username").equals(username, ignoreCase = true))
-            throw AppError.PublicAccessBlocked("storynav-owner")
-        if (!info.has("isPrivate") || info.get("isPrivate") != false)
-            throw AppError.PublicAccessBlocked("storynav-private")
-        val owner = info.optString("id")
-        if (!owner.matches(Regex("[0-9]{1,24}"))) throw AppError.PublicAccessBlocked("storynav-owner-id")
         val csrf = page.selectFirst("meta[name=csrf-token]")?.attr("content")
             ?.takeIf { it.length in 1..4096 } ?: throw AppError.PublicAccessBlocked("storynav-csrf")
+        val infoText = page.getAllElements().asSequence().flatMap { it.attributes().asSequence() }
+            .firstOrNull { it.key == "v-bind:user-info-prop" || it.key == ":user-info-prop" }?.value
+        val missing = infoText.isNullOrBlank() || infoText.trim() in setOf("[]", "{}", "null")
+        val owner = if (missing) {
+            // This provider sometimes emits [] for real public profiles. Use only an
+            // independently verified public identity, never a guessed numeric owner.
+            val profile = profileLookup?.invoke(username) ?: throw AppError.PublicAccessBlocked("storynav-profile-unavailable")
+            if (!profile.username.equals(username, true) || !profile.privacyKnown || profile.isPrivate)
+                throw AppError.PublicAccessBlocked("storynav-independent-owner-privacy")
+            profile.id
+        } else {
+            val info = try { JSONObject(infoText!!) }
+                catch (_: org.json.JSONException) { throw AppError.PublicAccessBlocked("storynav-profile-format") }
+            if (!info.optString("username").equals(username, ignoreCase = true))
+                throw AppError.PublicAccessBlocked("storynav-owner")
+            if (!info.has("isPrivate") || info.opt("isPrivate") != false)
+                throw AppError.PublicAccessBlocked("storynav-private")
+            info.optString("id")
+        }
+        if (!owner.matches(Regex("[0-9]{1,24}"))) throw AppError.PublicAccessBlocked("storynav-owner-id")
+
         return owner to csrf
     }
 
     fun stories(username: String): List<SessionApi.StoryItem> {
         val (owner, csrf) = publicProfile(username)
-        val data = JSONObject(exchange("/mystorysaver-data/get-user-last-stories",
-            JSONObject().put("userName", username).put("isPrivate", false).put("instagramUserId", owner), csrf))
-        return parseStories(data.getJSONArray("lastStories"), owner)
+        val raw = exchange("/mystorysaver-data/get-user-last-stories",
+            JSONObject().put("userName", username).put("isPrivate", false).put("instagramUserId", owner), csrf)
+        val data = try { JSONObject(raw) }
+            catch (_: org.json.JSONException) { throw AppError.PublicAccessBlocked("storynav-stories-format") }
+        return parseStories(data.optJSONArray("lastStories")
+            ?: throw AppError.PublicAccessBlocked("storynav-stories-payload"), owner)
     }
 
     fun highlights(username: String): List<SessionApi.Highlight> {

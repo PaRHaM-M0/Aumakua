@@ -26,7 +26,7 @@ object LoginIdentity {
             ?: root.optJSONObject("form_data") ?: throw AppError.LoginRequired
         // Never fill a missing server id from ds_user_id: that would compare a cookie to itself.
         val id = ProfileParser.identity(user).ifBlank {
-            user.optString("user_id").takeIf { it.matches(Regex("[0-9]+")) }.orEmpty()
+            user.optString("user_id").ifBlank { if (root.has("form_data")) root.optString("user_id") else "" }.takeIf { it.matches(Regex("[0-9]+")) }.orEmpty()
         }
         val username = user.optString("username")
         if (!expectedId.matches(Regex("[0-9]+")) || id != expectedId ||

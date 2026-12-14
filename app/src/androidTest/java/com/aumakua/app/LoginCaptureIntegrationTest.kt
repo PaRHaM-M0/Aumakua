@@ -63,7 +63,7 @@ class LoginCaptureIntegrationTest {
                             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse {
                                 val url = request!!.url
                                 val home = url.path == "/"
-                                val identity = url.scheme == "https" && url.host == "www.instagram.com" && url.path == "/api/v1/accounts/current_user/"
+                                val identity = url.scheme == "https" && url.host == "www.instagram.com" && url.path == "/api/v1/accounts/edit/web_form_data/"
                                 val body = when {
                                     home -> "<html>No Relay tokens in this mobile fixture</html>"
                                     identity -> """{"status":"ok","user":{"pk":"123","username":"sample"}}"""

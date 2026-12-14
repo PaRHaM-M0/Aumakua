@@ -83,7 +83,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
     fun onCookiesDetected(view: WebView, retry: Boolean = false) {
         if (_state.value is State.Verifying || _state.value is State.Success) return
         val origin = view.url?.toHttpUrlOrNull()
-        if (origin == null || !origin.isHttps || origin.host != "www.instagram.com" || origin.port != 443) {
+        if (origin == null || !origin.isHttps || origin.host !in setOf("www.instagram.com", "instagram.com") || origin.port != 443) {
             // Continue on a Facebook step or a not-yet-loaded browser must not
             // look like a dead button. It must not capture that origin's cookies.
             if (retry) _state.value = State.Failed(AppError.LoginRequired)
@@ -95,7 +95,7 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
         }
         val manager = CookieManager.getInstance()
         val cookies = com.aumakua.app.engine.LoginCookies.parse(
-            manager.getCookie("https://www.instagram.com/").orEmpty())
+            manager.getCookie("https://${origin.host}/").orEmpty())
         if (!com.aumakua.app.engine.LoginCookies.ready(cookies)) {
             if (retry) _state.value = State.Failed(AppError.LoginRequired)
             return
@@ -114,8 +114,15 @@ class LoginViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             try {
                 val profile = BrowserLoginVerifier.verify(view, cookies.getValue("ds_user_id"))
-                val fresh = com.aumakua.app.engine.LoginCookies.parse(manager.getCookie("https://www.instagram.com/").orEmpty())
-                if (fresh["sessionid"] != cookies["sessionid"] || fresh["ds_user_id"] != profile.id) throw AppError.LoginRequired
+                var fresh = com.aumakua.app.engine.LoginCookies.parse(manager.getCookie("https://${origin.host}/").orEmpty())
+                if (!com.aumakua.app.engine.LoginCookies.ready(fresh) || fresh["ds_user_id"] != profile.id) throw AppError.LoginRequired
+                if (fresh["sessionid"] != cookies["sessionid"]) {
+                    val rotated = fresh["sessionid"]
+                    val confirmed = BrowserLoginVerifier.verify(view, profile.id)
+                    if (confirmed.username != profile.username) throw AppError.LoginRequired
+                    fresh = com.aumakua.app.engine.LoginCookies.parse(manager.getCookie("https://${origin.host}/").orEmpty())
+                    if (fresh["sessionid"] != rotated || fresh["ds_user_id"] != profile.id) throw AppError.Network
+                }
                 saveSession(SessionStore.Session(profile.username, profile.id, fresh, view.settings.userAgentString))
                 if (container.settings.publicAccountUserId != profile.id) container.settings.publicAccountUserId = null
                 loggedInUsername.value = profile.username

@@ -51,6 +51,19 @@ def main():
                     owner = str(user.get('id',''))
                 result['official_public_identity_available'] = bool(re.fullmatch(r'\d{1,24}',owner))
             except Exception as exc: result['official_identity_error'] = type(exc).__name__
+        if not re.fullmatch(r'\d{1,24}',owner):
+            # This public owner suffix is explicitly in the user's supplied highlight
+            # item link; it is a diagnostic hint, NOT an app identity/privacy fallback.
+            owner = '1136775254'
+            result['owner_source'] = 'reported-shared-item-suffix-unverified'
+        for path in [v for k,v in parser.values if k == 'src' and v and '.js' in v][:3]:
+            if path.startswith(BASE): path = path[len(BASE):]
+            if not path.startswith('/') or path.startswith('//'): continue
+            try:
+                bundle = request(path)
+                matches = list(re.finditer('get-user-info', bundle))[:3]
+                result.setdefault('public_contract_snippets',[]).extend(bundle[max(0,m.start()-180):m.end()+350] for m in matches)
+            except Exception: pass
         token = re.search(r'<meta\s+name=["\']csrf-token["\']\s+content=["\']([^"\']+)', page).group(1)
         for kind,path,body in [
             ('stories','/mystorysaver-data/get-user-last-stories',{'userName':USER,'isPrivate':False,'instagramUserId':owner}),
