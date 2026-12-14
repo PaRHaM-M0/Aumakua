@@ -1,3 +1,12 @@
+# 1.2.0-beta.22 (code 24) — real collection UI route corrections; reported new links/login unresolved
+
+- Phone feedback rejects beta21 highlight/profile acceptance. Find and remove stale logged-out highlight login gates in PreviewViewModel and profile access policy; replace the unit assertion that incorrectly required anonymous highlights to log in. Preserve signed-in consent/privacy boundaries.
+- Connect profile stories to the public profile transport and consume its already-returned story section instead of issuing a redundant request. The new real button-click test caught503 on both APIs before this fix. Honor at most one explicit local_busy503/Retry-After retry, not refusals/challenges/rate limits.
+- Add actual Compose category/tile-click tests with unusable official profile metadata and no account; require populated story/highlight collections and no login callback. Test the registered-highlight PreviewViewModel path too. CI now fails if either live UI method is missing, skipped or failed, and emits their acceptance before Actions' notice cap.
+- Final run49265364256/source87eaa42 passed full API29/API33 suites and repeat gates; both new application-path methods explicitly verified executed and passing on each API. Earlier helper-only evidence did not cover these gates.
+- Preserve reported new link semantics. nealsoltani4051165640632907614 still returns404 and highlight17924033100182948 still returns502 from the provider; neither target is substituted or claimed fixed. A narrow official-login UA compatibility adjustment is unverified on the phone, not a login fix claim.
+- Isolated trial b24; APK identity, exact tested scope and limitations: `research/beta22-delivery.fa.md`.
+
 # 1.2.0-beta.21 (code 23) — experimental exact public story and highlight browsing
 
 - Independently implement the source-reviewed public viewer profile/section protocol without Instagram cookies or credentials. Browse the returned highlight tray, open its collections, exhaust explicit cursors and use existing all/selective download controls. Preserve username binding when restoring the browser.

@@ -214,3 +214,65 @@ Build identity, APK artifact16706917665, evidence artifacts and unresolved origi
 highlight18149629162594703 / phone login-grid boundaries are recorded in
 `research/beta21-delivery.fa.md`. This replaces the earlier pending candidate status,
 not the explicit unresolved fixture limitations. No production merge or release.
+
+## beta21 phone rejection: actual application routing defects
+
+User phone acceptance supersedes the earlier helper-only live evidence. User reports
+only the realrudyreyes exact story4051471733541466264 works; profile stories/highlights,
+shared highlight17924033100182948 (selected3970819258341071671_1428711664), exact
+nealsoltani story4051165640632907614 and login fail. Do not describe beta21 as a
+working highlight UI release.
+
+Source audit found two concrete application defects missed by helper tests:
+- PreviewViewModel unconditionally intercepted every Parsed.Highlight with a login
+  requirement, before the public extraction code could run.
+- InstagramAccessPolicy still required an account for logged-out highlight/highlights
+  profile tabs. Its old unit test actually asserted that obsolete behavior.
+- Profile stories still used the older Socket.IO provider, not the new public profile
+  transport. PublicCollections also discarded already-loaded profile story HTML and
+  issued an unnecessary stories-section POST. The first real Compose button test
+  caught collections-http-503 in run49262836523 on both APIs.
+
+Corrected the logged-out route gates, retained signed-in account consent boundaries,
+connected profile stories to the public collection transport, reused the actual story
+section already returned in the profile, and independently implemented the reviewed
+service's ONE explicit local_busy503/Retry-After retry (never403/429/challenges).
+Shared highlight links now have a credential-free request-scoped path even without
+prior profile navigation or an official Instagram owner-ID lookup; its availability
+is still provider-dependent and is NOT proof the newly supplied highlight works.
+
+New PublicCollectionsUiLiveTest clicks the actual Stories and Highlights chips with
+no usable Instagram profile metadata and no logged-in session, checks that login was
+not opened, requires nonempty story/highlight collections and opens a highlight tile.
+The second method exercises PreviewViewModel using a collection registered by the
+public tray (not proof of standalone new shared-link extraction). These assertions
+were not removed after the503 failure. The final CI gate additionally requires both
+UI methods to be present in XML, executed, not skipped and without failure/error.
+Its notice is emitted before GitHub's per-step notice cap, which otherwise hid the
+later alphabetic test classes. Offline gate checks reject missing/skipped results.
+
+Latest supplied fixtures, not replaced by existing passing fixtures:
+- Probe49262438602/check151559566779 and49263203093/check151562179583:
+  nealsoltani exact story404; new highlight direct502. The exact new highlight also
+  returned502 through the public viewer session's highlight section. These are not
+  independently proven expiration/removal and are NOT resolved.
+- Source-reviewed alternate instacognito protocol from RifaiAl31/wa-bot-by-rifai,
+  scraper blob40c3869c935196c98e743fbe50579d95c985b36a: ordinary public page403 in
+  CI49263010101/check151561537467, then origin stopped. The source's CAPTCHA/browser
+  automation was NOT executed or adopted. pranavpatil70/instagrab delegates to a
+  configured RapidAPI credential, not a zero-configuration extractor.
+
+Login change is a narrow unverified compatibility candidate: retain the installed
+WebView's real Chromium version but remove embedded-only '; wv' and 'Version/4.0'
+UA markers before loading the official login page. No password interception, TLS
+bypass, cookie import or account-verification relaxation. This does NOT establish
+successful login on the user's phone; do not call login fixed.
+
+
+Final correction run49265364256, source87eaa42e36eee2cc5e0c38fd9afb1190cb19a729,
+completed SUCCESS: unit/build, full API29/API33 suites and repeated critical gates.
+Both checks151571132343 and151571132368 explicitly report the two required
+PublicCollectionsUiLiveTest methods executed, skipped=False, failures=0, backed
+by mandatory XML presence/result checks. This verifies the fixed actual profile
+buttons and registered-highlight preview path, NOT the two failing new targets or
+phone login. APK artifact16740925686 and all identities are in beta22-delivery.fa.md.
