@@ -88,7 +88,8 @@ class PublicCollectionsUiLiveTest {
         val post = (result as PreviewViewModel.State.Loaded).post
         assertEquals("Reported highlight snapshot incomplete", 28, post.items.size)
         assertTrue(post.permalink.contains("17924033100182948"))
-        assertTrue("Provider has no original item IDs; do not falsely match selected ID", result.requestedItemUnavailable)
+        assertFalse("Original requested media ID must be identified, not silently substituted", result.requestedItemUnavailable)
+        assertEquals(1, post.items.count { it.mediaId?.substringBefore('_') == "3970819258341071671" })
         val directory = java.io.File(context.cacheDir, "reported-highlight-${java.util.UUID.randomUUID()}").apply { mkdirs() }
         val downloader = com.aumakua.app.engine.MediaDownloader(context)
         val client = com.aumakua.app.engine.Http.client.newBuilder().followRedirects(false).followSslRedirects(false)

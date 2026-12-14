@@ -128,4 +128,26 @@ class StoryNavigationTest {
         }
     }
 
+    @Test fun originalCacheKeyIdentifiesExactReportedHighlightItemWithoutGuessing() {
+        val encoded = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("3970819258341071671".toByteArray())
+        val poster = "https://img.cdninstagram.com/photo.jpg?ig_cache_key=$encoded.3"
+        assertEquals("3970819258341071671", StoryNavigation.originalMediaId(poster))
+        val data = playlist()
+        data.getJSONObject(0).put("thumbnailUrl", poster)
+        val item = StoryNavigation.parse(data).single()
+        assertEquals("3970819258341071671", item.mediaId)
+        assertNull(item.providerKey)
+        assertTrue(item.isVideo)
+    }
+
+    @Test fun malformedAmbiguousAndUnreviewedCacheKeysNeverBecomeOriginalIds() {
+        for (url in listOf("https://evil.test/?ig_cache_key=MTIz",
+            "https://img.cdninstagram.com/photo.jpg?ig_cache_key=MTIz&ig_cache_key=NDU2",
+            "https://img.cdninstagram.com/photo.jpg?ig_cache_key=bm90LWEtbnVtYmVy",
+            "https://img.cdninstagram.com/3970819258341071671.jpg")) {
+            assertNull(StoryNavigation.originalMediaId(url))
+        }
+    }
+
 }

@@ -110,7 +110,10 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
             val id = item.optString("id").removePrefix("highlight:")
             if (!id.matches(Regex("[0-9]{1,24}")) || !seen.add(id))
                 throw AppError.PublicAccessBlocked("storynav-tray-id")
-            val cover = decode(item.optString("imageThumbnail"))
+            if ((item.has("username") && !item.optString("username").equals(username, ignoreCase = true)) ||
+                (item.has("user_id") && item.optString("user_id") != owner))
+                throw AppError.PublicAccessBlocked("storynav-tray-owner")
+            val cover = decode(item.optString("imageThumbnail").ifBlank { item.optString("image") })
                 ?: throw AppError.PublicAccessBlocked("storynav-tray-cover")
             SessionApi.Highlight(id, item.optString("title"), cover, 0)
         }
@@ -142,8 +145,24 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
                 val parsed = parse(JSONArray().put(item)).single()
                 val takenAt = item.optString("taken_at").toLongOrNull()?.takeIf { it > 0 } ?: parsed.takenAt
                 val expiry = item.optString("expiring_at").toLongOrNull()?.takeIf { it in 1..Long.MAX_VALUE / 1000 }?.times(1000)
-                parsed.copy(mediaId = id, takenAt = takenAt, expiry = expiry)
+                val posterId = originalMediaId(parsed.imageUrl.orEmpty())
+                if (posterId != null && posterId != id) throw AppError.PublicAccessBlocked("storynav-story-poster-id")
+                parsed.copy(mediaId = id, takenAt = takenAt, expiry = expiry, providerKey = null)
             }
+        }
+
+        /** Instagram CDN poster URLs expose the original media ID in ig_cache_key.
+         * Decode only reviewed CDN URLs, never infer IDs from chronology or filenames. */
+        internal fun originalMediaId(url: String): String? {
+            if (PublicCollections.media(url) == null) return null
+            return runCatching {
+                val keys = url.toHttpUrl().queryParameterValues("ig_cache_key")
+                if (keys.size != 1) return null
+                val encoded = keys.single()?.substringBefore('.') ?: return null
+                if (encoded.length !in 1..128 || !encoded.matches(Regex("[A-Za-z0-9_=-]+"))) return null
+                val value = String(java.util.Base64.getUrlDecoder().decode(encoded), Charsets.US_ASCII)
+                value.takeIf { it.matches(Regex("[0-9]{1,24}(?:_[0-9]{1,24})?")) }?.substringBefore('_')
+            }.getOrNull()
         }
 
         internal fun decode(raw: String): String? {
@@ -157,6 +176,7 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
         internal fun parse(items: JSONArray): List<SessionApi.StoryItem> {
             if (items.length() == 0) throw AppError.NotFound
             if (items.length() > 1000) throw AppError.PublicAccessBlocked("storynav-size")
+            val identities = mutableSetOf<String>()
             return (0 until items.length()).map { index ->
                 val item = items.getJSONObject(index)
                 val video = when (item.optString("type").lowercase()) {
@@ -169,11 +189,14 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
                     ?: throw AppError.PublicAccessBlocked("storynav-video") else image
                 val key = MessageDigest.getInstance("SHA-256").digest(url.substringBefore('?').toByteArray())
                     .joinToString("") { "%02x".format(it) }
-                // No original numeric story IDs/owner in this provider's playlist.
-                // Keep a content key, never fabricate those identities or drop partial items.
+                val originalId = originalMediaId(image)
+                val identity = originalId ?: "storynav:$key"
+                if (!identities.add(identity)) throw AppError.PublicAccessBlocked("storynav-duplicate-media")
+                // Use original poster identity when supplied; otherwise keep an explicit
+                // content key. Neither chronology nor a hash can match a requested ID.
                 val numericTime = item.optString("createdTime").toLongOrNull()
                 val takenAt = numericTime?.let { if (it > 1_000_000_000_000) it / 1000 else it }?.takeIf { it > 0 }
-                SessionApi.StoryItem("storynav:$key", takenAt, video, image, url.takeIf { video }, null, key)
+                SessionApi.StoryItem(identity, takenAt, video, image, url.takeIf { video }, null, key.takeIf { originalId == null })
             }
         }
     }
