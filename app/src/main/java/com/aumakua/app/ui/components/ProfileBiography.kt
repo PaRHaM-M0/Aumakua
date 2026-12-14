@@ -11,7 +11,7 @@ import androidx.compose.ui.text.withLink
 
 /** Only explicit @mentions are internal profiles; email addresses are not mentions. */
 internal fun biographyMentions(text: String): List<Pair<IntRange, String>> =
-    Regex("(?<![A-Za-z0-9_.@])@([A-Za-z0-9_](?:[A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?)")
+    Regex("(?<![A-Za-z0-9_.@])@([A-Za-z0-9_](?:[A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?)(?![A-Za-z0-9_])")
         .findAll(text).map { it.range to it.groupValues[1] }.toList()
 
 @Composable
