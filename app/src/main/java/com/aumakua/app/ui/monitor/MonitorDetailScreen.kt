@@ -331,26 +331,9 @@ fun MonitorDetailScreen(
                             title = stringResource(R.string.archive_type_post),
                             action = {
                                 if (s.posts.isNotEmpty()) {
-                                    FilterChip(
-                                        selected = selectedPosts.size == s.posts.size,
-                                        onClick = {
-                                            selectedPosts =
-                                                if (selectedPosts.size == s.posts.size) {
-                                                    emptySet()
-                                                } else {
-                                                    s.posts.mapIndexed { i, _ -> i }.toSet()
-                                                }
-                                        },
-                                        label = {
-                                            Text(
-                                                if (selectedPosts.size == s.posts.size) {
-                                                    stringResource(R.string.clear_selection)
-                                                } else {
-                                                    stringResource(R.string.select_all)
-                                                },
-                                            )
-                                        },
-                                    )
+                                    com.aumakua.app.ui.components.SelectionActions(
+                                        { selectedPosts = s.posts.indices.toSet() },
+                                        { selectedPosts = emptySet() }, selectedPosts.isNotEmpty())
                                 }
                             },
                         )
@@ -668,21 +651,9 @@ private fun HighlightItemsDialog(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                selected =
-                                    if (selected.size == list.size) emptySet()
-                                    else list.mapIndexed { i, _ -> i }.toSet()
-                            },
-                        ) {
-                            Text(
-                                if (selected.size == list.size) {
-                                    stringResource(R.string.clear_selection)
-                                } else {
-                                    stringResource(R.string.select_all)
-                                },
-                            )
-                        }
+                        com.aumakua.app.ui.components.SelectionActions(
+                            { selected = list.indices.toSet() }, { selected = emptySet() },
+                            selected.isNotEmpty(), modifier = Modifier.weight(1f))
                         Button(
                             onClick = {
                                 val chosen = selected.sorted().mapNotNull { list.getOrNull(it) }

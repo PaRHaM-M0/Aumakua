@@ -44,7 +44,7 @@ class PageControlsTest {
 
     @Test fun refreshRunsOnceWhileBusyAndRouteChangeRemovesStaleLoader() {
         val calls = AtomicInteger()
-        val busy = mutableStateOf(false)
+        val busy = mutableStateOf(true)
         val route = mutableStateOf(1)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity -> activity.setContent {
@@ -55,11 +55,12 @@ class PageControlsTest {
                     }
                 }
             } }
-            compose.onNodeWithTag("page-reload").assertIsEnabled().performClick()
-            compose.onNodeWithTag("page-reload").assertIsNotEnabled()
-            compose.runOnIdle { assertEquals(1, calls.get()); busy.value = false }
+            compose.onNodeWithTag("page-reload").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(0, calls.get()); busy.value = false }
             compose.onNodeWithTag("refresh-content").performTouchInput { swipeDown() }
-            compose.waitUntil(5000) { calls.get() == 2 }
+            compose.waitUntil(5000) { calls.get() == 1 }
+            compose.onNodeWithTag("refresh-content").performTouchInput { swipeDown() }
+            compose.runOnIdle { assertEquals(1, calls.get()) }
             compose.runOnIdle { route.value = 2 }
             compose.onNodeWithTag("page-reload").assertDoesNotExist()
         }

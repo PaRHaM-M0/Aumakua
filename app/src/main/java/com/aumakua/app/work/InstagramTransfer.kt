@@ -82,7 +82,8 @@ object InstagramTransfer {
                                 else if (task.kind == "THUMBNAIL") thumbnailReferer(post.permalink) else "https://www.instagram.com/"), ::check) { bytes, total ->
                             check()
                             val fraction = if (total > 0) bytes.toDouble() / total else 0.0
-                            meter.sample(completedBytes + bytes, -1, (done + fraction) / totalItems)
+                            meter.sample(completedBytes + bytes, if (totalItems == 1 && total > 0) total else -1,
+                                (done + fraction) / totalItems)
                             val now = android.os.SystemClock.elapsedRealtime()
                             if (now - lastProgress >= 500) {
                                 lastProgress = now
@@ -162,7 +163,10 @@ object InstagramTransfer {
             if (!success) outputs.forEach { container.downloader.discard(it) }
             withContext(NonCancellable) {
                 if (success || currentAttempt() && dao.getById(taskId)?.state == "CANCELED") staging.parentFile?.deleteRecursively()
-                dao.telemetry(taskId, 0, -1, completedBytes, -1)
+                dao.getById(taskId)?.let { latest ->
+                    dao.telemetry(taskId, 0, -1, maxOf(completedBytes, latest.transferredBytes),
+                        if (success) completedBytes else latest.transferTotalBytes)
+                }
             }
         }
     }

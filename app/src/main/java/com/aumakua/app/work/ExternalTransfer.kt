@@ -49,10 +49,16 @@ object ExternalTransfer {
             checkOwnership()
             check(staging.isDirectory || staging.mkdirs())
             val all = ExternalEngine.metadata(context, link, payload.optBoolean("pinterest_rss"))
-            if (all.firstOrNull()?.collectionId != null) zip = true
-            val media = if (selected.isEmpty()) all else all.filter { it.id in selected }
+            var media = if (selected.isEmpty()) all else all.filter { it.id in selected }
             if (media.isEmpty() || selected.isNotEmpty() && media.map { it.id }.toSet() != selected)
                 throw AppError.ExternalAccessBlocked("selected-media-changed")
+            if (!zip && media.size > 1) {
+                DownloadLauncher.splitTask(container, taskId, media.map { item ->
+                    JSONObject(payload.toString()).put("selected_ids", org.json.JSONArray(listOf(item.id)))
+                        .put("zip", false).toString()
+                }, com.aumakua.app.core.SettingsRepository.Quality.HIGHEST, true)
+                media = media.take(1)
+            }
             if (media.any { it.isVideo && choice(it)?.let { edge -> edge !in it.resolutions(1) } == true })
                 throw AppError.ExternalAccessBlocked("selected-quality-no-longer-available")
             dao.updateTotal(taskId, media.size)

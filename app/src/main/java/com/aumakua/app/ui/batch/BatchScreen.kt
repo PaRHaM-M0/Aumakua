@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Unit) {
+fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Unit, onOpenProfile: (String) -> Unit = {}) {
     val vm: BatchViewModel = viewModel(factory = BatchViewModel.factory(container))
     val state by vm.state.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
@@ -90,10 +90,8 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                     }
                     if (!state.busy && state.scanned < state.total) Text(stringResource(R.string.batch_scan_partial, state.scanned, state.total))
                     if (allKeys.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { selected = allKeys }) { Text(stringResource(R.string.select_all)) }
-                            TextButton(onClick = { selected = emptySet() }) { Text(stringResource(R.string.clear_selection)) }
-                        }
+                        com.aumakua.app.ui.components.SelectionActions({ selected = allKeys },
+                            { selected = emptySet() }, selected.isNotEmpty())
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(zip, { zip = it }); Text(stringResource(R.string.browser_zip))
                         }
@@ -123,7 +121,7 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                                 if (details) DetailsContent(post, container.settings, context.resources.configuration.locales[0],
                                     { caption -> (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                                         .setPrimaryClip(ClipData.newPlainText("caption", caption)) },
-                                    { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } })
+                                    { url -> runCatching { com.aumakua.app.ui.components.ExternalLinks.open(context, url) } }, onOpenProfile = onOpenProfile)
                             }
                         }
                     }

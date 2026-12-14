@@ -207,7 +207,7 @@ fun AumakuaAppUi(
             }
             composable("batch") {
                 com.aumakua.app.ui.batch.BatchScreen(container, onBack = { navController.popBackStack() },
-                    onQueued = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } })
+                    onQueued = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } }, onOpenProfile = ::search)
             }
             composable("collections") {
                 BrowserScreen(container, null, onBack = { navController.popBackStack() },

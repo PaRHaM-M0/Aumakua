@@ -8,6 +8,10 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Legacy write permission is not used: downloads go through MediaStore. -->
 
+    <queries>
+        <package android:name="com.instagram.android" />
+    </queries>
+
     <application
         android:extractNativeLibs="true"
         android:name=".AumakuaApp"

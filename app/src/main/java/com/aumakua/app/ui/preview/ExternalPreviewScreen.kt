@@ -116,10 +116,8 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                 com.aumakua.app.ui.components.ReloadButton(busy, { ExternalEngine.invalidateMetadata(); retry++ })
             } }
             if (media.isNotEmpty()) item {
-                Row {
-                    TextButton(onClick = { selected = media.map { it.id }.toSet() }) { Text(stringResource(R.string.select_all)) }
-                    TextButton(onClick = { selected = emptySet() }, enabled = selected.isNotEmpty()) { Text(stringResource(R.string.clear_selection)) }
-                }
+                com.aumakua.app.ui.components.SelectionActions({ selected = media.map { it.id }.toSet() },
+                    { selected = emptySet() }, selected.isNotEmpty())
                 media.firstOrNull()?.collectionName?.let { Text(stringResource(R.string.pinterest_board_title, it)) }
                 Text(stringResource(R.string.external_quality_note), style = MaterialTheme.typography.bodySmall)
             }

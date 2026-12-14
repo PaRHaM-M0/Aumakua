@@ -1,5 +1,6 @@
 package com.aumakua.app.work
 
+import androidx.room.withTransaction
 import android.content.Context
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
@@ -44,6 +45,17 @@ object DownloadLauncher {
     }
 
     suspend fun launch(container: AppContainer, request: Request): Long {
+        if (request.mode == DownloadWorker.MODE_FILES) {
+            val units = com.aumakua.app.engine.DownloadUnits.posts(request.posts)
+            if (units.size > 1) {
+                var firstId = -1L
+                units.forEachIndexed { index, post ->
+                    val id = launch(container, request.copy(posts = listOf(post), title = "${request.title} · ${index + 1}/${units.size}"))
+                    if (firstId == -1L) firstId = id
+                }
+                return firstId
+            }
+        }
         val owners = request.posts.groupBy { com.aumakua.app.engine.StoragePaths.owner(it.ownerUsername) }
         if (request.mode == DownloadWorker.MODE_ZIP && owners.size > 1) {
             var firstId = -1L
@@ -89,6 +101,22 @@ object DownloadLauncher {
     suspend fun launchExternal(container: AppContainer, url: String, title: String, selected: Set<String>,
                                choices: Map<String, Int>, zip: Boolean, rssPhotos: Boolean = false): Long {
         require(com.aumakua.app.engine.ServiceLinks.parse(url) != null)
+        if (!zip && selected.size != 1) {
+            val link = com.aumakua.app.engine.ServiceLinks.parse(url)!!
+            val all = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.aumakua.app.engine.ExternalEngine.metadata(container.appContext, link, rssPhotos)
+            }
+            val media = if (selected.isEmpty()) all else all.filter { it.id in selected }
+            require(media.isNotEmpty() && (selected.isEmpty() || media.map { it.id }.toSet() == selected))
+            if (media.size > 1) {
+                var firstId = -1L
+                media.forEachIndexed { index, item ->
+                    val id = launchExternal(container, url, "$title · ${index + 1}/${media.size}", setOf(item.id), choices, false, rssPhotos)
+                    if (firstId == -1L) firstId = id
+                }
+                return firstId
+            }
+        }
         val body = org.json.JSONObject().put("external_url", url).put("selected_ids", JSONArray(selected.toList()))
             .put("choices", org.json.JSONObject(choices)).put("zip", zip).put("pinterest_rss", rssPhotos)
         val payload = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -100,6 +128,47 @@ object DownloadLauncher {
             outputPath = null, createdAt = System.currentTimeMillis(), finishedAt = null, payload = payload, mode = mode))
         enqueue(container.appContext, id, mode, SettingsRepository.Quality.HIGHEST, true)
         return id
+    }
+
+    /** Expand legacy/batch tasks without a fake parent download or a shared retry payload. */
+    internal suspend fun isolateFiles(container: AppContainer, taskId: Long, posts: List<PostInfo>,
+                                      quality: SettingsRepository.Quality, notify: Boolean): List<PostInfo> {
+        val units = com.aumakua.app.engine.DownloadUnits.posts(posts)
+        if (units.size <= 1) return units
+        val first = listOf(units.first())
+        splitTask(container, taskId, units.map { JSONArray(listOf(it.toJson())).toString() }, quality, notify)
+
+        return first
+    }
+
+    /** Persist all retry payloads and task rows atomically before scheduling any child. */
+    internal suspend fun splitTask(container: AppContainer, taskId: Long, bodies: List<String>,
+                                   quality: SettingsRepository.Quality, notify: Boolean) {
+        require(bodies.size > 1)
+        val directory = java.io.File(container.appContext.filesDir, "download_payloads")
+        val payloads = mutableListOf<String>()
+        val ids = mutableListOf<Long>()
+        var committed = false
+        try {
+            bodies.forEach { payloads.add(com.aumakua.app.engine.DownloadPayloads.save(directory, it)) }
+            container.db.withTransaction {
+                val dao = container.db.downloadDao()
+                val task = checkNotNull(dao.getById(taskId))
+                check(task.state == "RUNNING") { "Task no longer running" }
+                dao.update(task.copy(payload = payloads.first(), totalItems = 1,
+                    title = "${task.title} · 1/${bodies.size}"))
+                payloads.drop(1).forEachIndexed { index, payload ->
+                    ids.add(dao.insert(task.copy(id = 0, payload = payload, totalItems = 1,
+                        title = "${task.title} · ${index + 2}/${bodies.size}", state = "QUEUED",
+                        progress = 0, doneItems = 0, outputPath = null, finishedAt = null,
+                        errorKey = null, errorDetail = null)))
+                }
+            }
+            committed = true
+            ids.forEach { enqueue(container.appContext, it, DownloadWorker.MODE_FILES, quality, notify) }
+        } finally {
+            if (!committed) payloads.forEach { com.aumakua.app.engine.DownloadPayloads.delete(directory, it) }
+        }
     }
 
     /** Durable serial queue: every URL has an independent cancel/retry/status row. */

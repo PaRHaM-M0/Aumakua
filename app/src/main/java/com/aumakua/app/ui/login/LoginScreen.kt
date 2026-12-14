@@ -287,6 +287,7 @@ fun LoginScreen(
                 InstagramLoginWebView(
                     desktopMode = desktopMode,
                     onBlank = { pageBlank = true; pageBusy = false },
+                    onReady = { pageBlank = false; pageError = false; pageBusy = false },
                     onLoading = { pageBusy = it; if (it) { pageError = false; pageBlank = false } },
                     onError = { pageError = true; pageBusy = false },
                     onSessionDetected = { vm.onCookiesDetected(it) },
@@ -310,23 +311,31 @@ internal fun InstagramLoginWebView(
     onSessionDetected: (WebView) -> Unit,
     onViewCreated: (WebView?) -> Unit,
     modifier: Modifier = Modifier,
+    onReady: () -> Unit = {},
 ) {
+    val readyCallback by androidx.compose.runtime.rememberUpdatedState(onReady)
     val currentOnDetected by androidx.compose.runtime.rememberUpdatedState(onSessionDetected)
     var webView by remember { mutableStateOf<WebView?>(null) }
     var navigating by remember { mutableStateOf(true) }
     val loadingCallback by androidx.compose.runtime.rememberUpdatedState(onLoading)
     val errorCallback by androidx.compose.runtime.rememberUpdatedState(onError)
     val blankCallback by androidx.compose.runtime.rememberUpdatedState(onBlank)
-    LaunchedEffect(webView, navigating) {
+    LaunchedEffect(webView) {
         val view = webView ?: return@LaunchedEffect
-        if (!navigating) {
-            // DOM can mount after onPageFinished/progress=100. Give it time,
-            // then surface a blank shell instead of silently enabling Continue.
-            kotlinx.coroutines.delay(12_000)
-            if (view.url?.toHttpUrlOrNull()?.host == "www.instagram.com" &&
-                LoginPageInspector.inspect(view)?.blank == true &&
-                !com.aumakua.app.engine.LoginCookies.ready(com.aumakua.app.engine.LoginCookies.parse(
-                    CookieManager.getInstance().getCookie("https://www.instagram.com/").orEmpty()))) blankCallback()
+        // Progress=100 can be a permanently blank React shell. Inspect actual controls
+        // even if page-finished never arrives; never reload a credential form automatically.
+        repeat(10) { attempt ->
+            kotlinx.coroutines.delay(3_000)
+            val origin = view.url?.toHttpUrlOrNull()
+            if (origin?.host != "www.instagram.com") return@repeat
+            val snapshot = kotlinx.coroutines.withTimeoutOrNull(1500) { LoginPageInspector.inspect(view) }
+            val sessionReady = com.aumakua.app.engine.LoginCookies.ready(com.aumakua.app.engine.LoginCookies.parse(
+                CookieManager.getInstance().getCookie("https://www.instagram.com/").orEmpty()))
+            if (snapshot?.formReady == true || sessionReady) {
+                navigating = false; loadingCallback(false); readyCallback()
+                return@LaunchedEffect
+            }
+            if (attempt >= 4 && (snapshot?.visibleFrames ?: 0) == 0) blankCallback()
         }
     }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle

@@ -65,7 +65,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     ExternalTransfer.run(this@DownloadWorker, container, taskId,
                         JSONObject().put("external_url", value.getString("batch_url")), ::currentAttempt)
                 else -> {
-                    val posts = if (value is JSONObject && value.has("batch_url")) {
+                    var posts = if (value is JSONObject && value.has("batch_url")) {
                         if (container.settings.publicRetryAfterAt > System.currentTimeMillis()) {
                             dao.updateProgress(taskId, "QUEUED", task.progress, task.doneItems)
                             return@coroutineScope Result.retry()
@@ -73,6 +73,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                         BatchResolver.resolve(container, value.getString("batch_url"))
                     } else (value as JSONArray).let { arr -> (0 until arr.length()).map { PostInfo.fromJson(arr.getJSONObject(it)) } }
                     if (posts.isEmpty()) throw AppError.NotFound
+                    if (mode == MODE_FILES) {
+                        posts = DownloadLauncher.isolateFiles(container, taskId, posts, quality, inputData.getBoolean(KEY_NOTIFY, false))
+                        posts = posts.map { if (it.items.isEmpty()) container.sessionApi.resolveBrowserPost(it) else it }
+                        posts = DownloadLauncher.isolateFiles(container, taskId, posts, quality, inputData.getBoolean(KEY_NOTIFY, false))
+                    }
                     InstagramTransfer.run(this@DownloadWorker, container, taskId, posts, mode, quality, ::currentAttempt)
                 }
             }
@@ -96,9 +101,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             withContext(NonCancellable) {
                 recordActiveTime()
                 if (currentAttempt()) {
-                    dao.telemetry(taskId, 0, -1, 0, -1)
+                    dao.getById(taskId)?.let { latest ->
+                        dao.telemetry(taskId, 0, -1, latest.transferredBytes, latest.transferTotalBytes)
+                    }
                     if (dao.getById(taskId)?.state == "DONE")
-                        DownloadPayloads.delete(File(applicationContext.filesDir, "download_payloads"), task.payload)
+                        DownloadPayloads.delete(File(applicationContext.filesDir, "download_payloads"), dao.getById(taskId)?.payload)
                     if (dao.getById(taskId)?.state in setOf("CANCELED", "DONE"))
                         File(applicationContext.filesDir, "transfer_staging/$taskId").deleteRecursively()
                 }

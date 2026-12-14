@@ -317,9 +317,9 @@ private fun TaskCard(
                         else "—", Modifier.weight(1f).testTag("download-average-${task.id}"))
                 }
             }
-            if (task.transferredBytes > 0) Text(
-                size(task.transferredBytes) + if (task.state == "RUNNING" && task.transferTotalBytes >= task.transferredBytes && task.transferTotalBytes > 0)
-                    " / ${size(task.transferTotalBytes)}" else "",
+            if (task.transferredBytes > 0 || task.state in setOf("RUNNING", "PAUSED")) Text(
+                size(task.transferredBytes) + if (task.transferTotalBytes >= task.transferredBytes && task.transferTotalBytes > 0)
+                    " / ${size(task.transferTotalBytes)}" else if (task.state in setOf("RUNNING", "PAUSED")) " / —" else "",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             if (task.state == "FAILED") {

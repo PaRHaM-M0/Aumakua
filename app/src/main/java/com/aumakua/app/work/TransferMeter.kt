@@ -18,6 +18,7 @@ class TransferMeter(private val dao: DownloadDao, private val taskId: Long,
         if (lastTime < 0 || bytes < lastBytes || overall < lastFraction) {
             lastTime = time; lastBytes = bytes; lastFraction = overall
             speed = 0.0; rate = 0.0
+            runBlocking { dao.telemetry(taskId, 0, -1, bytes, total) }
             return
         }
         val elapsed = time - lastTime

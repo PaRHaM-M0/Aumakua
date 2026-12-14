@@ -218,16 +218,9 @@ fun ArchiveScreen(container: AppContainer) {
                 },
                 actions = {
                     if (selectionMode) {
-                        IconButton(onClick = {
-                            selected =
-                                if (selected.size == items.size) emptySet()
-                                else items.map { it.id }.toSet()
-                        }) {
-                            Icon(
-                                Icons.Default.CheckCircle,
-                                contentDescription = stringResource(R.string.select_all),
-                            )
-                        }
+                        com.aumakua.app.ui.components.SelectionActions(
+                            { selected = items.map { it.id }.toSet() }, { selected = emptySet() },
+                            selected.isNotEmpty(), modifier = Modifier.width(96.dp))
                         IconButton(onClick = { confirmDelete = true }) {
                             Icon(
                                 Icons.Default.Delete,

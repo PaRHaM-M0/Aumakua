@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
-    modifier: Modifier = Modifier, enqueue: (suspend (PostInfo) -> Unit)? = null) {
+    modifier: Modifier = Modifier, label: String? = null, enqueue: (suspend (PostInfo) -> Unit)? = null) {
     if (thumbnail == null) return
     val scope = rememberCoroutineScope()
     var queueing by remember(thumbnail.mediaId, thumbnail.thumbUrl) { mutableStateOf(false) }
@@ -77,7 +77,7 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
             catch (_: Exception) { failed = true }
             finally { queueing = false }
         }
-    }) { Text(stringResource(if (failed || task?.state == "FAILED") R.string.retry else R.string.download_thumbnail),
+    }) { Text(stringResource(if (failed || task?.state == "FAILED") R.string.retry else R.string.download_thumbnail).let { if (!failed && task?.state != "FAILED") label ?: it else it },
         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         style = MaterialTheme.typography.labelSmall) }
 }

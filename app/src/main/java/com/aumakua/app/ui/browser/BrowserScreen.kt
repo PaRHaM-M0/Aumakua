@@ -207,7 +207,7 @@ fun BrowserScreen(
                 DownloadLauncher.launch(container, DownloadLauncher.Request(
                     posts = withContext(Dispatchers.IO) {
                         media.map { post -> if (post.mediaId?.startsWith("avatar:") == true && profile != null)
-                            container.sessionApi.avatarMedia(profile!!) else container.sessionApi.resolveBrowserPost(post) }.map { post -> post.copy(items = post.items.map { item ->
+                            container.sessionApi.avatarMedia(profile!!) else post }.map { post -> post.copy(items = post.items.map { item ->
                             val edge = qualityChoices[key(post, item.index)] ?: 0
                             if (!item.isVideo || edge == 0) item else item.copy(videoVariants = item.videoVariants.filter { v ->
                                 (if (v.width > 0 && v.height > 0) minOf(v.width, v.height) else maxOf(v.width, v.height)) == edge
@@ -314,11 +314,11 @@ fun BrowserScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(p.fullName ?: p.username, style = MaterialTheme.typography.headlineSmall)
                                 Text("@${p.username}", style = MaterialTheme.typography.titleMedium)
+                                if (p.privacyKnown) Text(if (p.isPrivate) "private" else "public",
+                                    modifier = Modifier.testTag("profile-privacy"), style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        Text(stringResource(if (!p.privacyKnown) R.string.profile_public_metadata_only
-                            else if (p.isPrivate) R.string.profile_private_route else R.string.profile_guest_route),
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             listOf(p.mediaCount to R.string.profile_posts, p.followerCount to R.string.profile_followers,
                                 p.followingCount to R.string.profile_following).forEach { (value, label) ->
@@ -330,17 +330,16 @@ fun BrowserScreen(
                                 }
                             }
                         }
-                        if (!p.isPrivate) Text(
-                            if (container.publicAccountMode()) stringResource(R.string.account_access_active, container.session.username().orEmpty())
-                            else stringResource(R.string.account_access_guest), style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary)
-                        if (p.isPrivate) Text(stringResource(if (p.privacyKnown) R.string.profile_private else R.string.profile_public_metadata_only), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedButton(onClick = {
-                            download(listOf(com.aumakua.app.engine.ProfileMedia.avatar(p)), false)
-                        }, enabled = !busy && p.avatarUrl != null) { Text(stringResource(R.string.profile_download_avatar)) }
                         Text(p.biography)
                         if (p.externalUrl.isNotBlank()) Text(p.externalUrl, color = MaterialTheme.colorScheme.primary)
-                        if (!p.isPrivate) Button(onClick = { onMonitor(p.username) }) { Text(stringResource(R.string.watch_start)) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (!p.isPrivate) Button(onClick = { onMonitor(p.username) }, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.watch_start), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
+                            com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
+                                com.aumakua.app.engine.ProfileMedia.avatar(p).takeIf { p.avatarUrl != null },
+                                modifier = Modifier.weight(1f), label = stringResource(R.string.download_short))
+                        }
                     }
                 }
 
@@ -349,11 +348,13 @@ fun BrowserScreen(
             if (username != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("posts" to R.string.watch_posts, "stories" to R.string.watch_stories,
                         "highlights" to R.string.watch_highlights).forEach { (key, label) ->
-                        FilterChip(modifier = Modifier.testTag("profile-category-$key"), selected = tab == key, onClick = { fetch(key) }, enabled = !busy,
-                            label = { Text(stringResource(label)) })
+                        FilterChip(modifier = Modifier.weight(1f).testTag("profile-category-$key"), selected = tab == key, onClick = { fetch(key) }, enabled = !busy,
+                            label = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text(stringResource(label), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            } })
                     }
                 }
 
@@ -420,13 +421,18 @@ fun BrowserScreen(
 
                 }
 }
-            itemsIndexed(highlights, key = { _, h -> h.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { _, highlight ->
+            itemsIndexed(highlights, key = { _, h -> h.id }) { _, highlight ->
                 Card(Modifier.testTag("profile-highlight-tile").fillMaxWidth().clickable(enabled = !busy) {
                     collectionId = highlight.id; fetch("highlight", highlight.id)
-                }) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AsyncImage(highlight.coverUrl, null, Modifier.size(56.dp))
-                        Text(highlight.title, Modifier.padding(12.dp))
+                }, shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AsyncImage(highlight.coverUrl, highlight.title, Modifier.fillMaxWidth().aspectRatio(1f)
+                            .clip(androidx.compose.foundation.shape.CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
+                        Text(highlight.title, Modifier.fillMaxWidth().heightIn(min = 36.dp), maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -435,9 +441,8 @@ fun BrowserScreen(
 
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.browser_count, posts.size), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { selected = if (selected.size == posts.size) emptySet() else posts.indices.toSet() }) {
-                    Text(stringResource(R.string.browser_select_all))
-                }
+                com.aumakua.app.ui.components.SelectionActions(
+                    { selected = posts.indices.toSet() }, { selected = emptySet() }, selected.isNotEmpty(), enabled = !busy)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { download(posts.filterIndexed { i, _ -> selected.isEmpty() || i in selected }, true) },
                         enabled = posts.isNotEmpty() && !busy) { Text(stringResource(R.string.browser_zip)) }

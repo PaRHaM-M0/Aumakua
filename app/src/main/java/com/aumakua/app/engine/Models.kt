@@ -48,6 +48,8 @@ data class PostInfo(
     val items: List<MediaItem>,
     val thumbUrl: String?,
     val previewUrls: List<String> = emptyList(),
+    /** Original resolved collection size, retained when an independent task owns one item. */
+    val sourceItemCount: Int = 0,
 ) {
     fun toJson(): org.json.JSONObject = org.json.JSONObject().apply {
         putOpt("mediaId", mediaId)
@@ -69,6 +71,7 @@ data class PostInfo(
         )
         put("hashtags", org.json.JSONArray(hashtags))
         putOpt("thumbUrl", thumbUrl)
+        put("sourceItemCount", sourceItemCount)
         put("previewUrls", org.json.JSONArray(previewUrls))
         put(
             "items",
@@ -151,6 +154,7 @@ data class PostInfo(
                 },
                 hashtags = (0 until hashArr.length()).map { hashArr.getString(it) },
                 items = items,
+                sourceItemCount = o.optInt("sourceItemCount", 0),
                 thumbUrl = str("thumbUrl"),
                 previewUrls = o.optJSONArray("previewUrls")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
             )

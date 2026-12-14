@@ -42,11 +42,17 @@ fun PageReloadEffect(busy: Boolean, onReload: () -> Unit) {
 fun PageReloadHost(route: Any?, content: @Composable () -> Unit) {
     val state = remember(route) { PageReloadState() }
     CompositionLocalProvider(LocalPageReload provides state) {
-        PullToRefreshBox(isRefreshing = state.busy, onRefresh = { if (!state.busy) state.reload?.invoke() },
+        var pullRequested by remember(route) { mutableStateOf(false) }
+        LaunchedEffect(pullRequested, state.busy) {
+            if (pullRequested && !state.busy) {
+                kotlinx.coroutines.delay(250)
+                if (!state.busy) pullRequested = false
+            }
+        }
+        PullToRefreshBox(isRefreshing = pullRequested && state.busy,
+            onRefresh = { if (!state.busy && state.reload != null) { pullRequested = true; state.reload?.invoke() } },
             modifier = Modifier.fillMaxSize()) {
             content()
-            if (state.owner != null) ReloadButton(state.busy, { state.reload?.invoke() },
-                Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 96.dp))
         }
     }
 }

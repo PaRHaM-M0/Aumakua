@@ -53,7 +53,7 @@
     <string name="preview_received">Received: %1$s</string>
     <string name="preview_post_id">Post ID: %1$s</string>
     <string name="preview_open_page">Open profile</string>
-    <string name="preview_open_post">Open post</string>
+    <string name="preview_open_post">Open Instagram</string>
     <string name="preview_likes">Likes: %1$s</string>
     <string name="preview_comments">Comments: %1$s</string>
     <string name="preview_location">Location: %1$s</string>
@@ -377,4 +377,5 @@
     <string name="login_mobile_page">Try mobile page</string>
     <string name="anonymous_stories_notice">Public stories via insta-stories-viewer.com (third-party service). Sends this username, never your Instagram login. Highlights are not supported by this route.</string>
     <string name="anonymous_story_identity_unavailable">This public service supplies current story files but not their original Instagram IDs. The exact linked story cannot be verified. You can browse the current public stories instead.</string>
+    <string name="download_short">Download</string>
 </resources>

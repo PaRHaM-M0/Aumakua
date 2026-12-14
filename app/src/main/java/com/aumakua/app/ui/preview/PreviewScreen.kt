@@ -179,6 +179,7 @@ fun PreviewScreen(
                     modifier = Modifier.padding(top = 48.dp),
                 )
 
+                    com.aumakua.app.ui.components.ReloadButton(onClick = { vm.load(force = true) })
                     if (!container.session.isLoggedIn() && (s.error == AppError.LoginRequired || s.error == AppError.Challenge)) {
                         Button(onClick = onOpenLogin) { Text(stringResource(R.string.login_button)) }
                     } else if (container.session.isLoggedIn() && !container.publicAccountMode()) {
@@ -232,11 +233,10 @@ fun PreviewScreen(
                         cm.setPrimaryClip(ClipData.newPlainText("caption", caption))
                         scope.launch { snackbar.showSnackbar(copiedLabel) }
                     },
+                    onOpenProfile = onSearch,
                     onOpenUrl = { u ->
                         runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u)),
-                            )
+                            com.aumakua.app.ui.components.ExternalLinks.open(context, u)
                         }
                     },
                     onDownload = {
@@ -276,6 +276,7 @@ private fun LoadedContent(
     onToggleDetails: () -> Unit,
     onCopyCaption: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
+    onOpenProfile: (String) -> Unit,
     onDownload: () -> Unit,
 ) {
     val settings = container.settings
@@ -290,26 +291,7 @@ private fun LoadedContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (requestedItemUnavailable) Text(stringResource(R.string.preview_linked_item_unavailable), color = MaterialTheme.colorScheme.error)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onSelectAll) { Text(stringResource(R.string.select_all)) }
-                TextButton(onClearSelection, enabled = selected.isNotEmpty()) { Text(stringResource(R.string.clear_selection)) }
-            }
-            if (selectionMode) {
-                Text(
-                    stringResource(R.string.preview_selected_count, selected.size),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            } else {
-                Text(
-                    stringResource(R.string.preview_select_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-
+            com.aumakua.app.ui.components.SelectionActions(onSelectAll, onClearSelection, selected.isNotEmpty())
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier
@@ -404,6 +386,12 @@ private fun LoadedContent(
                 }
             }
 
+            if (post.ownerUsername.isNotBlank()) TextButton(
+                onClick = { onOpenUrl("https://www.instagram.com/${post.ownerUsername}/") },
+                modifier = Modifier.align(Alignment.CenterHorizontally).testTag("preview-instagram-owner")) {
+                Text("@${post.ownerUsername}")
+            }
+
             // ---- Details (expandable) ----
             Surface(
                 shape = RoundedCornerShape(12.dp),
@@ -435,6 +423,8 @@ private fun LoadedContent(
                             locale = locale,
                             onCopyCaption = onCopyCaption,
                             onOpenUrl = onOpenUrl,
+                            onOpenProfile = onOpenProfile,
+                            showHeading = false,
                             extraActions = { actionModifier -> com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
                                 com.aumakua.app.engine.ThumbnailMedia.from(post), modifier = actionModifier) },
                         )
@@ -445,7 +435,7 @@ private fun LoadedContent(
         }
 
         // ---- Bottom action bar ----
-        Surface(tonalElevation = 3.dp) {
+        Surface(color = Color.Transparent, tonalElevation = 0.dp) {
             Column(Modifier.padding(12.dp)) {
                 if (post.items.size > 1) {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -488,6 +478,8 @@ internal fun DetailsContent(
     locale: Locale,
     onCopyCaption: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
+    onOpenProfile: (String) -> Unit = {},
+    showHeading: Boolean = true,
     extraActions: @Composable (Modifier) -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -495,7 +487,7 @@ internal fun DetailsContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
+            if (showHeading) Text(
                 stringResource(R.string.preview_details),
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.weight(1f),
@@ -530,10 +522,9 @@ internal fun DetailsContent(
         )
         post.mediaId?.let { DetailRow(stringResource(R.string.preview_post_id, it)) }
 
-        if (post.ownerUsername.isNotBlank()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { onOpenUrl(post.ownerUrl) }, modifier = Modifier.weight(1f).testTag("details-account-action"),
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+                if (post.ownerUsername.isNotBlank()) OutlinedButton(onClick = { onOpenProfile(post.ownerUsername) }, modifier = Modifier.weight(1f).testTag("details-account-action"),
                     contentPadding = PaddingValues(horizontal = 4.dp)) {
                     Text("@${post.ownerUsername}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelSmall)
@@ -546,9 +537,6 @@ internal fun DetailsContent(
                     }
                 }
                 extraActions(Modifier.weight(1f))
-            }
-        } else {
-            extraActions(Modifier)
         }
 
         if (settings.showStats) {

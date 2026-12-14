@@ -55,6 +55,13 @@ class ArchiveRepository(private val db: AppDatabase) {
         if (!autoMetadata) return
         val id = post.mediaId ?: post.shortcode ?: post.permalink
         if (id.isBlank()) return
+        db.withTransaction {
+        val previous = db.archiveDao().getById(id)
+        val oldPaths = previous?.localPaths?.let { text ->
+            val array = JSONArray(text)
+            (0 until array.length()).map { array.getString(it) }
+        }.orEmpty()
+        val combinedPaths = (oldPaths + localPaths).distinct()
         db.archiveDao().upsert(
             ArchiveEntity(
                 id = id,
@@ -72,11 +79,12 @@ class ArchiveRepository(private val db: AppDatabase) {
                 location = post.location,
                 taggedUsers = JSONArray(post.taggedUsers.map { it.username }).toString(),
                 hashtags = JSONArray(post.hashtags).toString(),
-                itemCount = post.items.size,
+                itemCount = maxOf(post.items.size, post.sourceItemCount, previous?.itemCount ?: 0),
                 thumbUrl = post.thumbUrl,
-                localPaths = JSONArray(localPaths).toString(),
+                localPaths = JSONArray(combinedPaths).toString(),
             ),
         )
+        }
     }
 
     /** Full JSON export of the archive (for manual backup). */
