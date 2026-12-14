@@ -11,7 +11,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
-from exact_story_link_probe import NoRedirect, TARGET
+from exact_story_link_probe import TARGET
+from public_probe_redirect import PublicPageRedirect
 from anonymous_story_browser_probe import media_probe
 
 BASE = 'https://indown.io'
@@ -44,7 +45,7 @@ def identity(url):
 
 def main():
     result = {'sample': 'indown-exact-nealsoltani', 'account_login_verified': False}
-    opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    opener = urllib.request.build_opener(PublicPageRedirect("indown.io"), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
     def request(path, fields=None):
         headers = {'User-Agent': 'Mozilla/5.0', 'Origin': BASE, 'Referer': BASE + '/reels/', 'Accept': 'text/html'}
         if fields is not None: headers['Content-Type'] = 'application/x-www-form-urlencoded'

@@ -9,7 +9,8 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from exact_story_link_probe import NoRedirect, TARGET
+from exact_story_link_probe import TARGET
+from public_probe_redirect import PublicPageRedirect
 from anonymous_story_browser_probe import media_probe
 
 BASE = 'https://instasupersave.com'
@@ -18,7 +19,7 @@ BASE = 'https://instasupersave.com'
 def main():
     result = {'sample': 'supersave-exact-nealsoltani', 'account_login_verified': False}
     jar = http.cookiejar.CookieJar()
-    opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(jar))
+    opener = urllib.request.build_opener(PublicPageRedirect("instasupersave.com"), urllib.request.HTTPCookieProcessor(jar))
     def request(path, payload=None, csrf=None):
         headers = {'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json,text/html', 'Origin': BASE, 'Referer': BASE + '/en/instagram-stories/'}
         if csrf: headers['X-XSRF-TOKEN'] = csrf
