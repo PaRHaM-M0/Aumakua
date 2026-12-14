@@ -63,6 +63,18 @@ if os.environ.get('LIVE_LOGIN_FORM') == 'true':
         print('::error title=Official Android login form::Required production WebView form test missing, skipped or failed')
         raise SystemExit(1)
     print('::notice title=Official Android login form::Visible official username and password controls in production WebView; this is not account authentication proof')
+if os.environ.get('LIVE_REPORTED') == 'true':
+    cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
+             if case.get('name') == 'newlyReportedNazaninListsExactStoryAndSharedHighlightAndTransfersImage']
+    if len(cases) != 1 or any(cases[0].find(tag) is not None for tag in ('failure','error','skipped')):
+        print('::error title=Reported nazanin Android acceptance::Exact story/listing/transfer test missing, skipped or failed')
+        raise SystemExit(1)
+    print('::notice title=Reported nazanin Android acceptance::Verified public identity, profile story/highlight listings, named highlight, exact story preview and complete Android-decodable image transfer; skipped=False failures=0')
+for classname in ('FavoritesAndCapsuleTest', 'BrowserLoginVerifierTest', 'LoginCaptureIntegrationTest'):
+    cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
+             if case.get('classname') == 'com.aumakua.app.' + classname]
+    if cases and all(not any(c.find(tag) is not None for tag in ('failure','error','skipped')) for c in cases):
+        print(f'::notice title=Focused offline regression::{classname}: tests={len(cases)} failures=0 skipped=0; synthetic fixtures, not real-account authentication')
 if os.environ.get('LIVE_ANONYMOUS') == 'true':
     expected = {
         'profileButtonsFetchStoriesThenHighlightsThenOpenCollectionWithoutLogin',
@@ -71,7 +83,7 @@ if os.environ.get('LIVE_ANONYMOUS') == 'true':
         'reportedExactNealsoltaniStoryLoadsWithoutSubstitutionAndTransfersMedia',
     }
     cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
-             if case.get('classname') == 'com.aumakua.app.PublicCollectionsUiLiveTest']
+             if case.get('classname') == 'com.aumakua.app.PublicCollectionsUiLiveTest' and case.get('name') in expected]
     names = {case.get('name') for case in cases}
     passed = names == expected and len(cases) == len(expected) and all(
         not any(case.find(tag) is not None for tag in ('failure', 'error', 'skipped')) for case in cases)
