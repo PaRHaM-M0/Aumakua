@@ -57,6 +57,7 @@ def main():
         ('fabula-tray', 'https://api-ig.storiesig.info/api/highlights/1428711664', None),
         ('snapinsta-profile', 'https://snapinsta.im/process', {'url': 'realrudyreyes', 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
         ('snapinsta-exact-story', 'https://snapinsta.im/process', {'url': STORY, 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
+        ('snapinsta-direct-highlight', 'https://snapinsta.im/process', {'url': HIGHLIGHT, 'scope': 'storyDownloader', 'locale': 'en', 'viewerVersion': 'profile-r3'}),
         ('saveig-highlight', 'https://saveig.app/api/ajaxSearch', {'q': HIGHLIGHT, 't': 'media', 'lang': 'en'}),
         ('instanon-page', 'https://www.insta-stories.com/en/realrudyreyes', None),
         ('snapinsta-page', 'https://snapinsta.im/', None),
