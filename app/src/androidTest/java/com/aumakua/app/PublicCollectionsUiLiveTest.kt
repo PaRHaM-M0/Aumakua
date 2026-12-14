@@ -72,6 +72,69 @@ class PublicCollectionsUiLiveTest {
         }
     }
 
+    @Test fun reportedSharedHighlightTransfersAllItemsThroughPreviewAndMediaStore() {
+        requireLive()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        assertFalse(container.session.isLoggedIn())
+        lateinit var model: PreviewViewModel
+        instrumentation.runOnMainSync {
+            model = PreviewViewModel(container, "https://www.instagram.com/s/aGlnaGxpZ2h0OjE3OTI0MDMzMTAwMTgyOTQ4?story_media_id=3970819258341071671_1428711664&gwpx=MThidXAybTlmZ2xmNw==")
+            model.load()
+        }
+        val result = runBlocking { withTimeout(120_000) { model.state.first { it !is PreviewViewModel.State.Loading } } }
+        assertTrue("Reported exact highlight failed: ${(result as? PreviewViewModel.State.Failed)?.error?.messageKey}", result is PreviewViewModel.State.Loaded)
+        val post = (result as PreviewViewModel.State.Loaded).post
+        assertEquals("Reported highlight snapshot incomplete", 28, post.items.size)
+        assertTrue(post.permalink.contains("17924033100182948"))
+        assertTrue("Provider has no original item IDs; do not falsely match selected ID", result.requestedItemUnavailable)
+        val directory = java.io.File(context.cacheDir, "reported-highlight-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+        val downloader = com.aumakua.app.engine.MediaDownloader(context)
+        val client = com.aumakua.app.engine.Http.client.newBuilder().followRedirects(false).followSslRedirects(false)
+            .addInterceptor { chain ->
+                assertNull("No account cookies on CDN requests", chain.request().header("Cookie"))
+                chain.proceed(chain.request())
+            }.build()
+        fun digest(input: java.io.InputStream): ByteArray = input.use { stream ->
+            val hash = java.security.MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(65536)
+            while (true) { val n = stream.read(buffer); if (n < 0) break; hash.update(buffer, 0, n) }
+            hash.digest()
+        }
+        try {
+            post.items.forEachIndexed { index, item ->
+                val url = if (item.isVideo) item.videoVariants.single().url else item.imageUrl!!
+                val extension = if (item.isVideo) "mp4" else "jpg"
+                val mime = if (item.isVideo) "video/mp4" else "image/jpeg"
+                val target = java.io.File(directory, "$index.$extension")
+                com.aumakua.app.engine.ResumableFile.download(client, url, target,
+                    headers = mapOf("Referer" to "https://www.instagram.com/"),
+                    acceptContentType = { it?.startsWith(if (item.isVideo) "video/" else "image/") == true },
+                    progress = { done, _ -> assertTrue("Bounded at 30MB per item", done <= 30_000_000) })
+                assertTrue(target.length() > 0)
+                if (item.isVideo) {
+                    val extractor = android.media.MediaExtractor()
+                    try {
+                        extractor.setDataSource(target.path)
+                        assertTrue((0 until extractor.trackCount).any { extractor.getTrackFormat(it).getString("mime").orEmpty().startsWith("video/") })
+                    } finally { extractor.release() }
+                } else {
+                    val bitmap = android.graphics.BitmapFactory.decodeFile(target.path)
+                    assertNotNull("Downloaded image does not decode", bitmap)
+                    assertTrue(bitmap.width > 0 && bitmap.height > 0)
+                    bitmap.recycle()
+                }
+                val (uri, output) = downloader.openOutput("reported-highlight-${java.util.UUID.randomUUID()}.$extension", mime, post.ownerUsername)
+                try {
+                    output.use { out -> target.inputStream().use { it.copyTo(out) } }
+                    downloader.commit(uri)
+                    assertArrayEquals(digest(target.inputStream()), digest(context.contentResolver.openInputStream(uri)!!))
+                } finally { downloader.discard(uri) }
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun directHighlightPreviewDoesNotStopAtLoginGate() {
         requireLive()
         val instrumentation = InstrumentationRegistry.getInstrumentation()

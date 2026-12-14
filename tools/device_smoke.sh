@@ -57,6 +57,7 @@ if os.environ.get('LIVE_ANONYMOUS') == 'true':
     expected = {
         'profileButtonsFetchStoriesThenHighlightsThenOpenCollectionWithoutLogin',
         'directHighlightPreviewDoesNotStopAtLoginGate',
+        'reportedSharedHighlightTransfersAllItemsThroughPreviewAndMediaStore',
     }
     cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
              if case.get('classname') == 'com.aumakua.app.PublicCollectionsUiLiveTest']
@@ -67,7 +68,7 @@ if os.environ.get('LIVE_ANONYMOUS') == 'true':
         print('::error title=Live collection UI acceptance::Required actual profile-button and preview tests missing, skipped or failed')
         raise SystemExit(1)
     # Emit before per-case notices: Actions caps notices per step, hiding later classes.
-    print('::notice title=Live collection UI acceptance::PublicCollectionsUiLiveTest: both actual profile-button and preview tests executed, skipped=False, failures=0')
+    print('::notice title=Live collection UI acceptance::PublicCollectionsUiLiveTest: all required profile/preview/reported-highlight transfer tests executed, skipped=False, failures=0')
 for report in reports:
     root = ET.parse(report).getroot()
     for case in root.iter('testcase'):
