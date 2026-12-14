@@ -42,6 +42,9 @@ class InstagramBrowserGatewayTest {
                     };
                     const nativeFetch=window.fetch;
                     window.fetch=async function(url,options){
+                        if(url.startsWith('/api/v1/feed/') || url.startsWith('/api/v1/fbsearch/') || url.startsWith('/api/v1/users/web_profile_info/')) {
+                            return new Response(JSON.stringify({path:url,credentials:options.credentials,headers:Object.keys(options.headers)}),{status:$status});
+                        }
                         if(url==='/api/graphql') {
                             const form=new URLSearchParams(options.body);
                             return new Response(JSON.stringify(${if (status == 429) "{errors:[{code:1675004}]}" else "{data:{doc:form.get('doc_id'),actor:form.get('av'),variables:JSON.parse(form.get('variables')),credentialKeys:Object.keys(options.headers)}}"}),{status:$status});
@@ -107,4 +110,19 @@ class InstagramBrowserGatewayTest {
         assertEquals(before, requests.get())
         assertNotNull(store.get())
     }
+    @Test fun readOnlyAccountRequestsStayInVerifiedBrowserWithoutGraphTokens() = fixture(optionalTokens = false, bootstrap = "absent") { gateway, _, _ ->
+        for (path in listOf("/api/v1/fbsearch/topsearch/?query=nasa", "/api/v1/feed/reels_tray/", "/api/v1/feed/user/123/?count=12", "/api/v1/users/web_profile_info/?username=sample")) {
+            val result = gateway.get(path)
+            assertEquals(path, result.getString("path"))
+            assertEquals("same-origin", result.getString("credentials"))
+            assertFalse(result.toString().contains("SYNTHETIC_ONLY"))
+        }
+    }
+    @Test fun arbitraryReadEndpointsAreRejectedBeforeBrowserCreation() = fixture { gateway, _, requests ->
+        for (path in listOf("https://evil.example/api/v1/feed/reels_tray/", "//evil.example/", "/api/v1/accounts/logout/", "/stories/sample/", "/api/v1/direct_v2/inbox/")) {
+            try { gateway.get(path); fail("Unreviewed account endpoint accepted") } catch (_: IllegalArgumentException) { }
+        }
+        assertEquals(0, requests.get())
+    }
+
 }

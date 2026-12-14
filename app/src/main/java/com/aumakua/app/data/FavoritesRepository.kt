@@ -19,17 +19,37 @@ class FavoritesRepository(context: Context) {
     enum class Sort { NEWEST, OLDEST, AZ, ZA }
     private val preferences = context.getSharedPreferences("favorite_profiles", Context.MODE_PRIVATE)
     private val mutable = MutableStateFlow(runCatching {
-        val saved = preferences.getString("document", null)
-        if (saved != null) decode(JSONObject(saved)) else decode(JSONObject().put("profiles", JSONArray(preferences.getString("profiles", "[]"))).put("categories", JSONArray()))
+        if (preferences.getInt("schema", 0) == 2) {
+            val categories = JSONArray(preferences.getString("categories", "[]"))
+            val profiles = JSONArray()
+            preferences.getStringSet("usernames", emptySet()).orEmpty().forEach { name ->
+                profiles.put(JSONObject(preferences.getString("profile:$name", null) ?: error("Missing profile")))
+            }
+            decode(JSONObject().put("profiles", profiles).put("categories", categories))
+        } else {
+            val saved = preferences.getString("document", null)
+            if (saved != null) decode(JSONObject(saved)) else decode(JSONObject().put("profiles", JSONArray(preferences.getString("profiles", "[]"))).put("categories", JSONArray()))
+        }
     }.getOrDefault(Snapshot(emptyList(), emptyList())))
     val state: StateFlow<Snapshot> = mutable
     private val profileFlow = MutableStateFlow(mutable.value.profiles)
     val profiles: StateFlow<List<Profile>> = profileFlow
 
     @Synchronized private fun publish(next: Snapshot) {
-        // apply publishes to SharedPreferences memory synchronously and flushes asynchronously.
-        // A single document keeps memberships/categories coherent on process recreation.
-        preferences.edit().putString("document", encode(next).toString()).apply()
+        // Persist only changed rows. Category assignment never serializes all profiles.
+        // apply updates preference memory immediately and queues disk work off the UI thread.
+        val old = mutable.value
+        val migrating = preferences.getInt("schema", 0) != 2
+        val oldByName = old.profiles.associateBy { it.username.lowercase(Locale.ROOT) }
+        val nextByName = next.profiles.associateBy { it.username.lowercase(Locale.ROOT) }
+        val editor = preferences.edit().putInt("schema", 2).remove("document").remove("profiles")
+        if (migrating || old.categories != next.categories)
+            editor.putString("categories", encode(Snapshot(emptyList(), next.categories)).getJSONArray("categories").toString())
+        if (migrating || oldByName.keys != nextByName.keys) editor.putStringSet("usernames", nextByName.keys.toSet())
+        for ((name, profile) in nextByName) if (migrating || oldByName[name] != profile)
+            editor.putString("profile:$name", encode(Snapshot(listOf(profile), emptyList())).getJSONArray("profiles").getJSONObject(0).toString())
+        for (name in oldByName.keys - nextByName.keys) editor.remove("profile:$name")
+        editor.apply()
         mutable.value = next
         profileFlow.value = next.profiles
     }
