@@ -27,8 +27,12 @@ for username,exact in [('maneliaygani','4051570549670178876'),('nazanin.aygani',
             root=json.loads(request('/mystorysaver-data/get-user-profile',{'userName':username},csrf))
             row.update(found=root.get('found'),private=root.get('isPrivate'))
             info=root.get('accountInfo') or {}
-        row['profile_keys']=sorted(info);row['owner_matches']=info.get('username','').lower()==username
-        if not row['owner_matches'] or info.get('isPrivate') is not False:raise ValueError('privacy-owner')
+        row['returned_username']=info.get('username');row['profile_keys']=sorted(info);row['owner_matches']=info.get('username','').lower()==username
+        if not row['owner_matches']:
+            root=json.loads(request('/mystorysaver-data/get-user-profile',{'userName':username},csrf))
+            info=root.get('accountInfo') or {}
+            row['lazy_returned_username']=info.get('username');row['lazy_found']=root.get('found');row['lazy_private']=root.get('isPrivate')
+        if info.get('username','').lower()!=username or info.get('isPrivate') is not False:raise ValueError('privacy-owner')
         owner=str(info['id'])
         stories=json.loads(request('/mystorysaver-data/get-user-last-stories',{'userName':username,'isPrivate':False,'instagramUserId':owner},csrf))
         row['story_root_type']=type(stories).__name__;row['story_keys']=sorted(stories) if isinstance(stories,dict) else []
