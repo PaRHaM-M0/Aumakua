@@ -1,5 +1,7 @@
 """Reviewed current public user-page protocol; fixed fixture only, no account cookies."""
 import http.cookiejar
+import base64
+import urllib.parse
 import json
 import re
 import urllib.error
@@ -53,6 +55,19 @@ def main():
             result['tray_count'] = len(tray)
             result['tray_first_value_types'] = {k: type(v).__name__ for k, v in tray[0].items()} if tray and isinstance(tray[0], dict) else {}
             result['tray_first_nested_keys'] = {k: sorted(v)[:15] for k,v in tray[0].items() if isinstance(v, dict)} if tray and isinstance(tray[0], dict) else {}
+            covers = []
+            for item in tray:
+                value = item.get('imageThumbnail') or item.get('image')
+                row = {'type': type(value).__name__}
+                if isinstance(value, str):
+                    row['raw_host'] = urllib.parse.urlsplit(value).hostname
+                    try:
+                        decoded = base64.b64decode(value, validate=True).decode('ascii')
+                        row['decoded_host'] = urllib.parse.urlsplit(decoded).hostname
+                    except (ValueError, UnicodeError): pass
+                covers.append(row)
+            result['cover_shapes'] = covers
+
             result['tray_item_keys'] = sorted({k for item in tray if isinstance(item, dict) for k in item})[:25]
         result['result'] = 'schema-inspected'
     except urllib.error.HTTPError as error: result.update(result='http-refusal-stopped', http=error.code)
