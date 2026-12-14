@@ -147,8 +147,9 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
     fun highlights(username: String): List<SessionApi.Highlight> {
         val (profile, csrf) = publicProfile(username)
         val owner = profile.id
-        val items = JSONArray(exchange("/mystorysaver-data/get-user-highlights",
-            JSONObject().put("userName", username).put("userId", owner), csrf))
+        val items = try { JSONArray(exchange("/mystorysaver-data/get-user-highlights",
+            JSONObject().put("userName", username).put("userId", owner), csrf)) }
+            catch (_: org.json.JSONException) { throw AppError.PublicAccessBlocked("storynav-tray-format") }
         if (items.length() > 1000) throw AppError.PublicAccessBlocked("storynav-tray-size")
         val seen = mutableSetOf<String>()
         return (0 until items.length()).map { index ->
@@ -230,12 +231,15 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
                     "image", "photo" -> false
                     else -> throw AppError.PublicAccessBlocked("storynav-kind")
                 }
-                val image = decode(item.optString("thumbnailUrl")) ?: throw AppError.PublicAccessBlocked("storynav-thumbnail")
-                val url = if (video) decode(item.optString("videoUrl"))
-                    ?: throw AppError.PublicAccessBlocked("storynav-video") else image
+                // A missing optional video poster must not discard a downloadable
+                // video or poison the entire collection. Photos still need an image.
+                val image = decode(item.optString("thumbnailUrl")) ?: if (!video) decode(item.optString("url")) else null
+                val url = if (video) decode(item.optString("videoUrl")) ?: decode(item.optString("url"))
+                    ?: throw AppError.PublicAccessBlocked("storynav-video")
+                    else image ?: throw AppError.PublicAccessBlocked("storynav-thumbnail")
                 val key = MessageDigest.getInstance("SHA-256").digest(url.substringBefore('?').toByteArray())
                     .joinToString("") { "%02x".format(it) }
-                val originalId = originalMediaId(image)
+                val originalId = originalMediaId(image.orEmpty())
                 val identity = originalId ?: "storynav:$key"
                 if (!identities.add(identity)) throw AppError.PublicAccessBlocked("storynav-duplicate-media")
                 // Use original poster identity when supplied; otherwise keep an explicit

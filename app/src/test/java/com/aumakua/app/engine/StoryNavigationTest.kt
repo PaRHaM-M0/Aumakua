@@ -14,6 +14,22 @@ class StoryNavigationTest {
         .put("videoUrl", java.util.Base64.getEncoder().encodeToString("https://video.cdninstagram.com/a.mp4".toByteArray()))
         .put("createdTime", 1770000000))
 
+    @Test fun videoWithoutOptionalPosterStillHasAValidDownloadRendition() {
+        val item = JSONObject().put("type", "video").put("url", "https://video.cdninstagram.com/play.mp4")
+        val result = StoryNavigation.parse(JSONArray().put(item)).single()
+        assertTrue(result.isVideo)
+        assertNull(result.imageUrl)
+        assertEquals("https://video.cdninstagram.com/play.mp4", result.videoUrl)
+    }
+
+    @Test fun photoCanUseServedImageUrlButNeverAnUnreviewedOrigin() {
+        val item = JSONObject().put("type", "image").put("url", "https://img.cdninstagram.com/photo.jpg")
+        assertEquals("https://img.cdninstagram.com/photo.jpg", StoryNavigation.parse(JSONArray().put(item)).single().imageUrl)
+        item.put("url", "https://unreviewed.invalid/photo.jpg")
+        try { StoryNavigation.parse(JSONArray().put(item)); fail("Unreviewed media origin") }
+        catch (_: AppError.PublicAccessBlocked) { }
+    }
+
     @Test fun requestsExactReportedCollectionWithOnlySiteIssuedPublicCookies() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("<meta name='csrf-token' content='PUBLIC_CSRF'>").setHeader("Set-Cookie", "viewer=PUBLIC_SESSION; Path=/; HttpOnly"))

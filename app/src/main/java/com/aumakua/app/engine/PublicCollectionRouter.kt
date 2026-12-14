@@ -12,7 +12,7 @@ class PublicCollectionRouter(
         catch (error: AppError.PublicAccessBlocked) {
             if (error.stage !in setOf("storynav-owner", "storynav-lazy-profile-owner",
                     "storynav-profile-format", "storynav-profile-unavailable", "storynav-stories-format",
-                    "storynav-stories-payload", "storynav-story-identity", "storynav-tray-owner")) throw error
+                    "storynav-stories-payload", "storynav-story-identity", "storynav-tray-owner", "storynav-tray-format")) throw error
             second()
         }
     fun stories(username: String) = resolve({ primary.stories(username) }, { alternate.stories(username) })
