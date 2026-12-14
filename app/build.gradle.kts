@@ -157,6 +157,7 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.security.crypto)
     implementation(libs.okhttp)
+    implementation("org.jsoup:jsoup:1.18.3")
     implementation(libs.coil.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")

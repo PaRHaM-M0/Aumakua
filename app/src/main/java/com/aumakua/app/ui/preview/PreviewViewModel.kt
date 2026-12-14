@@ -124,6 +124,8 @@ class PreviewViewModel(
     }
 
     private fun resolveStory(parsed: LinkParser.Parsed.Story): State {
+        if (parsed.mediaId != null) return State.Loaded(container.sessionApi.storyAsPost(parsed.username,
+            container.sessionApi.exactStory(parsed.username, parsed.mediaId)))
         val stories = container.sessionApi.activeStories(parsed.username)
         if (stories.isEmpty()) return State.Failed(AppError.ExpiredStory)
         if (parsed.mediaId == null && parsed.providerKey == null) {

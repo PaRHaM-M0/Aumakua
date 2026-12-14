@@ -3,6 +3,7 @@ package com.aumakua.app
 import android.media.MediaExtractor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.aumakua.app.engine.PublicCollections
 import com.aumakua.app.engine.AnonymousStories
 import com.aumakua.app.engine.Http
 import org.junit.Assert.*
@@ -23,6 +24,28 @@ class AnonymousStoriesLiveTest {
         assertTrue("No active original video available: live download acceptance inconclusive", items.any { it.isVideo })
         val story = items.first { it.isVideo }
         val url = story.videoUrl!!
+        assertVideoTransfer(url)
+    }
+
+    @Test fun publicExactStoryLinkTransfersVideo() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveAnonymous") == "true")
+        val story = PublicCollections().story("realrudyreyes", "4051471733541466264")
+        assertEquals("4051471733541466264", story.mediaId)
+        assertVideoTransfer(story.videoUrl!!)
+    }
+
+    @Test fun publicHighlightTrayOpensCollectionAndTransfersVideo() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveAnonymous") == "true")
+        val provider = PublicCollections()
+        val highlights = provider.highlights("realrudyreyes")
+        assertTrue("No public highlights returned", highlights.isNotEmpty())
+        val items = provider.highlight("realrudyreyes", highlights.first().id)
+        assertTrue("No public highlight video returned", items.any { it.isVideo })
+        assertEquals(items.size, items.distinctBy { it.mediaId }.size)
+        assertVideoTransfer(items.first { it.isVideo }.videoUrl!!)
+    }
+
+    private fun assertVideoTransfer(url: String) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File.createTempFile("public-story-", ".mp4", context.cacheDir)
         try {

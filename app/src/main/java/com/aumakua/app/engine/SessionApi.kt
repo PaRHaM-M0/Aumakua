@@ -408,7 +408,19 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     data class Highlight(val id: String, val title: String, val coverUrl: String?, val mediaCount: Int)
 
+    fun exactStory(username: String, id: String): StoryItem {
+        if (!session.isLoggedIn()) return PublicCollections().story(username, id)
+        return activeStories(username).firstOrNull { LinkParser.sameMediaId(it.mediaId, id) }
+            ?: throw AppError.ExpiredStory
+    }
+
     fun highlights(username: String): List<Highlight> {
+        if (!session.isLoggedIn()) {
+            val highlights = PublicCollections().highlights(username)
+            if (highlightOwners.size > 4096) highlightOwners.clear()
+            highlights.forEach { highlightOwners[it.id] = username }
+            return highlights
+        }
         val profile = profileByUsername(username)
         val authenticated = privateAccess(profile)
         val json = (if (authenticated) accountClient() else webClient()).highlightTray(profile.id)
@@ -440,6 +452,12 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         if (!highlightId.matches(Regex("[0-9]+"))) throw AppError.InvalidLink("highlight-id")
         if (ownerHint != null && !ownerHint.matches(Regex("[0-9]{1,24}"))) throw AppError.InvalidLink("highlight-owner-id")
         val knownOwner = highlightOwners[highlightId]
+        if (!session.isLoggedIn() && knownOwner != null && ownerHint == null) {
+            return PublicCollections().highlight(knownOwner, highlightId).map { item ->
+                storyAsPost(knownOwner, item).copy(type = PostType.HIGHLIGHT,
+                    permalink = "https://www.instagram.com/stories/highlights/$highlightId/")
+            }
+        }
         // A URL suffix is only a lookup hint, never permission. Resolve the profile,
         // then run the same private/following and account-consent gates as the browser.
         var profile = knownOwner?.let(::profileByUsername) ?: ownerHint?.let(::profileById)

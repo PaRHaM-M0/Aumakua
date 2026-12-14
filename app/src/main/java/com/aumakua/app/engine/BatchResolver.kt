@@ -12,9 +12,11 @@ object BatchResolver {
                     container.sessionApi.postByCode(parsed.code, parsed.kind) else throw e
             })
         is LinkParser.Parsed.Profile -> listOf(container.sessionApi.avatarMedia(container.sessionApi.profileByUsername(parsed.username)))
-        is LinkParser.Parsed.Highlight -> container.sessionApi.highlightMedia(parsed.highlightId).ifEmpty { throw AppError.NotFound }
+        is LinkParser.Parsed.Highlight -> container.sessionApi.highlightMedia(parsed.highlightId, parsed.ownerId).ifEmpty { throw AppError.NotFound }
         is LinkParser.Parsed.Story -> {
-            val allStories = container.sessionApi.activeStories(parsed.username)
+            val allStories = if (parsed.mediaId != null)
+                listOf(container.sessionApi.exactStory(parsed.username, parsed.mediaId))
+                else container.sessionApi.activeStories(parsed.username)
             val media = allStories.filter { when {
                     parsed.providerKey != null -> it.providerKey == parsed.providerKey
                     parsed.mediaId != null -> LinkParser.sameMediaId(it.mediaId, parsed.mediaId)

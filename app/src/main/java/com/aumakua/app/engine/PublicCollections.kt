@@ -1,0 +1,134 @@
+package com.aumakua.app.engine
+
+import com.aumakua.app.core.AppError
+import okhttp3.FormBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+/** Independent public viewer transport. No SessionStore, shared cookies, JS execution or CAPTCHA.
+ * Protocol reviewed from snapinsta.im's public profile-viewer JS. Provider sessions are transient.
+ * Opaque collection item identities are deliberately not presented as Instagram numeric IDs.
+ */
+class PublicCollections(private val base: String = "https://snapinsta.im",
+    private val request: (Request) -> Response = { client.newCall(it).execute() }) {
+    companion object {
+        private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+            .retryOnConnectionFailure(false).connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS).callTimeout(35, TimeUnit.SECONDS).build()
+        internal fun media(raw: String): String? {
+            val u = raw.toHttpUrlOrNull() ?: return null
+            if (!u.isHttps || u.port != 443 || u.username.isNotEmpty() || u.password.isNotEmpty()) return null
+            if (!listOf("cdninstagram.com", "fbcdn.net").any { u.host == it || u.host.endsWith(".$it") }) return null
+            return u.toString()
+        }
+        private fun key(url: String): String = MessageDigest.getInstance("SHA-256")
+            .digest(url.substringBefore('?').toByteArray()).joinToString("") { "%02x".format(it) }
+        internal fun items(doc: Document): List<SessionApi.StoryItem> {
+            val nodes = doc.select("[data-profile-play]")
+            if (nodes.size > 1000) throw AppError.PublicAccessBlocked("collections-size")
+            return nodes.map { node ->
+                val video = when (node.attr("data-profile-play")) {
+                    "video" -> true
+                    "image" -> false
+                    else -> throw AppError.PublicAccessBlocked("collections-kind")
+                }
+                val rendition = media(node.attr("data-playback-url"))
+                    ?: throw AppError.PublicAccessBlocked("collections-rendition")
+                val image = node.selectFirst("img")?.let { media(it.attr("src")) }
+                    ?: media(node.attr("data-preview-src")) ?: rendition.takeUnless { video }
+                val identity = key(rendition)
+                SessionApi.StoryItem("viewer:$identity", null, video, image,
+                    rendition.takeIf { video }, null, identity)
+            }.distinctBy { it.mediaId }
+        }
+    }
+    private data class Viewer(val username: String, val session: String, val highlights: List<SessionApi.Highlight>)
+    private fun exchange(path: String, fields: Map<String, String>): String {
+        val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
+        val req = Request.Builder().url(base + path).post(form).header("User-Agent", Http.WEB_USER_AGENT)
+            .header("Origin", base).header("Referer", "$base/")
+            .header("X-Requested-With", "XMLHttpRequest").build()
+        request(req).use { response ->
+            if (response.code == 429) throw AppError.RateLimited
+            if (!response.isSuccessful) throw AppError.PublicAccessBlocked("collections-http-${response.code}")
+            val source = response.body?.source() ?: throw AppError.Network
+            val buffer = okio.Buffer()
+            while (buffer.size <= 3_000_000L) {
+                if (source.read(buffer, minOf(8192L, 3_000_001L - buffer.size)) == -1L) break
+            }
+            if (buffer.size > 3_000_000L) throw AppError.PublicAccessBlocked("collections-size")
+            val text = buffer.readUtf8()
+            if (text.contains("cf-chl-", true) || text.contains("<title>Just a moment", true))
+                throw AppError.PublicAccessBlocked("collections-challenge")
+            return text
+        }
+    }
+    private fun process(value: String) = Jsoup.parse(exchange("/process", mapOf("url" to value,
+        "scope" to "storyDownloader", "locale" to "en", "viewerVersion" to "profile-r3")))
+    private fun viewer(username: String): Viewer {
+        if (LinkParser.looksLikeUsername(username) != username) throw AppError.InvalidLink("collections-username")
+        val doc = process(username)
+        val roots = doc.select("[data-viewer-username]")
+        if (roots.size != 1 || !roots.first()!!.attr("data-viewer-username").equals(username, true))
+            throw AppError.PublicAccessBlocked("collections-owner")
+        val root = roots.first()!!
+        val session = root.attr("data-viewer-session")
+        if (session.length !in 1..8192) throw AppError.PublicAccessBlocked("collections-session")
+        val highlights = root.select("[data-highlight-id]").map { node ->
+            val id = node.attr("data-highlight-id")
+            if (!id.matches(Regex("[0-9]{1,24}"))) throw AppError.PublicAccessBlocked("collections-highlight-id")
+            SessionApi.Highlight(id, node.text().trim(), node.selectFirst("img")?.let { media(it.attr("src")) }, 0)
+        }.distinctBy { it.id }
+        if (highlights.size > 500) throw AppError.PublicAccessBlocked("collections-size")
+        return Viewer(username, session, highlights)
+    }
+    fun highlights(username: String): List<SessionApi.Highlight> = viewer(username).highlights
+
+    fun highlight(username: String, id: String): List<SessionApi.StoryItem> {
+        val viewer = viewer(username)
+        if (viewer.highlights.none { it.id == id }) throw AppError.NotFound
+        val out = linkedMapOf<String, SessionApi.StoryItem>()
+        val cursors = mutableSetOf<String>()
+        var cursor = ""
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(100)
+        do {
+            if (System.nanoTime() > deadline) throw AppError.Network
+            val json = JSONObject(exchange("/viewer-api", mapOf("username" to viewer.username,
+                "session" to viewer.session, "section" to "highlight", "highlightId" to id,
+                "cursor" to cursor, "locale" to "en", "format" to "html")))
+            if (!json.has("html")) throw AppError.PublicAccessBlocked("collections-payload")
+            val doc = Jsoup.parse(json.getString("html"))
+            items(doc).forEach { out[it.mediaId] = it }
+            val next = doc.select("[data-profile-cursor]").map { it.attr("data-profile-cursor") }
+                .filter { it.isNotEmpty() }.distinct()
+            if (next.size > 1) throw AppError.PublicAccessBlocked("collections-cursor")
+            cursor = next.firstOrNull().orEmpty()
+            if (cursor.isNotEmpty() && (!cursors.add(cursor) || cursors.size > 25 || cursor.length > 8192))
+                throw AppError.PublicAccessBlocked("collections-pagination")
+            if (out.size > 1000) throw AppError.PublicAccessBlocked("collections-size")
+        } while (cursor.isNotEmpty())
+        return out.values.toList().ifEmpty { throw AppError.NotFound }
+    }
+
+    /** Exact-link extraction, never a tray fallback. Require one media result and matching owner.
+     * The response is scoped to the requested link; provider does not independently echo its numeric ID.
+     */
+    fun story(username: String, id: String): SessionApi.StoryItem {
+        if (LinkParser.looksLikeUsername(username) != username || !id.matches(Regex("[0-9]{1,24}")))
+            throw AppError.InvalidLink("collections-story")
+        val doc = process("https://www.instagram.com/stories/$username/$id/")
+        if (doc.select("[data-viewer-username]").isNotEmpty()) throw AppError.PublicAccessBlocked("collections-unscoped-story")
+        val owners = doc.select("[data-media-owner]").map { it.attr("data-media-owner") }.distinct()
+        if (owners.size != 1 || !owners.single().equals(username, true)) throw AppError.PublicAccessBlocked("collections-owner")
+        val items = items(doc)
+        if (items.size != 1) throw AppError.PublicAccessBlocked("collections-ambiguous-story")
+        return items.single().copy(mediaId = id, providerKey = null)
+    }
+}
