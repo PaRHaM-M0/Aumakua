@@ -18,6 +18,7 @@ class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
     val db: AppDatabase = AppDatabase.get(appContext)
     val settings = SettingsRepository(appContext)
+    val favorites = com.aumakua.app.data.FavoritesRepository(appContext)
     val session = SessionStore(appContext)
     val publicClient = com.aumakua.app.engine.PublicInstagramClient()
     fun publicAccountMode(): Boolean = settings.publicAccountUserId != null &&

@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -68,6 +70,7 @@ fun HomeScreen(
     onOpenMonitor: () -> Unit,
     onOpenArchive: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onFavorites: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var linkValue by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = androidx.compose.ui.text.input.TextFieldValue.Saver) {
@@ -124,9 +127,16 @@ fun HomeScreen(
             .padding(bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.testTag("home-title"))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f).testTag("home-title"))
+            IconButton(onFavorites, Modifier.testTag("home-favorites")) {
+                Icon(androidx.compose.material.icons.Icons.Default.Star, stringResource(R.string.favorites_title),
+                    tint = if (MaterialTheme.colorScheme.background.luminance() < .5f)
+                        androidx.compose.ui.graphics.Color(0xFFFF6477) else androidx.compose.ui.graphics.Color(0xFFB61E3C))
+            }
+        }
         InstagramDiscoverySection(container, onPreview, onOpenDownloads)
         Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)

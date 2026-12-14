@@ -43,6 +43,7 @@ class PublicCollectionsUiLiveTest {
                 SideEffect { retained = state }
                 // No usable Instagram profile metadata: public category buttons must still work.
                 state.initialized = true
+                            state.loadedUsername = "realrudyreyes"
                 state.viewerId = container.session.userId()
                 BrowserScreen(container, "realrudyreyes", {}, { loginCalls.incrementAndGet() }, {}, {}, {})
             } } }

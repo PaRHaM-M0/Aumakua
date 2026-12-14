@@ -378,4 +378,8 @@
     <string name="anonymous_stories_notice">Public stories via insta-stories-viewer.com (third-party service). Sends this username, never your Instagram login. Highlights are not supported by this route.</string>
     <string name="anonymous_story_identity_unavailable">This public service supplies current story files but not their original Instagram IDs. The exact linked story cannot be verified. You can browse the current public stories instead.</string>
     <string name="download_short">Download</string>
+    <string name="favorites_title">Favorites</string>
+    <string name="favorites_empty">No favorite profiles yet.</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
 </resources>

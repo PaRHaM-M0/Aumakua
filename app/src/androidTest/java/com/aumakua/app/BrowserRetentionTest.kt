@@ -44,6 +44,7 @@ class BrowserRetentionTest {
                         SideEffect { initial = retained }
                         if (!retained.initialized) {
                             retained.initialized = true
+                            retained.loadedUsername = "fixture"
                             retained.viewerId = container.session.userId()
                             retained.profile = SessionApi.Profile("123", "fixture", "Offline profile", null, false, 1)
                             retained.posts = listOf(ThumbnailMedia.from(ExternalMedia("55", "Fixture", "fixture",

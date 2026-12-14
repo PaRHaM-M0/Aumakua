@@ -11,6 +11,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aumakua.app.ui.preview.VideoQualityDialog
 import com.aumakua.app.ui.preview.QualityEntry
 import androidx.compose.runtime.*
@@ -56,6 +59,7 @@ internal class BrowserRetainedState : androidx.lifecycle.ViewModel() {
     var loggedIn by mutableStateOf(false)
     var initialized = false
     var viewerId: String? = null
+    var loadedUsername: String? = null
 }
 
 /** Profile and saved-collection browser. Public profile/posts are attempted without login;
@@ -73,6 +77,7 @@ fun BrowserScreen(
 ) {
     val retained: BrowserRetainedState = androidx.lifecycle.viewmodel.compose.viewModel()
     val scope = retained.viewModelScope
+    val favorites by container.favorites.profiles.collectAsStateWithLifecycle()
     var profile by retained::profile
     var posts by retained::posts
     var highlights by retained::highlights
@@ -261,12 +266,15 @@ fun BrowserScreen(
 
     LaunchedEffect(username, loggedIn) {
         val viewer = container.session.userId()
-        if (!retained.initialized || retained.viewerId != viewer) {
+        if (!retained.initialized || retained.viewerId != viewer ||
+            !retained.loadedUsername.equals(username, true)) {
             if (retained.initialized) {
                 fetchJob?.cancel(); fetchGeneration++; busy = false
                 profile = null; posts = emptyList(); highlights = emptyList(); collections = emptyList()
+                selected = emptySet(); nextPostsCursor = null; visitedPostCursors.clear()
+                qualityChoices = emptyMap(); collectionId = null; collectionName = ""; avatarOpen = false
             }
-            retained.initialized = true; retained.viewerId = viewer
+            retained.initialized = true; retained.viewerId = viewer; retained.loadedUsername = username
             fetch(if (username == null) "collections" else "profile")
         }
     }
@@ -314,6 +322,15 @@ fun BrowserScreen(
                                 if (p.privacyKnown) Text(if (p.isPrivate) "private" else "public",
                                     modifier = Modifier.testTag("profile-privacy"), style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            val favorite = favorites.any { it.username.equals(p.username, true) }
+                            IconButton(onClick = {
+                                container.favorites.toggle(com.aumakua.app.data.FavoritesRepository.Profile(
+                                    p.username, p.fullName ?: p.username, p.avatarUrl))
+                            }, modifier = Modifier.testTag("profile-favorite")) {
+                                Icon(if (favorite) Icons.Default.Star else Icons.Outlined.StarBorder,
+                                    stringResource(if (favorite) R.string.favorite_remove else R.string.favorite_add),
+                                    tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {

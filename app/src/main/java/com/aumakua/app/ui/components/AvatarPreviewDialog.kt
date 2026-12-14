@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -33,8 +34,8 @@ fun AvatarPreviewDialog(imageUrl: String?, onDismiss: () -> Unit, onDownload: ()
         Surface(Modifier.width(contentWidth).testTag("avatar-dialog").clickable(
                 interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {}),
             shape = RoundedCornerShape(12.dp)) {
-            Column(Modifier.padding(4.dp)) {
-                AsyncImage(imageUrl, null, Modifier.fillMaxWidth().aspectRatio(1f).testTag("avatar-dialog-image"),
+            Column(Modifier.padding(6.dp)) {
+                AsyncImage(imageUrl, null, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(6.dp)).testTag("avatar-dialog-image"),
                     contentScale = ContentScale.Fit)
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Box(Modifier.fillMaxWidth().height(48.dp)) {

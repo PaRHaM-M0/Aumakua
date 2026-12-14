@@ -37,6 +37,10 @@ fun SearchTitle(title: String, query: String, onSearch: (String) -> Unit, modifi
             value = value.copy(selection = TextRange(0, value.text.length))
         }
     }
+    fun submit() {
+        val input = value.text.trim()
+        if (input.isNotEmpty()) { focus.clearFocus(); onSearch(input) }
+    }
     BasicTextField(value = value, onValueChange = { value = it },
         // Never swap the editor's value for the display label: the tap/selection
         // event can otherwise write that stale label back over the real URL.
@@ -49,10 +53,8 @@ fun SearchTitle(title: String, query: String, onSearch: (String) -> Unit, modifi
             }
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = {
-            val input = value.text.trim()
-            if (input.isNotEmpty()) { focus.clearFocus(); onSearch(input) }
-        }), modifier = modifier.fillMaxWidth().testTag("page-search").pointerInput(query) {
+        keyboardActions = KeyboardActions(onSearch = { submit() }, onGo = { submit() },
+            onDone = { submit() }, onSend = { submit() }), modifier = modifier.fillMaxWidth().testTag("page-search").pointerInput(query) {
             awaitPointerEventScope {
                 var pointer: PointerId? = null
                 var start = Offset.Zero

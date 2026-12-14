@@ -28,6 +28,7 @@ import com.aumakua.app.R
 fun GlassPage(title: String, onBack: () -> Unit, backTag: String = "page-back",
               actions: (@Composable () -> Unit)? = null,
               onSearch: ((String) -> Unit)? = null, searchQuery: String = title,
+              titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium,
               content: @Composable (PaddingValues) -> Unit) {
     val backdrop = rememberGraphicsLayer()
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -51,7 +52,7 @@ fun GlassPage(title: String, onBack: () -> Unit, backTag: String = "page-back",
                 if (onSearch != null) com.aumakua.app.ui.components.SearchTitle(title, searchQuery, onSearch,
                     Modifier.align(Alignment.CenterStart).padding(horizontal = 20.dp))
                 else Text(title, Modifier.align(Alignment.CenterStart).padding(horizontal = 20.dp),
-                    style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
+                    style = titleStyle, color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             actions?.let { action ->

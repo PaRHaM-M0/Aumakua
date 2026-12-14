@@ -35,16 +35,30 @@ def main():
         page = request('/en/user/'+USER)
         parser = Attributes(); parser.feed(page)
         info = next(json.loads(v) for k,v in parser.values if k in (':user-info-prop','v-bind:user-info-prop'))
-        result['profile_keys'] = sorted(info)
-        if info.get('username','').lower() != USER or info.get('isPrivate') is not False: raise ValueError('owner-privacy')
-        owner = str(info.get('id',''))
-        if not re.fullmatch(r'\d{1,24}', owner): raise ValueError('owner-id')
-        token = re.search(r'<meta\s+name=[\"\']csrf-token[\"\']\s+content=[\"\']([^\"\']+)', page).group(1)
+        result['profile_type'] = type(info).__name__
+        result['profile_keys'] = sorted(info) if isinstance(info,dict) else []
+        result['prop_names'] = sorted({k for k,v in parser.values if 'prop' in k})
+        owner = str(info.get('id','')) if isinstance(info,dict) else ''
+        if isinstance(info,dict) and info:
+            if info.get('username','').lower() != USER or info.get('isPrivate') is not False: raise ValueError('owner-privacy')
+        if not re.fullmatch(r'\d{1,24}',owner):
+            try:
+                req = urllib.request.Request('https://www.instagram.com/api/v1/users/web_profile_info/?username='+USER,
+                    headers={'User-Agent':'Mozilla/5.0','X-IG-App-ID':'936619743392459'})
+                with urllib.request.build_opener(NoRedirect()).open(req, timeout=20) as response:
+                    user = json.loads(response.read(2_000_000))['data']['user']
+                if user.get('username','').lower() == USER and user.get('is_private') is False:
+                    owner = str(user.get('id',''))
+                result['official_public_identity_available'] = bool(re.fullmatch(r'\d{1,24}',owner))
+            except Exception as exc: result['official_identity_error'] = type(exc).__name__
+        token = re.search(r'<meta\s+name=["\']csrf-token["\']\s+content=["\']([^"\']+)', page).group(1)
         for kind,path,body in [
             ('stories','/mystorysaver-data/get-user-last-stories',{'userName':USER,'isPrivate':False,'instagramUserId':owner}),
             ('highlights','/mystorysaver-data/get-user-highlights',{'userName':USER,'userId':owner}),
             ('direct-highlight','/get-highlight-stories',{'highlightId':'highlight:'+HIGHLIGHT})]:
             row = {'sample':'reported-nazanin-'+kind}
+            if kind != 'direct-highlight' and not re.fullmatch(r'\d{1,24}',owner):
+                row['error'] = 'verified-owner-unavailable'; print(json.dumps(row)); continue
             try:
                 data = json.loads(request(path,body,token))
                 row['root_type'] = type(data).__name__

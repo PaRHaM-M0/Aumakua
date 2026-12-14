@@ -81,7 +81,7 @@ class CompactMediaControlsTest {
             assertEquals(download.center.y, close.center.y, 1f)
             assertTrue(download.right <= close.left)
             val density = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
-            assertTrue(image.left - dialog.left <= 5 * density)
+            assertTrue(image.left - dialog.left <= 7 * density)
             compose.onNodeWithText("Profile picture").assertDoesNotExist()
             screenshot("avatar")
             compose.onNodeWithTag("avatar-dialog-download").performClick()

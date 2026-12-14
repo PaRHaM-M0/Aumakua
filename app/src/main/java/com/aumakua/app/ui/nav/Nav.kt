@@ -169,6 +169,7 @@ fun AumakuaAppUi(
                         val profile = com.aumakua.app.engine.LinkParser.profileUsername(url)
                         navController.navigate(if (profile != null) "profile/$profile" else Routes.preview(url))
                     },
+                    onFavorites = { navController.navigate("favorites") { launchSingleTop = true } },
                     onBatch = { navController.navigate("batch") },
                     onCollections = { navController.navigate("collections") },
                     onOpenMonitor = { navController.navigate(Routes.MONITOR) },
@@ -204,6 +205,9 @@ fun AumakuaAppUi(
                     onPreview = ::search,
                     onMonitor = { MonitorPrefilledHolder.username.value = it; navController.navigate(Routes.MONITOR) },
                     onDownloads = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } })
+            }
+            composable("favorites") {
+                com.aumakua.app.ui.browser.FavoritesScreen(container, { navController.popBackStack() }, ::search)
             }
             composable("batch") {
                 com.aumakua.app.ui.batch.BatchScreen(container, onBack = { navController.popBackStack() },

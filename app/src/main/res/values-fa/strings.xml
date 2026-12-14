@@ -378,4 +378,8 @@
     <string name="anonymous_stories_notice">استوری عمومی از insta-stories-viewer.com (سرویس ثالث). فقط نام کاربری ارسال می‌شود، نه اطلاعات ورود اینستاگرام. این مسیر هنوز هایلایت را پشتیبانی نمی‌کند.</string>
     <string name="anonymous_story_identity_unavailable">این سرویس فایل استوری‌های فعلی را می‌دهد، اما شناسهٔ اصلی اینستاگرام را نمی‌دهد؛ بنابراین تطبیق همان استوریِ داخل لینک ممکن نیست. می‌توانید استوری‌های عمومی فعلی را جداگانه ببینید.</string>
     <string name="download_short">دانلود</string>
+    <string name="favorites_title">علاقه‌مندی‌ها</string>
+    <string name="favorites_empty">هنوز پروفایلی ذخیره نشده است.</string>
+    <string name="favorite_add">افزودن به علاقه‌مندی‌ها</string>
+    <string name="favorite_remove">حذف از علاقه‌مندی‌ها</string>
 </resources>
