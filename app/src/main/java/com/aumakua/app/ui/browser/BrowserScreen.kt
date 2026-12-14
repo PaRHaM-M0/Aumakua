@@ -109,13 +109,8 @@ fun BrowserScreen(
         onDispose { sessionLifecycle.lifecycle.removeObserver(observer) }
     }
 
-    var accountTab by remember { mutableStateOf<String?>(null) }
     fun fetch(kind: String, id: String? = null, append: Boolean = false) {
         if (busy) return
-        if (com.aumakua.app.engine.InstagramAccessPolicy.collectionNeedsAccount(kind, container.session.isLoggedIn()) && profile?.isPrivate != true && !container.publicAccountMode()) {
-            if (!container.session.isLoggedIn()) onLogin() else accountTab = kind
-            return
-        }
         tab = kind
         retryAppend = append
         retryCursor = id
@@ -233,12 +228,6 @@ fun BrowserScreen(
     }
 
 
-    accountTab?.let { requested ->
-        com.aumakua.app.ui.login.LoginAccessChoice(onUseAccount = {
-            container.settings.publicAccountUserId = container.session.userId()
-            accountTab = null; fetch(requested)
-        }, onKeepGuest = { accountTab = null })
-    }
     if (avatarOpen) com.aumakua.app.ui.components.AvatarPreviewDialog(
         imageUrl = profile?.avatarUrl, onDismiss = { avatarOpen = false },
         onDownload = { profile?.let { download(listOf(com.aumakua.app.engine.ProfileMedia.avatar(it)), false) } },

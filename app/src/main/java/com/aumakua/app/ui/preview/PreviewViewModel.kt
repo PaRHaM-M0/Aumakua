@@ -73,11 +73,6 @@ class PreviewViewModel(
     private fun resolve(): State {
         return try {
             val parsed = LinkParser.parse(url)
-            if ((parsed is LinkParser.Parsed.Highlight || parsed is LinkParser.Parsed.Story) &&
-                com.aumakua.app.engine.InstagramAccessPolicy.collectionNeedsAccount("story", container.session.isLoggedIn())) {
-                if (!container.session.isLoggedIn()) return State.Failed(AppError.LoginRequired)
-                if (!container.publicAccountMode()) return State.Failed(AppError.PublicAccessBlocked("account-consent-required"))
-            }
             when (parsed) {
                 is LinkParser.Parsed.Invalid ->
                     State.Failed(AppError.InvalidLink(url))
