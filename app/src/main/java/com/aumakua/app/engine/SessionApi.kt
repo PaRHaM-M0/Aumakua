@@ -458,10 +458,11 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             val provider = PublicCollections()
             val (username, items) = if (knownOwner != null)
                 knownOwner to provider.highlight(knownOwner, highlightId)
-                else provider.highlightLink(highlightId)
+                else "" to StoryNavigation().highlight(highlightId)
             // ownerHint is only URL metadata, not account permission or verified attribution.
             // Request the exact collection; never replace it with a different tray entry.
             return items.map { item -> storyAsPost(username, item).copy(type = PostType.HIGHLIGHT,
+                ownerUrl = username.takeIf { it.isNotBlank() }?.let { "https://www.instagram.com/$it/" }.orEmpty(),
                 permalink = "https://www.instagram.com/stories/highlights/$highlightId/") }
         }
         // A URL suffix is only a lookup hint, never permission. Resolve the profile,

@@ -1,0 +1,108 @@
+package com.aumakua.app.engine
+
+import com.aumakua.app.core.AppError
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import org.json.JSONArray
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+/** Public, site-issued CSRF session only. Never receives Instagram SessionStore/cookies.
+ * Independently implemented after MIT The_Watcher3.0 blob2ef1e311 contract review.
+ * The exact highlight is requested, not a different/current profile collection.
+ */
+class StoryNavigation(private val base: String = "https://storynavigation.com",
+    private val transport: ((Request) -> Response)? = null) {
+    private val host = base.toHttpUrl().host
+    private val jar = object : CookieJar {
+        private val cookies = mutableListOf<Cookie>()
+        @Synchronized override fun saveFromResponse(url: HttpUrl, values: List<Cookie>) {
+            if (url.host != host) return
+            for (cookie in values.filter { it.domain == host }) {
+                cookies.removeAll { it.name == cookie.name && it.path == cookie.path }
+                if (cookie.expiresAt > System.currentTimeMillis()) cookies.add(cookie)
+            }
+            if (cookies.size > 64) cookies.clear()
+        }
+        @Synchronized override fun loadForRequest(url: HttpUrl): List<Cookie> =
+            if (url.host != host) emptyList() else cookies.filter { it.matches(url) && it.expiresAt > System.currentTimeMillis() }
+    }
+    private val client = OkHttpClient.Builder().cookieJar(jar).followRedirects(false)
+        .followSslRedirects(false).retryOnConnectionFailure(false)
+        .connectTimeout(12, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(35, TimeUnit.SECONDS).build()
+
+    private fun exchange(path: String, body: JSONObject? = null, csrf: String? = null): String {
+        val builder = Request.Builder().url(base + path).header("User-Agent", Http.WEB_USER_AGENT)
+            .header("Origin", base).header("Referer", "$base/")
+            .header("Accept", "application/json,text/html")
+        if (body != null) builder.post(body.toString().toRequestBody("application/json".toMediaType()))
+            .header("X-Requested-With", "XMLHttpRequest")
+        if (csrf != null) builder.header("X-CSRF-TOKEN", csrf)
+        val request = builder.build()
+        (transport?.invoke(request) ?: client.newCall(request).execute()).use { response ->
+            if (response.code == 429) throw AppError.RateLimited
+            if (!response.isSuccessful) throw AppError.PublicAccessBlocked("storynav-http-${response.code}")
+            val source = response.body?.source() ?: throw AppError.Network
+            val buffer = okio.Buffer()
+            while (buffer.size <= 3_000_000) {
+                if (source.read(buffer, minOf(8192L, 3_000_001L - buffer.size)) == -1L) break
+            }
+            if (buffer.size > 3_000_000) throw AppError.PublicAccessBlocked("storynav-size")
+            val text = buffer.readUtf8()
+            if (Regex("cf-chl-|challenge-platform|<title>Just a moment", RegexOption.IGNORE_CASE).containsMatchIn(text))
+                throw AppError.PublicAccessBlocked("storynav-challenge")
+            return text
+        }
+    }
+
+    fun highlight(id: String): List<SessionApi.StoryItem> {
+        if (!id.matches(Regex("[0-9]{1,24}"))) throw AppError.InvalidLink("storynav-highlight")
+        val home = Jsoup.parse(exchange("/"))
+        val csrf = home.selectFirst("meta[name=csrf-token]")?.attr("content")
+            ?.takeIf { it.length in 1..4096 } ?: throw AppError.PublicAccessBlocked("storynav-csrf")
+        return parse(JSONArray(exchange("/get-highlight-stories", JSONObject().put("highlightId", "highlight:$id"), csrf)))
+    }
+
+    companion object {
+        internal fun decode(raw: String): String? {
+            if (raw.length !in 1..20000) return null
+            PublicCollections.media(raw)?.let { return it }
+            return runCatching {
+                val decoded = String(java.util.Base64.getDecoder().decode(raw.replace('-', '+').replace('_', '/')), Charsets.UTF_8)
+                PublicCollections.media(decoded)
+            }.getOrNull()
+        }
+        internal fun parse(items: JSONArray): List<SessionApi.StoryItem> {
+            if (items.length() == 0) throw AppError.NotFound
+            if (items.length() > 1000) throw AppError.PublicAccessBlocked("storynav-size")
+            return (0 until items.length()).map { index ->
+                val item = items.getJSONObject(index)
+                val video = when (item.optString("type").lowercase()) {
+                    "video" -> true
+                    "image", "photo" -> false
+                    else -> throw AppError.PublicAccessBlocked("storynav-kind")
+                }
+                val image = decode(item.optString("thumbnailUrl")) ?: throw AppError.PublicAccessBlocked("storynav-thumbnail")
+                val url = if (video) decode(item.optString("videoUrl"))
+                    ?: throw AppError.PublicAccessBlocked("storynav-video") else image
+                val key = MessageDigest.getInstance("SHA-256").digest(url.substringBefore('?').toByteArray())
+                    .joinToString("") { "%02x".format(it) }
+                // No original numeric story IDs/owner in this provider's playlist.
+                // Keep a content key, never fabricate those identities or drop partial items.
+                val numericTime = item.optString("createdTime").toLongOrNull()
+                val takenAt = numericTime?.let { if (it > 1_000_000_000_000) it / 1000 else it }?.takeIf { it > 0 }
+                SessionApi.StoryItem("storynav:$key", takenAt, video, image, url.takeIf { video }, null, key)
+            }
+        }
+    }
+}

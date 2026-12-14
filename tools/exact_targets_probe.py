@@ -4,6 +4,7 @@ Source: m0hx65/The_Watcher3.0 storynavigation.py blob2ef1e311 (MIT), independent
 """
 import base64
 import http.cookiejar
+from html.parser import HTMLParser
 import json
 import re
 import urllib.error
@@ -66,6 +67,15 @@ def main():
         result['story_username_in_page'] = 'nealsoltani' in profile.lower()
         result['same_origin_scripts'] = [s for s in re.findall(r'<script[^>]+src=[\"\']([^\"\']+)', profile) if s.startswith('/') and not s.startswith('//')][:8]
         ids = re.findall(r'(?:instagramUserId|instagram_user_id)[\"\']?\s*[:=]\s*[\"\']?(\d{1,24})', profile)
+        class Attributes(HTMLParser):
+            def __init__(self): super().__init__(); self.values = []
+            def handle_starttag(self, tag, attrs): self.values.extend(attrs)
+        attrs = Attributes(); attrs.feed(profile)
+        result['profile_identifying_attribute_names'] = sorted({k for k, v in attrs.values if any(s in k.lower() for s in ('user', 'private'))})[:30]
+        for k, v in attrs.values:
+            if k.lower().lstrip(':') in ('user-id', 'instagram-user-id', 'instagramuserid', 'data-user-id', 'data-instagram-user-id') and v and re.fullmatch(r'\d{1,24}', v): ids.append(v)
+        # Numeric public identity in embedded app state; no cookies/tokens/HTML retained.
+        ids.extend(re.findall(r'(?:userId|user_id)[\"\']?\s*[:=]\s*[\"\']?(\d{1,24})', profile))
         result['story_profile_id_candidates'] = len(set(ids))
         if len(set(ids)) == 1:
             stories = json.loads(request('/get-user-last-stories', {'userName': 'nealsoltani', 'isPrivate': '', 'instagramUserId': int(ids[0])}, token))
