@@ -27,7 +27,7 @@
     <string name="nav_settings">Settings</string>
 
     <!-- Home -->
-    <string name="home_link_hint">Instagram link or username</string>
+    <string name="home_link_hint">Search accounts or paste a link</string>
     <string name="home_paste">Paste</string>
     <string name="home_preview">Preview</string>
     <string name="home_clipboard_empty">No Instagram link found in the clipboard</string>

@@ -27,7 +27,7 @@
     <string name="nav_settings">تنظیمات</string>
 
     <!-- Home -->
-    <string name="home_link_hint">لینک اینستاگرام یا نام کاربری</string>
+    <string name="home_link_hint">جست‌وجوی حساب یا واردکردن لینک</string>
     <string name="home_paste">چسباندن</string>
     <string name="home_preview">پیش‌نمایش</string>
     <string name="home_clipboard_empty">لینک اینستاگرامی در کلیپ‌بورد پیدا نشد</string>

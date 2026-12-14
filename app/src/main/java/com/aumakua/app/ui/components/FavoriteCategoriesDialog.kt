@@ -67,7 +67,10 @@ fun FavoriteCategoriesDialog(repository: FavoritesRepository, profile: Favorites
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(snapshot.categories, key = { it.id }) { category ->
                         FavoriteCategoryRow(category, snapshot.profiles, selected = saved?.categories?.contains(category.id) ?: false,
-                            onClick = { if (profile != null) repository.setCategory(profile, category.id, saved?.categories?.contains(category.id) != true) })
+                            onClick = { if (profile != null) {
+                                val current = repository.state.value.profiles.firstOrNull { it.username.equals(profile.username, true) }
+                                repository.setCategory(profile, category.id, current?.categories?.contains(category.id) != true)
+                            } })
                     }
                 }
             }

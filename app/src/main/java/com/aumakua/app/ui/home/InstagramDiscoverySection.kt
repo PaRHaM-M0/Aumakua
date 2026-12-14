@@ -33,6 +33,8 @@ import kotlinx.coroutines.withContext
 internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (String) -> Unit, onDownloads: () -> Unit, query: String) {
     val account = container.session.userId()
     val loggedIn = container.session.isLoggedIn()
+    val searchable = query.trim().length >= 2 && !query.contains('/') && !query.contains(':') &&
+        (loggedIn || com.aumakua.app.engine.LinkParser.looksLikeUsername(query.trim().removePrefix("@")) != null)
     var results by remember(account) { mutableStateOf(emptyList<InstagramDiscovery.User>()) }
     var reels by remember(account) { mutableStateOf(emptyList<InstagramDiscovery.Reel>()) }
     var searchBusy by remember { mutableStateOf(false) }
@@ -62,7 +64,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         results = emptyList()
         searchError = null
         searchBusy = false
-        if (query.trim().length < 2 || query.contains('/') || query.contains(':')) return@LaunchedEffect
+        if (!searchable) return@LaunchedEffect
         searchBusy = true
         delay(500)
         if (System.currentTimeMillis() < blockedUntil) {
@@ -119,7 +121,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
             Text(errorMessage(it), color = MaterialTheme.colorScheme.error)
             com.aumakua.app.ui.components.ReloadButton(searchBusy, { searchRetry++ })
         }
-        if (query.trim().length >= 2 && !searchBusy && searchError == null && results.isEmpty()) {
+        if (searchable && !searchBusy && searchError == null && results.isEmpty()) {
             Text(stringResource(R.string.home_no_people), style = MaterialTheme.typography.bodySmall)
         }
         // Scrollable result viewport keeps the Home page bounded even for a large response.

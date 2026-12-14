@@ -173,7 +173,7 @@ fun HomeScreen(
                 IconButton(onClick = {
                     val text = readClipboard()
                     if (text != null) {
-                        replaceLink(LinkParser.extractUrl(text) ?: link)
+                        replaceLink(LinkParser.extractUrl(text) ?: text.trim())
                         clipboardHint = false
                     } else {
                         clipboardHint = true
