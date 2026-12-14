@@ -103,10 +103,12 @@ class PageControlsTest {
         val busy = mutableStateOf(false)
         val route = mutableStateOf(1)
         val calls = AtomicInteger()
+        val compositions = AtomicInteger()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity -> activity.setContent {
                 MaterialTheme {
                     PageReloadHost(route.value) {
+                        remember { compositions.incrementAndGet() }
                         if (route.value == 1) PageReloadEffect(busy.value) { calls.incrementAndGet(); busy.value = true }
                         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag("refresh-content"))
                     }
@@ -119,7 +121,10 @@ class PageControlsTest {
             compose.waitUntil(5000) { compose.onAllNodesWithTag("page-pull-indicator").fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithTag("refresh-content").performTouchInput { swipeDown() }
             compose.waitUntil(5000) { compose.onAllNodesWithTag("page-pull-indicator").fetchSemanticsNodes().isEmpty() }
-            compose.runOnIdle { assertEquals("Disposed loader must not run", 1, calls.get()) }
+            compose.runOnIdle {
+                assertEquals("Disposed loader must not run", 1, calls.get())
+                assertEquals("Resetting the indicator must not recreate page content", 1, compositions.get())
+            }
         }
     }
 
