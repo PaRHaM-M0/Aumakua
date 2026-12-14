@@ -308,7 +308,7 @@ fun MonitorScreen(
                     favorites.forEach { favorite ->
                         TextButton(onClick = {
                             addText = favorite.username; configuring = false; chooseFavorite = false
-                            vm.search(favorite.username)
+                            vm.searchResult.value = null
                         }, modifier = Modifier.fillMaxWidth()) { Text("@${favorite.username}") }
                     }
                 }
@@ -331,7 +331,7 @@ fun MonitorScreen(
                         singleLine = true,
                         enabled = !searching && !saving,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().testTag("monitor-username-input"),
                     )
                     if (searching) CircularProgressIndicator(Modifier.padding(12.dp))
                     searchedProfile?.let { profile ->

@@ -19,6 +19,57 @@ import org.junit.runner.RunWith
 class FavoritesAndCapsuleTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @Test fun archiveStarFiltersToFavoritedProfilesAndMonitorPickerUsesSameFavorites() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        if (android.os.Build.VERSION.SDK_INT >= 33) instrumentation.uiAutomation.grantRuntimePermission(context.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        val container = (context.applicationContext as AumakuaApp).container
+        val favorite = FavoritesRepository.Profile("favorite_integration_fixture", "Favorite", null)
+        val other = "nonfavorite_integration_fixture"
+        val added = container.favorites.profiles.value.none { it.username == favorite.username }
+        val ids = listOf("favorite-integration-1", "favorite-integration-2")
+        try {
+            if (added) container.favorites.toggle(favorite)
+            kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                listOf(favorite.username, other).forEachIndexed { index, username ->
+                    container.db.archiveDao().upsert(com.aumakua.app.data.db.ArchiveEntity(ids[index], null,
+                        "https://www.instagram.com/p/fixture$index/", "POST", null, null, System.currentTimeMillis(),
+                        username, "https://www.instagram.com/$username/", null, null, null, null, "[]", "[]", 1, null, "[]"))
+                }
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { it.setContent { MaterialTheme { com.aumakua.app.ui.archive.ArchiveScreen(container) } } }
+                compose.waitUntil(15000) { compose.onAllNodesWithText("@$other").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("archive-favorites-filter").performClick()
+                compose.onNodeWithText("@${favorite.username}").assertExists()
+                compose.onNodeWithText("@$other").assertDoesNotExist()
+                compose.onNodeWithTag("archive-favorites-filter").performClick()
+                compose.onNodeWithText("@$other").assertExists()
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { it.setContent { MaterialTheme { com.aumakua.app.ui.monitor.MonitorScreen(container, {}, {}, {}) } } }
+                compose.onNodeWithContentDescription(context.getString(R.string.monitor_add_page)).performClick()
+                compose.onNodeWithTag("monitor-favorites-picker").performClick()
+                compose.onNodeWithText("@${favorite.username}").performClick()
+                compose.onNodeWithTag("monitor-username-input").assertTextContains(favorite.username)
+            }
+        } finally {
+            kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { container.db.archiveDao().deleteByIds(ids) }
+            if (added && container.favorites.profiles.value.any { it.username == favorite.username }) container.favorites.toggle(favorite)
+        }
+    }
+
+    @Test fun biographyMentionNavigatesInternally() {
+        var opened = ""
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { it.setContent { MaterialTheme {
+                com.aumakua.app.ui.components.ProfileBiography("@another.page") { opened = it }
+            } } }
+            compose.onNodeWithText("@another.page").performTouchInput { click(center) }
+            compose.runOnIdle { assertEquals("another.page", opened) }
+        }
+    }
+
     @Test fun keyboardGoAndDoneSubmitEditedCapsuleWithoutReturningHome() {
         val submitted = mutableListOf<String>()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
