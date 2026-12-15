@@ -318,6 +318,10 @@ jobs:
                   message = re.sub(r'https?://\S+', '[URL]', message)
                   cases.append({'class':name,'case':case.get('name'),'skipped':case.find('skipped') is not None,'failed':failure is not None,'reason':message})
               print('::notice title=Beta31 exact cases::' + json.dumps({'suite':path.parts[1],'cases':cases}))
+          for path in Path('beta31-device').rglob('instrumentation.log'):
+              allowed = [line.strip()[:500] for line in path.read_text(errors='replace').splitlines()
+                         if any(token in line for token in ('All seven observed pins', 'Story pin ', 'RSS output is not an image'))]
+              if allowed: print('::notice title=Beta31 image-board assertion::'+json.dumps({'suite':path.parts[1],'assertions':allowed[:4]}))
           PYBETA31
       - name: Inspect bounded repeat progress
         if: ${{ inputs.inspect_device_repeat }}
