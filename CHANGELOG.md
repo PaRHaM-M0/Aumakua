@@ -1,3 +1,12 @@
+# 3.1.0-beta.31 (code 33) — Pinterest public-board recovery and compact media grids
+
+- Compare beta25 profile/feed/cover code instead of assuming every failure is upstream. Fix the stale signed-in post-detail operation: current shortcode web-info query and its items envelope, with an Android contract regression. This does not establish successful real-account profile timelines.
+- Resolve small public Pinterest boards through the independent public embed when board identity/path and count coverage are verified; keep all valid pins when the board counter lags its listing. Never silently substitute RSS for a full mixed-media board.
+- Request one same-hash Pinterest CDN original before the served photo renditions, with actual transfer/error fallback and no fabricated dimensions or guaranteed-original label. One real sampled original transferred/decoded at 768×1365 instead of 564×1002; other sampled originals were unavailable.
+- Use compact three-column external media grids with separate selection/detail interaction, retained caption/thumbnail/quality/export controls, and full-span headers. Archive is also always a three-column grid, retaining identity labels and tap-to-detail access.
+- Add exact user-reported Blue! board and YouTube Short live transfer tests, grid interaction coverage, and auditable per-case device summaries. A mutable image-board regression now transfers/decodes every current item instead of hardcoding a historical pin count.
+- Isolated trial package `com.aumakua.app.trial.b33`. **Experimental, not a universal fix:** live Instagram post/cover acceptance and the exact YouTube verification failure remain unresolved. Detailed checklist and final run/artifact evidence: `docs/maintenance/beta31-regression-and-media-checklist.md`.
+
 # 3.0.0-beta.28 (code 30) — unified discovery and personal library
 
 - Replace the duplicate signed-in search box with one home input for account lookup and link preview; preserve guest username lookup, signed-in debounced account search, paste and keyboard submission. Full web account search uses the reviewed current PolarisSearchBoxRefetchableQuery contract inside the verified login browser, not the obsolete native search URL.
