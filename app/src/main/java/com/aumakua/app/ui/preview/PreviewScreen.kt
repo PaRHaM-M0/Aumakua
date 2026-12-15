@@ -471,7 +471,7 @@ internal fun LoadedContent(
                 ) {
                     Text(
                         if (selected.isNotEmpty()) {
-                            stringResource(R.string.preview_download_selected)
+                            stringResource(R.string.preview_download_selected) + " (${selected.size})"
                         } else {
                             stringResource(R.string.preview_download_all)
                         },

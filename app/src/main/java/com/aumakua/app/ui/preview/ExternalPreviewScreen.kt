@@ -243,7 +243,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                         finally { busy = false }
                     }
                 }) { Text(stringResource(if (selected.isEmpty() && rssPhotos) R.string.pinterest_rss_download
-                    else if (selected.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected)) }
+                    else if (selected.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected) + if (selected.isNotEmpty()) " (${selected.size})" else "") }
                 }
             }
         }

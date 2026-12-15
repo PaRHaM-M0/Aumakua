@@ -18,6 +18,20 @@ object StoryText {
                 add(sticker.optJSONObject("text_sticker")?.optString("text"))
             }
         }
+        // Reviewed instagrapi extract_story_v1: reel_mentions[].user and
+        // story_hashtags[].hashtag are distinct from caption/text stickers.
+        for ((key, child, field, prefix) in listOf(
+            listOf("reel_mentions", "user", "username", "@"),
+            listOf("story_mentions", "user", "username", "@"),
+            listOf("story_hashtags", "hashtag", "name", "#"),
+        )) {
+            val entries = node.optJSONArray(key) ?: continue
+            for (index in 0 until entries.length()) {
+                val entry = entries.optJSONObject(index) ?: continue
+                val value = entry.optJSONObject(child)?.optString(field)?.trim().orEmpty()
+                if (value.isNotEmpty() && value != "null") add(prefix + value.removePrefix(prefix))
+            }
+        }
         return text.takeIf { it.isNotEmpty() }?.joinToString("\n\n")
     }
 }

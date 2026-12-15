@@ -271,7 +271,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
                                     val list = stories.orEmpty().filter { selectedStories.isEmpty() || it.mediaId in selectedStories }
                                     if (list.isNotEmpty()) enqueue(user, list)
                                 }, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                                    Text(stringResource(if (selectedStories.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected),
+                                    Text(stringResource(if (selectedStories.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected) + if (selectedStories.isNotEmpty()) " (${selectedStories.size})" else "",
                                         maxLines = 1, style = MaterialTheme.typography.labelSmall)
                                 }
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {

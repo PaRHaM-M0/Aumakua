@@ -383,7 +383,7 @@ fun MonitorDetailScreen(
                                 enabled = selectedPosts.isNotEmpty(),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(stringResource(R.string.preview_download_selected))
+                                Text(stringResource(R.string.preview_download_selected) + " (${selectedPosts.size})")
                             }
                         }
                     }
@@ -462,7 +462,7 @@ fun MonitorDetailScreen(
                                 enabled = selectedStories.isNotEmpty(),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(stringResource(R.string.preview_download_selected))
+                                Text(stringResource(R.string.preview_download_selected) + " (${selectedStories.size})")
                             }
                         }
                     }
@@ -659,7 +659,7 @@ private fun HighlightItemsDialog(
                             },
                             enabled = selected.isNotEmpty(),
                         ) {
-                            Text(stringResource(R.string.preview_download_selected))
+                            Text(stringResource(R.string.preview_download_selected) + " (${selected.size})")
                         }
                     }
                 }

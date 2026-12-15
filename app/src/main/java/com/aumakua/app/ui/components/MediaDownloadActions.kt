@@ -16,7 +16,7 @@ import com.aumakua.app.R
 @Composable
 fun MediaDownloadActions(onZip: () -> Unit, onFiles: () -> Unit, onSelectAll: () -> Unit,
                          onClear: () -> Unit, hasSelection: Boolean, enabled: Boolean = true,
-                         zipMode: Boolean? = null, onModeChange: ((Boolean) -> Unit)? = null) {
+                         selectedCount: Int = 0, zipMode: Boolean? = null, onModeChange: ((Boolean) -> Unit)? = null) {
     var localZip by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val zip = zipMode ?: localZip
@@ -26,7 +26,7 @@ fun MediaDownloadActions(onZip: () -> Unit, onFiles: () -> Unit, onSelectAll: ()
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Button(onClick = { if (zip) onZip() else onFiles() }, enabled = enabled,
                     modifier = Modifier.weight(1f).testTag("media-download-start"), contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Text(stringResource(if (hasSelection) R.string.preview_download_selected else R.string.preview_download_all),
+                    Text(stringResource(if (hasSelection) R.string.preview_download_selected else R.string.preview_download_all) + if (hasSelection) " ($selectedCount)" else "",
                         maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
                 }
                 SelectionActions(onSelectAll, onClear, hasSelection, Modifier.width(80.dp), enabled)

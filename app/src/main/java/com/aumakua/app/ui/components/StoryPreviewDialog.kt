@@ -72,7 +72,7 @@ fun StoryPreviewDialog(container: AppContainer, username: String, story: Session
                     TextButton({ onDismiss(); onProfile(username) }, Modifier.weight(1f)) {
                         Text("@$username", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
-                    Button(onDownload) { Text(stringResource(R.string.preview_download_selected)) }
+                    Button(onDownload) { Text(stringResource(R.string.preview_download_selected) + " (1)") }
                     IconButton(onDismiss) { Icon(Icons.Default.Close, stringResource(R.string.close)) }
                 }
             }

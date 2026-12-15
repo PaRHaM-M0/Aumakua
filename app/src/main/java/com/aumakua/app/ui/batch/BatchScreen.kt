@@ -168,7 +168,7 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                     catch (e: Exception) { error = AppError.fromThrowable(e) }
                     finally { queuing = false }
                 }
-            }) { Text(stringResource(if (selected.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected)) }
+            }) { Text(stringResource(if (selected.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected) + if (selected.isNotEmpty()) " (${selected.size})" else "") }
         }
     }
 }
