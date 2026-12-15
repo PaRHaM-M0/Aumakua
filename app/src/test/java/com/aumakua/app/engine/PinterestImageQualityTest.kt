@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PinterestImageQualityTest {
-    private val hash = "ab/cd/ef/abcdef0123456789abcdef0123456789ab.jpg"
+    private val hash = "ab/cd/ef/abcdef0123456789abcdef0123456789.jpg"
     @Test fun `one same-hash original candidate precedes served renditions without fake dimensions`() {
         val served = "https://i.pinimg.com/564x/$hash"
         val item = ExternalMedia("1", "pin", "owner", served, emptyList(), false, isVideo = false,
