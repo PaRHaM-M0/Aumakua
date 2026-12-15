@@ -34,7 +34,7 @@ class AccountMediaAccessTest {
                 accountGraph = { _, name, variables, _ ->
                     calls += name
                     org.json.JSONObject(when (name) {
-                        "PolarisAPITopsearchQuery" -> """{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"sample","is_private":false}}]}}}"""
+                        "PolarisSearchBoxRefetchableQuery" -> """{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"sample","is_private":false}}]}}}"""
                         "PolarisProfileStoryHighlightsTrayContentQuery" -> """{"data":{"highlights":{"edges":[{"node":{"id":"highlight:42","title":"Fixture"}}]}}}"""
                         "PolarisStoriesV3ReelPageStandaloneQuery" -> {
                             val id = variables.getJSONArray("reel_ids_arr").getString(0)
@@ -62,7 +62,7 @@ class AccountMediaAccessTest {
                     accountWebRequest = { throw AssertionError("No native browser-cookie replay") },
                     accountGet = { _, _ -> throw AssertionError("No legacy native friendship API") },
                     accountGraph = { _, name, _, _ -> org.json.JSONObject(when (name) {
-                        "PolarisAPITopsearchQuery" -> """{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"sample","is_private":true}}]}}}"""
+                        "PolarisSearchBoxRefetchableQuery" -> """{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"sample","is_private":true}}]}}}"""
                         "PolarisProfilePageContentQuery" -> """{"data":{"user":{"pk":"123","username":"sample","is_private":true,"friendship_status":{"following":$following}}}}"""
                         "PolarisStoriesV3ReelPageStandaloneQuery" -> {
                             mediaCalls++
@@ -102,11 +102,11 @@ class AccountMediaAccessTest {
                 reply(request, when {
                     request.method == "GET" -> html()
                     form.contains("26970053832668570") -> """{"data":{"highlights":{"edges":[{"node":{"id":"highlight:42","title":"Travel","user":{"pk":"123"}}}],"page_info":{"has_next_page":false}}}}"""
-                    form.contains("29341065465524437") -> {
+                    form.contains("29184890191114309") -> {
                         val id = if (form.contains("highlight:42")) "highlight:42" else "123"
                         """{"data":{"xdt_api__v1__feed__reels_media":{"reels_media":[{"id":"$id","items":[$image]}]}}}"""
                     }
-                    form.contains("40158838120366999") -> """{"data":{"user":{"pk":"123","username":"sample","is_private":false,"media_count":1,"hd_profile_pic_url_info":{"url":"https://cdn.example/full.jpg","width":1080,"height":1080}}}}"""
+                    form.contains("28036671149327607") -> """{"data":{"user":{"pk":"123","username":"sample","is_private":false,"media_count":1,"hd_profile_pic_url_info":{"url":"https://cdn.example/full.jpg","width":1080,"height":1080}}}}"""
                     form.contains("39527599490219966") -> """{"data":{"xdt_api__v1__feed__user_timeline_graphql_connection":{"edges":[],"page_info":{"has_next_page":false}}}}"""
                     else -> throw AssertionError("Unexpected account query")
                 })
@@ -193,9 +193,15 @@ class AccountMediaAccessTest {
             val api = SessionApi(store, publicAccountEnabled = { true },
                 accountWebRequest = { throw AssertionError("No native cookie replay") },
                 accountGraph = { _, name, variables, _ ->
-                    assertEquals("PolarisSearchBoxRefetchableQuery", name)
-                    assertEquals("sample", variables.getJSONObject("data").getString("query"))
-                    org.json.JSONObject("""{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"sample"}}]}}}""")
+                    org.json.JSONObject(when (name) {
+                        "PolarisSearchBoxRefetchableQuery" -> {
+                            assertEquals("sample", variables.getJSONObject("data").getString("query"))
+                            """{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"sample"}}]}}}"""
+                        }
+                        "PolarisProfilePageContentQuery" -> """{"data":{"user":{"pk":"123","username":"sample","is_private":false}}}"""
+                        "PolarisProfilePostsTabContentQuery_connection" -> """{"data":{"xdt_api__v1__feed__user_timeline_graphql_connection":{"edges":[{"node":$image}],"page_info":{"has_next_page":false}}}}"""
+                        else -> throw AssertionError("Unexpected graph: $name")
+                    })
                 },
                 accountRead = { path ->
                     calls += path
@@ -212,7 +218,7 @@ class AccountMediaAccessTest {
             val page = api.profilePostsPage(profile)
             assertEquals("https://cdn.example/story.jpg", page.posts.single().thumbUrl)
             assertTrue(page.posts.single().previewUrls.isNotEmpty())
-            assertEquals(3, calls.size)
+            assertEquals(listOf("/api/v1/feed/reels_tray/"), calls)
         } finally { if (previous == null) store.clear() else store.save(previous) }
     }
 

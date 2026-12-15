@@ -37,21 +37,22 @@ fun FavoritesScreen(container: AppContainer, onBack: () -> Unit, onProfile: (Str
     var manager by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(container.settings.favoritesSort) }
     val profiles = remember(snapshot, category, sort) {
-        FavoritesRepository.sorted(snapshot.profiles.filter { category == null || category in it.categories }, sort, category)
+        FavoritesRepository.sorted(snapshot.profiles.filter { category == "*" || (category == null && it.categories.isEmpty()) || category in it.categories }, sort, category)
     }
     if (manager) FavoriteCategoriesDialog(container.favorites, null) { manager = false }
-    val sortLabels = listOf(R.string.sort_newest, R.string.sort_oldest, R.string.sort_az, R.string.sort_za)
+    val sortLabels = listOf(R.string.sort_newest, R.string.sort_oldest, R.string.sort_az, R.string.sort_za, R.string.sort_followers)
     GlassPage(stringResource(R.string.favorites_title), onBack, "favorites-back",
         titleStyle = MaterialTheme.typography.titleLarge,
         titleContent = {
             Box {
                 Row(Modifier.clickable { expanded = true }.testTag("favorites-category-select"), verticalAlignment = Alignment.CenterVertically) {
-                    Text(snapshot.categories.firstOrNull { it.id == category }?.name ?: stringResource(R.string.favorites_title),
+                    Text(snapshot.categories.firstOrNull { it.id == category }?.name ?: stringResource(if (category == "*") R.string.favorites_title else R.string.favorites_uncategorized),
                         Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Icon(Icons.Default.ArrowDropDown, stringResource(R.string.categories_title))
                 }
                 DropdownMenu(expanded, { expanded = false }, modifier = Modifier.widthIn(min = 240.dp, max = 320.dp).heightIn(max = 420.dp)) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.favorites_all, snapshot.profiles.size)) }, onClick = { category = null; expanded = false })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.favorites_all, snapshot.profiles.size)) }, onClick = { category = "*"; expanded = false })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.favorites_uncategorized)) }, onClick = { category = null; expanded = false })
                     snapshot.categories.forEach { item ->
                         FavoriteCategoryRow(item, snapshot.profiles, { category = item.id; expanded = false })
                     }

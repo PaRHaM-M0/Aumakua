@@ -1,6 +1,8 @@
 package com.aumakua.app.ui.home
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -29,14 +31,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Authenticated, debounced discovery. No anonymous autocomplete request storm. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (String) -> Unit, onDownloads: () -> Unit, query: String) {
+internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (String) -> Unit, onDownloads: () -> Unit, query: String, tray: Boolean = true) {
     val account = container.session.userId()
     val loggedIn = container.session.isLoggedIn()
     val searchable = query.trim().length >= 2 && !query.contains('/') && !query.contains(':') &&
         (loggedIn || com.aumakua.app.engine.LinkParser.looksLikeUsername(query.trim().removePrefix("@")) != null)
     var results by remember(account) { mutableStateOf(emptyList<InstagramDiscovery.User>()) }
-    var reels by remember(account) { mutableStateOf(emptyList<InstagramDiscovery.Reel>()) }
+    var reels by remember(account) { mutableStateOf(container.homeStories.cached(account)) }
+    var hidden by remember { mutableStateOf(container.settings.hiddenProfiles) }
+    var menu by remember { mutableStateOf<InstagramDiscovery.User?>(null) }
     var searchBusy by remember { mutableStateOf(false) }
     var trayBusy by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<AppError?>(null) }
@@ -51,22 +56,38 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
     val scope = rememberCoroutineScope()
 
     com.aumakua.app.ui.components.PageReloadEffect(trayBusy || searchBusy) { refresh++; searchRetry++ }
-    LaunchedEffect(account, refresh) {
-        if (!loggedIn) return@LaunchedEffect
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycle, tray) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (tray && event == androidx.lifecycle.Lifecycle.Event.ON_START) {
+                hidden = container.settings.hiddenProfiles
+                if (container.homeStories.due(account, entry = true)) refresh++
+            }
+        }
+        lifecycle.lifecycle.addObserver(observer)
+        onDispose { lifecycle.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(account, refresh, tray) {
+        if (!loggedIn || !tray || account == null) return@LaunchedEffect
         trayBusy = true
         trayError = null
-        try { reels = withContext(Dispatchers.IO) { container.sessionApi.followingStoryTray() } }
+        try { reels = withContext(Dispatchers.IO) { container.homeStories.refresh(account, container.sessionApi,
+            force = refresh > 0, entry = false) } }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { trayError = AppError.fromThrowable(e) }
         finally { trayBusy = false }
+    }
+    LaunchedEffect(account, tray) {
+        if (!tray || account == null) return@LaunchedEffect
+        while (true) { delay(60_000); if (container.homeStories.due(account, entry = false)) refresh++ }
     }
     LaunchedEffect(account, query, searchRetry) {
         results = emptyList()
         searchError = null
         searchBusy = false
-        if (!searchable) return@LaunchedEffect
+        if (!searchable || tray) return@LaunchedEffect
         searchBusy = true
-        delay(500)
+        delay(300)
         if (System.currentTimeMillis() < blockedUntil) {
             searchError = AppError.RateLimited
             searchBusy = false
@@ -98,7 +119,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (loggedIn) {
+        if (loggedIn && tray) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.home_following_stories), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             TextButton(onClick = { refresh++ }, enabled = !trayBusy) { Text(stringResource(R.string.home_refresh)) }
@@ -107,8 +128,8 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         trayError?.let { Text(errorMessage(it), color = MaterialTheme.colorScheme.error) }
         if (!trayBusy && trayError == null && reels.isEmpty()) Text(stringResource(R.string.home_no_stories))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            items(reels, key = { it.user.id }) { reel ->
-                Column(Modifier.width(76.dp).clickable { owner = reel.user }, horizontalAlignment = Alignment.CenterHorizontally) {
+            items(reels.filterNot { it.user.username.lowercase(java.util.Locale.ROOT) in hidden }, key = { it.user.id }) { reel ->
+                Column(Modifier.width(76.dp).combinedClickable(onClick = { owner = reel.user }, onLongClick = { menu = reel.user }), horizontalAlignment = Alignment.CenterHorizontally) {
                     AsyncImage(reel.user.avatar, null, Modifier.size(64.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
                         .padding(4.dp).clip(CircleShape))
                     Text(reel.user.username, maxLines = 1, style = MaterialTheme.typography.labelSmall)
@@ -121,23 +142,36 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
             Text(errorMessage(it), color = MaterialTheme.colorScheme.error)
             com.aumakua.app.ui.components.ReloadButton(searchBusy, { searchRetry++ })
         }
-        if (searchable && !searchBusy && searchError == null && results.isEmpty()) {
+        if (!tray && searchable && !searchBusy && searchError == null && results.isEmpty()) {
             Text(stringResource(R.string.home_no_people), style = MaterialTheme.typography.bodySmall)
         }
         // Scrollable result viewport keeps the Home page bounded even for a large response.
         if (results.isNotEmpty()) androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 280.dp)) {
             items(results.size, key = { results[it].id }) { index ->
                 val user = results[index]
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxWidth().clickable { onProfile("https://www.instagram.com/${user.username}/") }
                     .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     AsyncImage(user.avatar, null, Modifier.size(44.dp).clip(CircleShape))
-                    Column(Modifier.padding(start = 12.dp)) {
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(user.username, style = MaterialTheme.typography.titleSmall)
                         if (user.name.isNotBlank()) Text(user.name, style = MaterialTheme.typography.bodySmall)
                     }
+                    Text(user.followers?.let { java.text.NumberFormat.getIntegerInstance().format(it) } ?: "—",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(start = 8.dp))
+                }
                 }
             }
         }
+    }
+    menu?.let { user ->
+        AlertDialog(onDismissRequest = { menu = null }, title = { Text("@${user.username}") },
+            text = { Column {
+                TextButton({ hidden = hidden + user.username.lowercase(java.util.Locale.ROOT); container.settings.hiddenProfiles = hidden; menu = null }) { Text(stringResource(R.string.hide_owner)) }
+                TextButton({ menu = null; onProfile("https://www.instagram.com/${user.username}/") }) { Text(stringResource(R.string.open_profile)) }
+                TextButton({ menu = null; owner = user }) { Text(stringResource(R.string.preview_download_all)) }
+            } }, confirmButton = { TextButton({ menu = null }) { Text(stringResource(R.string.cancel)) } })
     }
     owner?.let { user ->
         AlertDialog(onDismissRequest = { if (!queueBusy) owner = null }, title = { Text("@${user.username}") },

@@ -456,6 +456,7 @@ fun MonitorScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item { AnalyticsCard() }
             item {
                 OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Add, null)

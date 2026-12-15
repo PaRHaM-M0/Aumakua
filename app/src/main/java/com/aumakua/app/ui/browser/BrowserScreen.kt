@@ -240,7 +240,7 @@ fun BrowserScreen(
     var categoriesOpen by remember { mutableStateOf(false) }
     if (categoriesOpen) profile?.let { p ->
         com.aumakua.app.ui.components.FavoriteCategoriesDialog(container.favorites,
-            com.aumakua.app.data.FavoritesRepository.Profile(p.username, p.fullName ?: p.username, p.avatarUrl)) { categoriesOpen = false }
+            com.aumakua.app.data.FavoritesRepository.Profile(p.username, p.fullName ?: p.username, p.avatarUrl, followers = p.followerCount)) { categoriesOpen = false }
     }
     if (avatarOpen) com.aumakua.app.ui.components.AvatarPreviewDialog(
         imageUrl = profile?.avatarUrl, onDismiss = { avatarOpen = false },
@@ -341,7 +341,7 @@ fun BrowserScreen(
                             Box(modifier = Modifier.align(Alignment.TopEnd).size(48.dp).combinedClickable(
                                 onLongClick = { categoriesOpen = true }, onClick = {
                                 container.favorites.toggle(com.aumakua.app.data.FavoritesRepository.Profile(
-                                    p.username, p.fullName ?: p.username, p.avatarUrl))
+                                    p.username, p.fullName ?: p.username, p.avatarUrl, followers = p.followerCount))
                             }).testTag("profile-favorite"), contentAlignment = Alignment.Center) {
                                 Icon(if (favorite) Icons.Default.Star else Icons.Outlined.StarBorder,
                                     stringResource(if (favorite) R.string.favorite_remove else R.string.favorite_add),

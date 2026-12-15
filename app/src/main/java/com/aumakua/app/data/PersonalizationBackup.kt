@@ -19,11 +19,13 @@ object PersonalizationBackup {
         SettingsRepository.validatePersonalization(settings)
         return Prepared(settings, FavoritesRepository.decode(root.getJSONObject("favorites")))
     }
-    fun restore(prepared: Prepared, settings: SettingsRepository, favorites: FavoritesRepository) {
+    fun restore(prepared: Prepared, settings: SettingsRepository, favorites: FavoritesRepository, merge: Boolean = false) {
         // Revalidate both before either store is changed, even for programmatic callers.
         SettingsRepository.validatePersonalization(prepared.settings)
         val validated = FavoritesRepository.decode(FavoritesRepository.encode(prepared.favorites))
-        favorites.restore(validated)
+        val hidden = settings.hiddenProfiles
+        if (merge) favorites.merge(validated) else favorites.restore(validated)
         settings.restorePersonalization(prepared.settings)
+        if (merge) settings.hiddenProfiles = settings.hiddenProfiles + hidden
     }
 }

@@ -56,20 +56,28 @@ fun PersonalizationBackupCard(container: AppContainer, onRestored: () -> Unit) {
     SectionCard(stringResource(R.string.backup_title)) {
         Text(stringResource(R.string.backup_summary), style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton({ export.launch("Aumakua-${BuildConfig.VERSION_NAME}-preferences.json") }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.backup_export)) }
+            OutlinedButton({ export.launch("Aumakua-${BuildConfig.VERSION_NAME}-${java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.ROOT).format(java.util.Date())}-preferences.json") }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.backup_export)) }
             OutlinedButton({ import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.backup_import)) }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         message?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
     }
+    var merge by remember { mutableStateOf(true) }
     pending?.let { prepared ->
         AlertDialog(onDismissRequest = { pending = null }, title = { Text(stringResource(R.string.backup_import)) },
-            text = { Text(stringResource(R.string.backup_replace, prepared.favorites.profiles.size, prepared.favorites.categories.size)) },
+            text = { Column {
+                Text(stringResource(R.string.backup_replace, prepared.favorites.profiles.size, prepared.favorites.categories.size))
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    RadioButton(merge, { merge = true }); TextButton({ merge = true }) { Text(stringResource(R.string.backup_merge)) }
+                    RadioButton(!merge, { merge = false }); TextButton({ merge = false }) { Text(stringResource(R.string.backup_replace_option)) }
+                }
+                Text(stringResource(R.string.backup_merge_note), style = MaterialTheme.typography.bodySmall)
+            } },
             confirmButton = { TextButton(enabled = !busy, onClick = {
                 scope.launch {
                     busy = true
                     try {
-                        withContext(Dispatchers.IO) { PersonalizationBackup.restore(prepared, container.settings, container.favorites) }
+                        withContext(Dispatchers.IO) { PersonalizationBackup.restore(prepared, container.settings, container.favorites, merge) }
                         pending = null; message = R.string.backup_done; onRestored()
                     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                     catch (_: Exception) { message = R.string.backup_failed }

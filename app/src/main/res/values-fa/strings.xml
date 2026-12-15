@@ -402,4 +402,21 @@
     <string name="backup_replace">جایگزینی تنظیمات، %1$d پروفایل و %2$d دسته؟</string>
     <string name="access_account">حساب</string>
     <string name="access_guest">مهمان</string>
+    <string name="sort_followers">بیشترین دنبال‌کننده</string>
+    <string name="favorites_uncategorized">بدون دسته</string>
+    <string name="backup_merge">ادغام</string>
+    <string name="backup_replace_option">جایگزینی</string>
+    <string name="backup_merge_note">ادغام، موارد دلخواه و دسته‌ها و پروفایل‌های مخفی فعلی را نگه می‌دارد. تنظیمات ظاهری نسخهٔ واردشده اعمال می‌شود.</string>
+    <string name="hidden_profiles">پروفایل‌های مخفی</string>
+    <string name="hidden_add">افزودن نام کاربری</string>
+    <string name="hide_owner">مخفی کردن</string>
+    <string name="open_profile">باز کردن پروفایل</string>
+    <string name="analytics_title">تحلیل</string>
+    <string name="analytics_note">فقط عمومی؛ بدون اطلاعات حساب. هر بار حداکثر ۲۰ صفحه با مکث بررسی می‌شود. نتایج فقط برای پست‌های بررسی‌شده است. اینستاگرام ممکن است درخواست‌ها را محدود کند.</string>
+    <string name="analytics_start">شروع بررسی</string>
+    <string name="analytics_more">بررسی صفحات بعد</string>
+    <string name="analytics_stop">توقف</string>
+    <string name="analytics_likes">بیشترین پسند</string>
+    <string name="analytics_views">پربازدیدترین ویدیو</string>
+    <string name="analytics_comments">بیشترین نظر</string>
 </resources>

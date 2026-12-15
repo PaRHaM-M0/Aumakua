@@ -402,4 +402,21 @@
     <string name="backup_replace">Replace settings, %1$d profiles and %2$d categories?</string>
     <string name="access_account">Account</string>
     <string name="access_guest">Guest</string>
+    <string name="sort_followers">Most followers</string>
+    <string name="favorites_uncategorized">Uncategorized</string>
+    <string name="backup_merge">Merge</string>
+    <string name="backup_replace_option">Replace</string>
+    <string name="backup_merge_note">Merge keeps existing favorites and combines categories and hidden profiles. Imported appearance settings apply in either mode.</string>
+    <string name="hidden_profiles">Hidden profiles</string>
+    <string name="hidden_add">Add username</string>
+    <string name="hide_owner">Hide</string>
+    <string name="open_profile">Open profile</string>
+    <string name="analytics_title">Analytics</string>
+    <string name="analytics_note">Public only; no account credentials. Scan up to 20 pages at a time with pauses. Results cover scanned posts, not necessarily the entire profile. Instagram may limit requests.</string>
+    <string name="analytics_start">Start scan</string>
+    <string name="analytics_more">Scan next pages</string>
+    <string name="analytics_stop">Stop</string>
+    <string name="analytics_likes">Most liked</string>
+    <string name="analytics_views">Most viewed video</string>
+    <string name="analytics_comments">Most commented</string>
 </resources>

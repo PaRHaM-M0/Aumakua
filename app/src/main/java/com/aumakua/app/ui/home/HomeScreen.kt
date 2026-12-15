@@ -143,6 +143,7 @@ fun HomeScreen(
         Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+        InstagramDiscoverySection(container, onPreview, onOpenDownloads, query = "", tray = true)
         OutlinedTextField(
             value = linkValue,
             onValueChange = { next ->
@@ -187,7 +188,7 @@ fun HomeScreen(
             },
         )
 
-        InstagramDiscoverySection(container, onPreview, onOpenDownloads, query = link)
+        InstagramDiscoverySection(container, onPreview, onOpenDownloads, query = link, tray = false)
 
         if (clipboardHint && link.isBlank()) {
             Text(

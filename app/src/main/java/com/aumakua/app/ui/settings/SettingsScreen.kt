@@ -342,13 +342,7 @@ fun SettingsScreen(
                 .padding(bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            PersonalizationBackupCard(container) {
-                theme = settings.themeMode; language = settings.language; calendar = settings.calendarType
-                showStats = settings.showStats; quality = settings.defaultQuality; autoMeta = settings.autoMetadata
-                notifyPost = settings.notifyNewPost; notifyStory = settings.notifyNewStory
-                onThemeChanged(settings.themeMode)
-                (context as? android.app.Activity)?.recreate()
-            }
+            HiddenProfilesCard(container)
             // ---------- Appearance ----------
             SectionCard(stringResource(R.string.settings_section_appearance)) {
                 SettingChoice(
@@ -474,6 +468,14 @@ fun SettingsScreen(
                         finally { storageBusy = false }
                     }
                 }) { Text(stringResource(R.string.storage_clean)) }
+            }
+
+            PersonalizationBackupCard(container) {
+                theme = settings.themeMode; language = settings.language; calendar = settings.calendarType
+                showStats = settings.showStats; quality = settings.defaultQuality; autoMeta = settings.autoMetadata
+                notifyPost = settings.notifyNewPost; notifyStory = settings.notifyNewStory
+                onThemeChanged(settings.themeMode)
+                (context as? android.app.Activity)?.recreate()
             }
 
             // ---------- Notifications ----------

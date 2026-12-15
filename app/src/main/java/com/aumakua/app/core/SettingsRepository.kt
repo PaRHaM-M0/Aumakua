@@ -77,14 +77,22 @@ class SettingsRepository(context: Context) {
         get() = prefs.getLong("public_retry_after", 0L)
         set(v) = prefs.edit().putLong("public_retry_after", v).apply()
 
+    var hiddenProfiles: Set<String>
+        get() = prefs.getStringSet("hidden_profiles", emptySet()).orEmpty().toSet()
+        set(value) {
+            require(value.size <= 10000 && value.all { com.aumakua.app.engine.LinkParser.looksLikeUsername(it) == it })
+            prefs.edit().putStringSet("hidden_profiles", value.map { it.lowercase(java.util.Locale.ROOT) }.toSet()).apply()
+        }
+
     /** Explicit allowlist: identity, consent, tokens, throttles and update state never leave the device. */
     fun exportPersonalization(): org.json.JSONObject = org.json.JSONObject()
-        .put("favoritesSort", favoritesSort.name).put("theme", themeMode.name).put("language", language.name).put("calendar", calendarType.name)
+        .put("hiddenProfiles", org.json.JSONArray(hiddenProfiles.sorted())).put("favoritesSort", favoritesSort.name).put("theme", themeMode.name).put("language", language.name).put("calendar", calendarType.name)
         .put("quality", defaultQuality.name).put("showStats", showStats).put("autoMetadata", autoMetadata)
         .put("notifyPost", notifyNewPost).put("notifyStory", notifyNewStory).put("timezone", timeZoneId)
 
     fun restorePersonalization(root: org.json.JSONObject) {
         validatePersonalization(root)
+        hiddenProfiles = root.optJSONArray("hiddenProfiles")?.let { array -> (0 until array.length()).map { array.getString(it) }.toSet() }.orEmpty()
         prefs.edit().putString("favorites_sort", root.getString("favoritesSort")).putString(KEY_THEME, root.getString("theme")).putString(KEY_LANG, root.getString("language"))
             .putString(KEY_CALENDAR, root.getString("calendar")).putString(KEY_QUALITY, root.getString("quality"))
             .putBoolean(KEY_STATS, root.getBoolean("showStats")).putBoolean(KEY_AUTO_META, root.getBoolean("autoMetadata"))
@@ -95,7 +103,12 @@ class SettingsRepository(context: Context) {
     companion object {
         fun validatePersonalization(root: org.json.JSONObject) {
             val keys = setOf("favoritesSort", "theme", "language", "calendar", "quality", "showStats", "autoMetadata", "notifyPost", "notifyStory", "timezone")
-            require(root.keys().asSequence().toSet() == keys)
+            require(root.keys().asSequence().toSet() == keys || root.keys().asSequence().toSet() == keys + "hiddenProfiles")
+            root.optJSONArray("hiddenProfiles")?.let { array ->
+                require(array.length() <= 10000)
+                for (i in 0 until array.length()) require(com.aumakua.app.engine.LinkParser.looksLikeUsername(array.getString(i)) == array.getString(i))
+            }
+            if (root.has("hiddenProfiles")) require(root.get("hiddenProfiles") is org.json.JSONArray)
             com.aumakua.app.data.FavoritesRepository.Sort.valueOf(root.getString("favoritesSort"))
             ThemeMode.valueOf(root.getString("theme")); Language.valueOf(root.getString("language"))
             CalendarType.valueOf(root.getString("calendar")); Quality.valueOf(root.getString("quality"))

@@ -63,7 +63,7 @@ class InstagramBrowserGatewayTest {
     @Test fun browserUsesRuntimeOperationAndProvidersWithoutExportingTokens() = fixture { gateway, _, requests ->
         val vars = JSONObject().put("reel_ids_arr", org.json.JSONArray(listOf("highlight:42"))).put("is_highlight", true)
             .put("__relay_internal__pv__ObsoleteFlag", true).put("__relay_internal__pv__KeptFlag", true)
-        val data = gateway.graph("29341065465524437", "PolarisStoriesV3ReelPageStandaloneQuery", vars,
+        val data = gateway.graph("29184890191114309", "PolarisStoriesV3ReelPageStandaloneQuery", vars,
             "https://www.instagram.com/sample/").getJSONObject("data")
         assertEquals("999999999999999", data.getString("doc"))
         assertEquals("456789", data.getString("actor"))
@@ -77,35 +77,35 @@ class InstagramBrowserGatewayTest {
     }
 
     @Test fun verifiedMobileSessionDoesNotRequireDesktopLsdOrActorFields() = fixture(optionalTokens = false) { gateway, _, _ ->
-        val data = gateway.graph("29341065465524437", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(),
+        val data = gateway.graph("29184890191114309", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(),
             "https://www.instagram.com/sample/").getJSONObject("data")
         assertEquals("999999999999999", data.getString("doc"))
         assertTrue(data.isNull("actor"))
     }
 
     @Test fun pageEmbeddedDtsgWorksWithoutRuntimeTokenModule() = fixture(bootstrap = "html") { gateway, _, _ ->
-        val data = gateway.graph("29341065465524437", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(),
+        val data = gateway.graph("29184890191114309", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(),
             "https://www.instagram.com/sample/").getJSONObject("data")
         assertEquals("999999999999999", data.getString("doc"))
     }
 
     @Test fun officialHomeProvidesMissingMobileBootstrapWithoutOpeningStoryViewer() = fixture(bootstrap = "home") { gateway, _, _ ->
-        val data = gateway.graph("29341065465524437", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(),
+        val data = gateway.graph("29184890191114309", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(),
             "https://www.instagram.com/sample/").getJSONObject("data")
         assertEquals("999999999999999", data.getString("doc"))
     }
 
     @Test fun mismatchedBrowserViewerStopsBeforeMediaAndDoesNotReturnEmptyContent() = fixture(identity = "456") { gateway, _, requests ->
-        try { gateway.graph("29341065465524437", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(), "https://www.instagram.com/sample/"); fail() }
+        try { gateway.graph("29184890191114309", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(), "https://www.instagram.com/sample/"); fail() }
         catch (_: AppError.LoginRequired) { }
         assertEquals(2, requests.get())
     }
 
     @Test fun browserRateLimitPausesRequestsWithoutSwitchingTransportOrRepeating() = fixture(status = 429) { gateway, store, requests ->
-        try { gateway.graph("29341065465524437", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(), "https://www.instagram.com/sample/"); fail() }
+        try { gateway.graph("29184890191114309", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(), "https://www.instagram.com/sample/"); fail() }
         catch (_: AppError.RateLimited) { }
         val before = requests.get()
-        try { gateway.graph("29341065465524437", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(), "https://www.instagram.com/sample/"); fail() }
+        try { gateway.graph("29184890191114309", "PolarisStoriesV3ReelPageStandaloneQuery", JSONObject(), "https://www.instagram.com/sample/"); fail() }
         catch (_: AppError.RateLimited) { }
         assertEquals(before, requests.get())
         assertNotNull(store.get())

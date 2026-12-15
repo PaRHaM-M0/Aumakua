@@ -147,7 +147,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     fun profileByUsername(username: String): Profile {
         val clean = LinkParser.profileUsername(username)?.lowercase() ?: throw AppError.InvalidLink(username)
         return try { webClient().profileMetadata(clean) } catch (error: AppError) {
-            if (session.isLoggedIn() || (error !is AppError.PublicAccessBlocked && error !is AppError.Unknown && error != AppError.Network)) throw error
+            if (publicAccountEnabled() || (error !is AppError.PublicAccessBlocked && error !is AppError.Unknown && error != AppError.Network)) throw error
             StoryNavigation().profile(clean)
         }
     }
@@ -374,10 +374,13 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         return parseStoryItems(reel)
     }
 
+    private val searchCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<InstagramDiscovery.User>>>()
     fun searchUsers(query: String): List<InstagramDiscovery.User> {
         requireSession()
-        val clean = query.trim().removePrefix("@").take(100)
+        val clean = AccountSearch.normalize(query)
         if (clean.length < 2) return emptyList()
+        val cacheKey = "${session.userId()}:$clean"
+        searchCache[cacheKey]?.takeIf { System.currentTimeMillis() - it.first < 120_000L }?.let { return it.second }
         val encoded = java.net.URLEncoder.encode(clean, "UTF-8")
         // Source-reviewed web search contract (instagrapi 1cfc2879, FbSearchMixin.web_search_users).
         // Resolve current runtime Relay params when available; never probe alternate endpoints after refusal.
@@ -388,7 +391,10 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
                     .put("query", clean).put("rank_token", "").put("search_session_id", java.util.UUID.randomUUID().toString())
                     .put("search_surface", "web_top_search")).put("hasQuery", true), "https://www.instagram.com/")
         } else getJson("https://www.instagram.com/api/v1/web/search/topsearch/?context=blended&query=$encoded&include_reel=false")
-        return InstagramDiscovery.search(root)
+        return InstagramDiscovery.search(root).also {
+            if (searchCache.size > 100) searchCache.clear()
+            searchCache[cacheKey] = System.currentTimeMillis() to it
+        }
     }
 
     fun followingStoryTray(): List<InstagramDiscovery.Reel> {
@@ -400,9 +406,14 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     /** Server enforces the signed-in account's access; no public-profile privacy inference. */
     fun followedStories(userId: String, username: String): List<StoryItem> {
-        val profile = profileByUsername(username)
-        if (profile.id != userId) throw AppError.PublicAccessBlocked("story-owner-mismatch")
-        return activeStories(profile.username)
+        requireSession()
+        require(userId.matches(Regex("[1-9][0-9]{0,23}")))
+        require(LinkParser.looksLikeUsername(username) == username)
+        // Tray already gives the authoritative owner. Do not re-resolve a known
+        // followed owner through public metadata or route this back to guest mode.
+        val reel = accountClient().storyReels(userId).optJSONObject("reel") ?: return emptyList()
+        InstagramWebMedia.requireOwner(reel, userId)
+        return parseStoryItems(reel)
     }
 
     private fun parseStoryItems(reel: JSONObject): List<StoryItem> {
@@ -583,7 +594,9 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val seen = mutableSetOf<String>()
         do {
             val suffix = cursor?.let { "&max_id=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
-            val json = getJson("https://i.instagram.com/api/v1/collections/list/?collection_types=%5B%22ALL_MEDIA_AUTO_COLLECTION%22%2C%22MEDIA%22%5D&include_public_only=0&get_cover_media_lists=true$suffix", web = false)
+            val path = "/api/v1/collections/list/?collection_types=%5B%22ALL_MEDIA_AUTO_COLLECTION%22%2C%22MEDIA%22%5D&include_public_only=0&get_cover_media_lists=true$suffix"
+            requireSession()
+            val json = accountRead?.invoke(path) ?: getJson("https://i.instagram.com$path", web = false)
             val items = json.optJSONArray("items") ?: throw AppError.Unknown("Missing saved collections")
             for (index in 0 until items.length()) {
                 val item = items.getJSONObject(index)
@@ -604,8 +617,10 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         var cursor: String? = null
         do {
             val suffix = cursor?.let { "&max_id=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
-            val path = if (id == "all") "feed/saved/" else "feed/collection/${java.net.URLEncoder.encode(id, "UTF-8")}/"
-            val json = getJson("https://i.instagram.com/api/v1/$path?count=50$suffix", web = false)
+            val path = if (id == "all") "feed/saved/posts/" else "feed/collection/${java.net.URLEncoder.encode(id, "UTF-8")}/"
+            requireSession()
+            val readPath = "/api/v1/$path?count=50$suffix"
+            val json = accountRead?.invoke(readPath) ?: getJson("https://i.instagram.com$readPath", web = false)
             val items = json.optJSONArray("items") ?: throw AppError.Unknown("Missing collection items")
             for (index in 0 until items.length()) {
                 val wrapper = items.getJSONObject(index)

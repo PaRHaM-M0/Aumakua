@@ -38,7 +38,7 @@ class StoryHighlightPipelineTest {
             store.save(SessionStore.Session("fixture", "999", mapOf("sessionid" to "SYNTHETIC_ONLY")))
             val responses = JSONObject()
                 // Deliberately omit privacy in the search hit: the profile query must establish it.
-                .put("PolarisAPITopsearchQuery", JSONObject("""{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"1428711664","username":"realrudyreyes"}}]}}}"""))
+                .put("PolarisSearchBoxRefetchableQuery", JSONObject("""{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"1428711664","username":"realrudyreyes"}}]}}}"""))
                 .put("PolarisProfilePageContentQuery", JSONObject("""{"data":{"user":$user}}"""))
                 .put("PolarisProfileStoryHighlightsTrayContentQuery", JSONObject("""{"data":{"highlights":{"edges":[{"node":{"id":"highlight:18149629162594703","title":"Fixture","cover_media":{"cropped_image_version":{"url":"https://cdn.invalid/poster.png"}}}}]}}}"""))
             val html = """<html><body><script>
@@ -84,7 +84,7 @@ class StoryHighlightPipelineTest {
         val storyPosts = stories.map { api.storyAsPost("realrudyreyes", it) }
         assertTrue(storyPosts.all { LinkParser.parse(it.permalink) is LinkParser.Parsed.Story })
         assertTrue(highlights.all { LinkParser.parse(it.permalink) is LinkParser.Parsed.Highlight })
-        assertEquals(listOf("PolarisAPITopsearchQuery", "PolarisProfilePageContentQuery"), names.take(2))
+        assertEquals(listOf("PolarisSearchBoxRefetchableQuery", "PolarisProfilePageContentQuery"), names.take(2))
         assertTrue(LinkParser.sameMediaId(stories.first().mediaId, "4051383904723512573_1428711664"))
         transferAndVerify(stories.map { api.storyAsPost("realrudyreyes", it) } + highlights)
     }

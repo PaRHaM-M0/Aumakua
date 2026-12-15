@@ -13,10 +13,10 @@ import java.util.UUID
 class FavoritesRepository(context: Context) {
     data class Profile(val username: String, val name: String, val avatar: String?,
                        val addedAt: Long = System.currentTimeMillis(), val categories: Set<String> = emptySet(),
-                       val categoryAddedAt: Map<String, Long> = emptyMap())
+                       val categoryAddedAt: Map<String, Long> = emptyMap(), val followers: Long? = null)
     data class Category(val id: String, val name: String)
     data class Snapshot(val profiles: List<Profile>, val categories: List<Category>)
-    enum class Sort { NEWEST, OLDEST, AZ, ZA }
+    enum class Sort { NEWEST, OLDEST, AZ, ZA, FOLLOWERS }
     private val preferences = context.getSharedPreferences("favorite_profiles", Context.MODE_PRIVATE)
     private val mutable = MutableStateFlow(runCatching {
         if (preferences.getInt("schema", 0) == 2) {
@@ -82,6 +82,28 @@ class FavoritesRepository(context: Context) {
         old.copy(categories = old.categories.filterNot { it.id == id }, profiles = old.profiles.map { it.copy(categories = it.categories - id, categoryAddedAt = it.categoryAddedAt - id) })
     })
     @Synchronized fun restore(snapshot: Snapshot) = publish(decode(encode(snapshot)))
+    @Synchronized fun merge(snapshot: Snapshot) {
+        val old = mutable.value
+        val groups = old.categories.toMutableList()
+        val mapping = snapshot.categories.associate { incoming ->
+            val existing = groups.firstOrNull { it.name.equals(incoming.name, true) }
+            val id = existing?.id ?: incoming.id.takeUnless { id -> groups.any { it.id == id } } ?: UUID.randomUUID().toString()
+            if (existing == null) groups += incoming.copy(id = id)
+            incoming.id to id
+        }
+        val people = old.profiles.associateBy { it.username.lowercase(Locale.ROOT) }.toMutableMap()
+        snapshot.profiles.forEach { incoming ->
+            val item = incoming.copy(categories = incoming.categories.map { mapping.getValue(it) }.toSet(),
+                categoryAddedAt = incoming.categoryAddedAt.mapKeys { mapping.getValue(it.key) })
+            val key = item.username.lowercase(Locale.ROOT)
+            val previous = people[key]
+            people[key] = if (previous == null) item else previous.copy(categories = previous.categories + item.categories,
+                categoryAddedAt = (previous.categories + item.categories).associateWith { id ->
+                    minOf(previous.categoryAddedAt[id] ?: Long.MAX_VALUE, item.categoryAddedAt[id] ?: Long.MAX_VALUE)
+                }, followers = previous.followers ?: item.followers)
+        }
+        restore(Snapshot(people.values.toList(), groups))
+    }
     fun export(): JSONObject = encode(mutable.value)
 
     companion object {
@@ -89,13 +111,14 @@ class FavoritesRepository(context: Context) {
             Sort.NEWEST -> profiles.sortedByDescending { category?.let { id -> it.categoryAddedAt[id] } ?: it.addedAt }
             Sort.OLDEST -> profiles.sortedBy { category?.let { id -> it.categoryAddedAt[id] } ?: it.addedAt }
             Sort.AZ -> profiles.sortedBy { it.username.lowercase(Locale.ROOT) }
+            Sort.FOLLOWERS -> profiles.sortedWith(compareByDescending<Profile> { it.followers ?: -1L }.thenBy { it.username })
             Sort.ZA -> profiles.sortedByDescending { it.username.lowercase(Locale.ROOT) }
         }
         fun encode(value: Snapshot) = JSONObject().put("categories", JSONArray(value.categories.map {
             JSONObject().put("id", it.id).put("name", it.name)
         })).put("profiles", JSONArray(value.profiles.map {
             JSONObject().put("username", it.username).put("name", it.name).putOpt("avatar", it.avatar)
-                .put("addedAt", it.addedAt).put("categories", JSONArray(it.categories.toList())).put("categoryAddedAt", JSONObject(it.categoryAddedAt))
+                .putOpt("followers", it.followers).put("addedAt", it.addedAt).put("categories", JSONArray(it.categories.toList())).put("categoryAddedAt", JSONObject(it.categoryAddedAt))
         }))
         fun decode(root: JSONObject): Snapshot {
             val groups = root.optJSONArray("categories") ?: JSONArray()
@@ -117,7 +140,7 @@ class FavoritesRepository(context: Context) {
                 Profile(username, it.optString("name").take(200).ifBlank { username }, avatar,
                     it.optLong("addedAt", i.toLong()).coerceAtLeast(0), selected, selected.associateWith { id ->
                         it.optJSONObject("categoryAddedAt")?.optLong(id, it.optLong("addedAt", i.toLong()))?.coerceAtLeast(0) ?: i.toLong()
-                    })
+                    }, (it.opt("followers") as? Number)?.toLong()?.also { count -> require(count >= 0) })
             } }
             require(profiles.map { it.username.lowercase(Locale.ROOT) }.distinct().size == profiles.size)
             return Snapshot(profiles, categories)
