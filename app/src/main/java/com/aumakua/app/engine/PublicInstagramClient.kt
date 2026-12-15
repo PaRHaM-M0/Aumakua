@@ -249,7 +249,7 @@ class PublicInstagramClient(
         }
         return json(if (webApi) "/api/graphql" else "/graphql/query", friendly ?: "public-profile-graphql", values)
     }
-    private data class PageFeed(val relayId: String, val timeline: JSONObject, val username: String)
+    private data class PageFeed(val relayId: String, val timeline: JSONObject?, val username: String)
     private val pageFeeds = object : LinkedHashMap<String, PageFeed>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PageFeed>): Boolean = size > 32
     }
@@ -279,9 +279,12 @@ class PublicInstagramClient(
                 .put("include_reel", "true").put("rank_token", "").put("search_session_id", java.util.UUID.randomUUID().toString())
                 .put("search_surface", "web_top_search")).put("hasQuery", true)
             val root = graph("27706427925724183", "PolarisSearchBoxRefetchableQuery", variables, webApi = true)
-            val users = InstagramDiscovery.search(root)
+            val users = InstagramDiscovery.users(root)
             val identity = users.firstOrNull { it.username.equals(username, true) } ?: throw AppError.NotFound
-            val profile = profileIdentity(identity.id)
+            val rawUsers = root.optJSONObject("data")?.optJSONObject("xdt_api__v1__fbsearch__topsearch_connection")?.optJSONArray("users")
+            val raw = rawUsers?.let { array -> (0 until array.length()).mapNotNull { array.optJSONObject(it)?.let { row -> row.optJSONObject("user") ?: row } }
+                .firstOrNull { it.optString("username").equals(username, true) } }
+            val profile = if (raw?.opt("is_private") is Boolean) ProfileParser.parse(raw!!, username) else profileIdentity(identity.id)
             if (!profile.username.equals(username, true)) throw AppError.PublicAccessBlocked("browser-profile-search-mismatch")
             return profile.also { profileCache[username] = now to it }
 
@@ -291,7 +294,9 @@ class PublicInstagramClient(
         }
         val served = PublicProfileHtml.parse(html, username)
         if (served != null && served.id.isNotBlank() && served.privacyKnown && !served.isPrivate) {
-            PublicProfileHtml.pageFeed(html, username)?.let { (relayId, timeline) -> pageFeeds[served.id] = PageFeed(relayId, timeline, username) }
+            PublicProfileHtml.pageReference(html, username)?.let { relayId ->
+                pageFeeds[served.id] = PageFeed(relayId, PublicProfileHtml.pageFeed(html, username)?.second, username)
+            }
         }
         // A complete public HTML payload avoids a second, more restricted API request.
         if (served != null && served.privacyKnown) {
@@ -374,8 +379,8 @@ class PublicInstagramClient(
     @Synchronized fun feed(userId: String, cursor: String?): JSONObject {
         val page = pageFeeds[userId]
         if (page != null) {
-            val timeline = if (cursor == null) page.timeline else {
-                val variables = JSONObject().put("id", page.relayId).put("after", cursor)
+            val timeline = if (cursor == null && page.timeline != null) page.timeline else {
+                val variables = JSONObject().put("id", page.relayId).put("after", cursor ?: JSONObject.NULL)
                     .put("before", JSONObject.NULL).put("first", 12).put("last", JSONObject.NULL)
                     .put("__relay_internal__pv__PolarisSEOIsCrawlerrelayprovider", false)
                 referer = "$web/${page.username}/"

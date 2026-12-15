@@ -16,13 +16,14 @@ object InstagramDiscovery {
             ?: json.optJSONObject("edge_followed_by")?.optLong("count"))
     }
 
-    fun search(root: JSONObject): List<User> {
+    fun search(root: JSONObject): List<User> = AccountSearch.rank(users(root))
+    fun users(root: JSONObject): List<User> {
         val users = root.optJSONArray("users") ?: root.optJSONObject("data")
             ?.optJSONObject("xdt_api__v1__fbsearch__topsearch_connection")?.optJSONArray("users")
             ?: root.optJSONObject("data")?.optJSONObject("xdt_api__v1__fbsearch__non_profiled_serp")?.optJSONArray("users") ?: throw AppError.PublicAccessBlocked("search-payload")
         return (0 until users.length()).mapNotNull { i ->
             users.optJSONObject(i)?.let { user(it.optJSONObject("user") ?: it) }
-        }.let(AccountSearch::rank)
+        }.distinctBy { it.id }
     }
 
     /** Sort by actual latest story timestamp, never Instagram's relevance order. */

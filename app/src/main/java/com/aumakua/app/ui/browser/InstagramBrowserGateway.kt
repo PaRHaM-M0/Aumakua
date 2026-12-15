@@ -228,6 +228,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                 val raw = evaluate(view, "window['$key']")
                 val decoded = runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull()
                 if (decoded != null) {
+                    evaluate(view, "delete window['$key']")
                     val envelope = JSONObject(decoded)
                     if (envelope.has("stage")) throw AppError.PublicAccessBlocked(envelope.getString("stage"))
                     return classify(envelope.optInt("status"), envelope.optString("body")).also { successful = true }

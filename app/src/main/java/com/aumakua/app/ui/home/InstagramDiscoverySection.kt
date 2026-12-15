@@ -72,7 +72,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         trayBusy = true
         trayError = null
         try { reels = withContext(Dispatchers.IO) { container.homeStories.refresh(account, container.sessionApi,
-            force = refresh > 0, entry = false) } }
+            force = refresh > 0) } }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { trayError = AppError.fromThrowable(e) }
         finally { trayBusy = false }

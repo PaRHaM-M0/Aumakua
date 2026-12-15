@@ -33,7 +33,7 @@ class AppContainer(context: Context) {
         android.webkit.CookieManager.getInstance().removeAllCookies(null)
         android.webkit.CookieManager.getInstance().flush()
     }
-    val homeStories = com.aumakua.app.engine.HomeStories()
+    val homeStories = com.aumakua.app.engine.HomeStories(appContext)
     val embed = EmbedResolver(publicClient)
     val downloader = MediaDownloader(appContext)
 

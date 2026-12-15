@@ -4,7 +4,7 @@ import java.net.URI
 
 /** Read-only metadata parsing. Never executes downloaded JavaScript or follows arbitrary URLs. */
 object InstagramOperations {
-    private val names = setOf("PolarisStoriesV3ReelPageStandaloneQuery",
+    private val names = setOf("PolarisSearchBoxRefetchableQuery", "PolarisProfilePageContentQuery", "PolarisStoriesV3ReelPageStandaloneQuery",
         "ProfileStoryHighlightsTrayContentQuery_connection", "PolarisProfilePostsTabContentQuery_connection",
         "PolarisLoggedOutDesktopWWWProfilePostsTabContentQuery_connection")
 

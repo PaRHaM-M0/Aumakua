@@ -9,5 +9,5 @@ object AccountSearch {
         .replace('ي', 'ی').replace('ك', 'ک').replace(Regex("[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069]"), "")
         .trim().removePrefix("@").lowercase(Locale.ROOT).replace(Regex("[._\\-\\s]+"), " ").trim().take(100)
     fun rank(users: List<InstagramDiscovery.User>): List<InstagramDiscovery.User> = users.distinctBy { it.id }
-        .sortedWith(compareByDescending<InstagramDiscovery.User> { it.followers ?: -1L }.thenBy { it.username }).take(15)
+        .sortedWith(compareByDescending<InstagramDiscovery.User> { it.followers ?: -1L }).take(15)
 }

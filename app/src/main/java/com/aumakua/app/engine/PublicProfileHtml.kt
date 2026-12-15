@@ -43,6 +43,12 @@ object PublicProfileHtml {
             .find(description)?.groupValues?.get(1)?.replace(",", "")?.toLongOrNull()
     }
 
+    internal fun pageReference(html: String, username: String): String? {
+        val user = findUser(html, username) ?: return null
+        // Numeric pk is not the logged-out Relay node ID.
+        return user.optString("__aumakua_page_id").takeIf { it.isNotBlank() && !it.all(Char::isDigit) && it != "null" }
+    }
+
     /** The page's Relay ID is distinct from pk and is required ONLY for guest pagination. */
     internal fun pageFeed(html: String, username: String): Pair<String, JSONObject>? {
         val user = findUser(html, username) ?: return null
