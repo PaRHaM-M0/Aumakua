@@ -33,6 +33,16 @@ class LiveExternalSamplesTest {
                 assertTrue("Missing downloaded output", file.isFile && file.length() > 0)
                 if (item.isVideo) ExternalTransfer.validateTracks(file,
                     requireAudio = item.hasAudio || link.service == ServiceLinks.Service.YOUTUBE)
+                else {
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+                    assertTrue("Image output must decode", bounds.outWidth > 0 && bounds.outHeight > 0)
+                    assertFalse("Full mode must never silently return RSS", item.rssPhoto)
+                    item.collectionExpected?.let { expected ->
+                        assertEquals("Every current board pin must be represented", expected,
+                            media.mapNotNull { it.sourceUrl }.distinct().size.toLong())
+                    }
+                }
             }
         } catch (e: AppError) {
             // Keep upstream stderr, cookies, signed URLs and other details out of CI logs.

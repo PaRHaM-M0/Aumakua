@@ -61,6 +61,31 @@ def main():
         widget_result['pins'] = len(data.get('pins') or [])
         widget_result['pin_keys'] = sorted({k for pin in data.get('pins') or [] for k in pin})
         widget_result['image_sizes'] = [sorted((pin.get('images') or {}).keys()) for pin in (data.get('pins') or [])[:3]]
+        pins = data.get('pins') or []
+        widget_result['video_pin_count'] = sum(bool(p.get('is_video')) for p in pins)
+        widget_result['empty_image_pin_count'] = sum(not p.get('images') for p in pins)
+        widget_result['story_pin_count'] = sum(bool((p.get('story_pin_data') or {}).get('pages')) for p in pins)
+        widget_result['embed_pin_count'] = sum(bool((p.get('embed') or {}).get('src')) for p in pins)
+        # Compare actual bytes from three same-hash CDN originals. Never log CDN
+        # addresses, infer dimensions from a URL, or count HTTP metadata as decode.
+        import io
+        import re
+        from PIL import Image
+        samples = []
+        for pin in [p for p in pins if p.get('images') and not p.get('is_video')][:3]:
+            renditions = list(pin['images'].values())
+            best = max(renditions, key=lambda i: (i.get('width') or 0)*(i.get('height') or 0))
+            candidate = re.sub(r'^https://i\.pinimg\.com/[0-9]+x(?:[0-9]+)?/', 'https://i.pinimg.com/originals/', best.get('url') or '')
+            sample = {'served_width':best.get('width'),'served_height':best.get('height')}
+            try:
+                _, raw = get(candidate)
+                with Image.open(io.BytesIO(raw)) as image:
+                    image.load()
+                    sample.update(result='transferred-and-decoded',width=image.width,height=image.height,bytes=len(raw))
+            except Exception as error:
+                sample.update(result='unavailable',error_type=type(error).__name__)
+            samples.append(sample)
+        widget_result['original_transfers'] = samples
         widget_result['result'] = 'schema-inspected'
     except urllib.error.HTTPError as error:
         widget_result.update(result='http-refusal-stopped',http=error.code)
