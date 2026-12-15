@@ -32,7 +32,7 @@ class DownloadCooldownTest {
         try {
             settings.publicAccountUserId = null
             settings.instagramGuestRetryAfterAt = System.currentTimeMillis() + 120_000
-            val worker = TestListenableWorkerBuilder<DownloadWorker>(context).setInputData(
+            val worker = TestListenableWorkerBuilder<DownloadWorker>(context.applicationContext).setInputData(
                 Data.Builder().putLong(DownloadWorker.KEY_TASK_ID, id).putString(DownloadWorker.KEY_POSTS, "[]").build()).build()
             assertEquals(ListenableWorker.Result.retry(), worker.doWork())
             val task = dao.getById(id)!!
