@@ -236,9 +236,9 @@ object Packagers {
             // Media files
             val written = mutableSetOf<String>()
             files.forEachIndexed { pi, paths ->
-                paths.forEachIndexed { fi, path ->
+                paths.forEachIndexed media@ { fi, path ->
                     val name = numberedNames[pi][fi]
-                    if (!written.add(name)) return@forEachIndexed
+                    if (!written.add(name)) return@media
                     zip.putNextEntry(ZipEntry("$rootName/$name"))
                     java.io.File(path).inputStream().use { input ->
                         val buffer = ByteArray(64 * 1024)

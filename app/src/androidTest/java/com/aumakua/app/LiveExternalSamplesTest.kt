@@ -141,7 +141,15 @@ class LiveExternalSamplesTest {
                 java.util.zip.ZipFile(zip).use { archive ->
                     val entries = archive.entries().asSequence().toList()
                     val mediaEntries = entries.filter { it.name.substringAfterLast('.') in setOf("jpg", "jpeg", "png", "webp", "gif", "mp4", "mkv", "webm", "mov") }
-                    assertEquals("ZIP must contain every resolved attachment", files.size, mediaEntries.size)
+                    val uniqueHashes = files.map { file ->
+                        val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        file.inputStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+                        }
+                        digest.digest().joinToString("") { "%02x".format(it) }
+                    }.distinct()
+                    assertEquals("ZIP must contain each distinct attachment exactly once", uniqueHashes.size, mediaEntries.size)
                     if (full.first().unavailableSources.isNotEmpty()) {
                         val notes = entries.single { it.name.endsWith("/export-notes.txt") }
                         val text = archive.getInputStream(notes).bufferedReader().use { it.readText() }

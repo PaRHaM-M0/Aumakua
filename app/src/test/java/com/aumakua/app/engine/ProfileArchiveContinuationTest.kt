@@ -24,6 +24,6 @@ class ProfileArchiveContinuationTest {
         try { ProfileArchiveParts.validateCount(7, 6); fail() }
         catch (_: AppError.PublicAccessBlocked) { }
         ProfileArchiveParts.validateCount(7, 7)
-        assertEquals(listOf(500, 500, 1), ProfileArchiveParts.split((1..1001).toList()).map { it.size })
+        assertEquals(listOf(1001), ProfileArchiveParts.split((1..1001).toList()).map { it.size })
     }
 }

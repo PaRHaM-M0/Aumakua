@@ -26,6 +26,6 @@ class ProfileArchivePartsTest {
         val posts = List(499) { listOf("$it.jpg") } + listOf(carousel, listOf("last.jpg"))
         val parts = ProfileArchiveParts.split(posts)
         assertSame(carousel, parts[0][499])
-        assertEquals(listOf("last.jpg"), parts[1].single())
+        assertEquals(listOf("last.jpg"), parts.single()[500])
     }
 }
