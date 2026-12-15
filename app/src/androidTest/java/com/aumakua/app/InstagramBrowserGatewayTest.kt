@@ -42,7 +42,7 @@ class InstagramBrowserGatewayTest {
                     };
                     const nativeFetch=window.fetch;
                     window.fetch=async function(url,options){
-                        if(url.startsWith('/api/v1/feed/') || url.startsWith('/api/v1/users/web_profile_info/')) {
+                        if(url.startsWith('/api/v1/feed/') || url.startsWith('/api/v1/collections/') || url.startsWith('/api/v1/users/web_profile_info/')) {
                             return new Response(JSON.stringify({path:url,credentials:options.credentials,headers:Object.keys(options.headers)}),{status:$status});
                         }
                         if(url==='/api/graphql') {
@@ -111,7 +111,7 @@ class InstagramBrowserGatewayTest {
         assertNotNull(store.get())
     }
     @Test fun readOnlyAccountRequestsStayInVerifiedBrowserWithoutGraphTokens() = fixture(optionalTokens = false, bootstrap = "absent") { gateway, _, _ ->
-        for (path in listOf("/api/v1/feed/reels_tray/", "/api/v1/feed/user/123/?count=12", "/api/v1/users/web_profile_info/?username=sample")) {
+        for (path in listOf("/api/v1/feed/reels_tray/", "/api/v1/feed/user/123/?count=12", "/api/v1/users/web_profile_info/?username=sample", "/api/v1/collections/list/", "/api/v1/feed/saved/posts/", "/api/v1/feed/collection/123/?count=50")) {
             val result = gateway.get(path)
             assertEquals(path, result.getString("path"))
             assertEquals("same-origin", result.getString("credentials"))

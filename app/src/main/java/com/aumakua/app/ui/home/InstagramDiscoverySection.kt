@@ -52,8 +52,34 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
     var stories by remember { mutableStateOf<List<SessionApi.StoryItem>?>(null) }
     var storyError by remember { mutableStateOf<AppError?>(null) }
     var queueBusy by remember { mutableStateOf(false) }
+    var autoDownload by remember { mutableStateOf(false) }
     var blockedUntil by remember(account) { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
+
+    fun enqueue(user: InstagramDiscovery.User, list: List<SessionApi.StoryItem>) {
+                    queueBusy = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                val posts = list.map { container.sessionApi.storyAsPost(user.username, it) }
+                                DownloadLauncher.launch(container, DownloadLauncher.Request(posts = posts, title = user.username,
+                                    source = "https://www.instagram.com/stories/${user.username}/", kind = "GROUP",
+                                    mode = DownloadWorker.MODE_FILES, quality = container.settings.defaultQuality, notify = false))
+                            }
+                            owner = null
+                            onDownloads()
+                        } catch (e: CancellationException) { throw e }
+                        catch (e: Exception) { storyError = AppError.fromThrowable(e) }
+                        finally { queueBusy = false }
+                    }
+    }
+    LaunchedEffect(stories, autoDownload) {
+        if (autoDownload && stories != null && !queueBusy) {
+            autoDownload = false
+            val current = owner
+            if (current != null && !stories.isNullOrEmpty()) enqueue(current, stories!!)
+        }
+    }
 
     com.aumakua.app.ui.components.PageReloadEffect(trayBusy || searchBusy) { refresh++; searchRetry++ }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -129,7 +155,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         if (!trayBusy && trayError == null && reels.isEmpty()) Text(stringResource(R.string.home_no_stories))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(reels.filterNot { it.user.username.lowercase(java.util.Locale.ROOT) in hidden }, key = { it.user.id }) { reel ->
-                Column(Modifier.width(76.dp).combinedClickable(onClick = { owner = reel.user }, onLongClick = { menu = reel.user }), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.width(76.dp).combinedClickable(onClick = { stories = null; autoDownload = false; owner = reel.user }, onLongClick = { menu = reel.user }), horizontalAlignment = Alignment.CenterHorizontally) {
                     AsyncImage(reel.user.avatar, null, Modifier.size(64.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
                         .padding(4.dp).clip(CircleShape))
                     Text(reel.user.username, maxLines = 1, style = MaterialTheme.typography.labelSmall)
@@ -170,7 +196,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
             text = { Column {
                 TextButton({ hidden = hidden + user.username.lowercase(java.util.Locale.ROOT); container.settings.hiddenProfiles = hidden; menu = null }) { Text(stringResource(R.string.hide_owner)) }
                 TextButton({ menu = null; onProfile("https://www.instagram.com/${user.username}/") }) { Text(stringResource(R.string.open_profile)) }
-                TextButton({ menu = null; owner = user }) { Text(stringResource(R.string.preview_download_all)) }
+                TextButton({ menu = null; stories = null; autoDownload = true; owner = user }) { Text(stringResource(R.string.preview_download_all)) }
             } }, confirmButton = { TextButton({ menu = null }) { Text(stringResource(R.string.cancel)) } })
     }
     owner?.let { user ->
@@ -195,21 +221,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
             confirmButton = {
                 TextButton(enabled = !queueBusy && !stories.isNullOrEmpty(), onClick = {
                     val list = stories ?: return@TextButton
-                    queueBusy = true
-                    scope.launch {
-                        try {
-                            withContext(Dispatchers.IO) {
-                                val posts = list.map { container.sessionApi.storyAsPost(user.username, it) }
-                                DownloadLauncher.launch(container, DownloadLauncher.Request(posts = posts, title = user.username,
-                                    source = "https://www.instagram.com/stories/${user.username}/", kind = "GROUP",
-                                    mode = DownloadWorker.MODE_FILES, quality = container.settings.defaultQuality, notify = false))
-                            }
-                            owner = null
-                            onDownloads()
-                        } catch (e: CancellationException) { throw e }
-                        catch (e: Exception) { storyError = AppError.fromThrowable(e) }
-                        finally { queueBusy = false }
-                    }
+                    enqueue(user, list)
                 }) { Text(stringResource(R.string.preview_download_all)) }
             }, dismissButton = { TextButton(onClick = { owner = null }, enabled = !queueBusy) { Text(stringResource(R.string.cancel)) } })
     }

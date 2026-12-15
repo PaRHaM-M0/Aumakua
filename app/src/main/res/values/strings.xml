@@ -399,7 +399,7 @@
     <string name="backup_import">Import</string>
     <string name="backup_done">Done</string>
     <string name="backup_failed">Could not read or save this backup.</string>
-    <string name="backup_replace">Replace settings, %1$d profiles and %2$d categories?</string>
+    <string name="backup_replace">Import %1$d profiles and %2$d categories. Choose how to handle existing personal data.</string>
     <string name="access_account">Account</string>
     <string name="access_guest">Guest</string>
     <string name="sort_followers">Most followers</string>

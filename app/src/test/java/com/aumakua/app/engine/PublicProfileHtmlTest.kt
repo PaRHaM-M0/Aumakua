@@ -80,4 +80,11 @@ class PublicProfileHtmlTest {
             {"url":"https://cdn.example/original.jpg?signature=unchanged","width":1080,"height":1080}]}}</script>"""
         assertEquals("https://cdn.example/original.jpg?signature=unchanged", PublicProfileHtml.parse(html, "sample")!!.avatarUrl)
     }
+    @Test fun `Relay pagination identity survives a page with deferred feed`() {
+        val html = """<script>{"xig_user_by_username":{"pk":"123","id":"opaque-relay-id","username":"sample","is_private":false}}</script>"""
+        assertEquals("opaque-relay-id", PublicProfileHtml.pageReference(html, "sample"))
+        assertNull(PublicProfileHtml.pageFeed(html, "sample"))
+        assertNull(PublicProfileHtml.pageReference(html, "unrelated"))
+    }
+
 }

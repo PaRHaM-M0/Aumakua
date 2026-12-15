@@ -19,6 +19,36 @@ import org.junit.runner.RunWith
 class FavoritesAndCapsuleTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @Test fun backupMergeCombinesSameNameCategoriesAndReplaceIsExplicit() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        val old = container.favorites.state.value
+        val settings = container.settings.exportPersonalization()
+        try {
+            container.favorites.restore(FavoritesRepository.Snapshot(listOf(
+                FavoritesRepository.Profile("alpha", "A", null, 1, setOf("local"), mapOf("local" to 2), 100)
+            ), listOf(FavoritesRepository.Category("local", "Cars"))))
+            container.settings.hiddenProfiles = setOf("alpha")
+            val incoming = com.aumakua.app.data.PersonalizationBackup.Prepared(
+                org.json.JSONObject(settings.toString()).put("hiddenProfiles", org.json.JSONArray().put("beta")),
+                FavoritesRepository.Snapshot(listOf(FavoritesRepository.Profile("beta", "B", null, 3, setOf("remote"), mapOf("remote" to 4), 500)),
+                    listOf(FavoritesRepository.Category("remote", "Cars"))))
+            com.aumakua.app.data.PersonalizationBackup.restore(incoming, container.settings, container.favorites, merge = true)
+            val combined = container.favorites.state.value
+            assertEquals(1, combined.categories.size)
+            assertEquals(setOf("alpha", "beta"), combined.profiles.map { it.username }.toSet())
+            assertTrue(combined.profiles.all { it.categories == setOf("local") })
+            assertEquals(setOf("alpha", "beta"), container.settings.hiddenProfiles)
+            assertEquals("beta", FavoritesRepository.sorted(combined.profiles, FavoritesRepository.Sort.FOLLOWERS).first().username)
+            assertEquals(500L, FavoritesRepository(context).profiles.value.first { it.username == "beta" }.followers)
+            com.aumakua.app.data.PersonalizationBackup.restore(incoming, container.settings, container.favorites, merge = false)
+            assertEquals(listOf("beta"), container.favorites.profiles.value.map { it.username })
+            assertEquals(setOf("beta"), container.settings.hiddenProfiles)
+        } finally {
+            container.favorites.restore(old); container.settings.restorePersonalization(settings)
+        }
+    }
+
     @Test fun archiveStarFiltersToFavoritedProfilesAndMonitorPickerUsesSameFavorites() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

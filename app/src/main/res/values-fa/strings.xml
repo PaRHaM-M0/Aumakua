@@ -399,7 +399,7 @@
     <string name="backup_import">ورودی</string>
     <string name="backup_done">انجام شد</string>
     <string name="backup_failed">خواندن یا ذخیرهٔ پشتیبان ممکن نشد.</string>
-    <string name="backup_replace">جایگزینی تنظیمات، %1$d پروفایل و %2$d دسته؟</string>
+    <string name="backup_replace">وارد کردن %1$d پروفایل و %2$d دسته. روش برخورد با اطلاعات فعلی را انتخاب کنید.</string>
     <string name="access_account">حساب</string>
     <string name="access_guest">مهمان</string>
     <string name="sort_followers">بیشترین دنبال‌کننده</string>

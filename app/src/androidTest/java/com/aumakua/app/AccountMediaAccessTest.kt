@@ -222,4 +222,32 @@ class AccountMediaAccessTest {
         } finally { if (previous == null) store.clear() else store.save(previous) }
     }
 
+    @Test fun trayStoryDetailsAndSavesNeverResolveOwnersThroughGuestOrNativeTransport() {
+        val store = store()
+        val previous = store.get()
+        try {
+            store.save(fixture)
+            val reads = mutableListOf<String>()
+            val api = SessionApi(store, publicAccountEnabled = { false },
+                accountWebRequest = { throw AssertionError("No native replay") },
+                accountGraph = { _, name, variables, _ ->
+                    assertEquals("PolarisStoriesV3ReelPageStandaloneQuery", name)
+                    assertEquals("123", variables.getJSONArray("reel_ids_arr").getString(0))
+                    org.json.JSONObject("""{"data":{"xdt_api__v1__feed__reels_media":{"reels_media":[{"id":"123","user":{"pk":"123","username":"sample"},"items":[$image]}]}}}""")
+                }, accountRead = { path ->
+                    reads += path
+                    org.json.JSONObject(when {
+                        path.startsWith("/api/v1/collections/list/") -> """{"items":[{"collection_id":"42","collection_name":"Travel","collection_media_count":1}],"more_available":false}"""
+                        path.startsWith("/api/v1/feed/saved/posts/") || path.startsWith("/api/v1/feed/collection/42/") -> """{"items":[{"media":$image}],"more_available":false}"""
+                        else -> throw AssertionError("Unexpected read: $path")
+                    })
+                }, accountGet = { _, _ -> throw AssertionError("No native read") })
+            assertEquals("55", api.followedStories("123", "sample").single().mediaId)
+            assertEquals(listOf("all", "42"), api.savedCollections().map { it.id })
+            assertEquals(1, api.collectionPosts("all").size)
+            assertEquals(1, api.collectionPosts("42").size)
+            assertEquals(3, reads.size)
+        } finally { if (previous == null) store.clear() else store.save(previous) }
+    }
+
 }

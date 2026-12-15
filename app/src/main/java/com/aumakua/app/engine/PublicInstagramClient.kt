@@ -294,7 +294,7 @@ class PublicInstagramClient(
         }
         val served = PublicProfileHtml.parse(html, username)
         if (served != null && served.id.isNotBlank() && served.privacyKnown && !served.isPrivate) {
-            PublicProfileHtml.pageReference(html, username)?.let { relayId ->
+            (PublicProfileHtml.pageReference(html, username) ?: PublicProfileHtml.pageFeed(html, username)?.first)?.let { relayId ->
                 pageFeeds[served.id] = PageFeed(relayId, PublicProfileHtml.pageFeed(html, username)?.second, username)
             }
         }

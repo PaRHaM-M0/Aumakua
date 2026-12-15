@@ -33,6 +33,7 @@ class InstagramRoutingTest {
             request.url.encodedPath == "/api/graphql" -> {
                 val body = request.body?.let { okio.Buffer().also { buffer -> it.writeTo(buffer) }.readUtf8() }.orEmpty()
                 when {
+                    body.contains("28904005159232689") -> """{"data":{"node":{"polaris_ordered_timeline_connection":{"edges":[],"page_info":{"has_next_page":false}}}}}"""
                     body.contains("26970053832668570") -> """{"data":{"highlights":{"edges":[],"page_info":{"has_next_page":false}}}}"""
                     body.contains("28036671149327607") -> """{"data":{"user":{"pk":"123","username":"sample","is_private":$privateProfile,"media_count":0,"profile_pic_url":"https://cdn.example/avatar.jpg"}}}"""
                     else -> """{"data":{"xdt_api__v1__feed__reels_media":{"reels_media":[]}}}"""

@@ -24,6 +24,8 @@ object PersonalizationBackup {
         SettingsRepository.validatePersonalization(prepared.settings)
         val validated = FavoritesRepository.decode(FavoritesRepository.encode(prepared.favorites))
         val hidden = settings.hiddenProfiles
+        val importedHidden = prepared.settings.optJSONArray("hiddenProfiles")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty()
+        if (merge) require((hidden + importedHidden).size <= 10000)
         if (merge) favorites.merge(validated) else favorites.restore(validated)
         settings.restorePersonalization(prepared.settings)
         if (merge) settings.hiddenProfiles = settings.hiddenProfiles + hidden
