@@ -80,16 +80,18 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         }
     }
 
-    com.aumakua.app.ui.components.PageReloadEffect(trayBusy || searchBusy) { refresh++; searchRetry++ }
+    if (tray) com.aumakua.app.ui.components.PageReloadEffect(trayBusy || searchBusy) { refresh++; searchRetry++ }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycle, tray) {
+        var registering = true
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (tray && event == androidx.lifecycle.Lifecycle.Event.ON_START) {
+            if (!registering && tray && event == androidx.lifecycle.Lifecycle.Event.ON_START) {
                 hidden = container.settings.hiddenProfiles
                 if (container.homeStories.due(account)) refresh++
             }
         }
         lifecycle.lifecycle.addObserver(observer)
+        registering = false
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(account, refresh, tray) {

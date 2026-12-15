@@ -105,6 +105,15 @@ for report in reports:
 PY
 if [ "$result" -ne 0 ]; then
   echo "::error::Device tests failed; inspect the device-smoke artifact"
+  python3 - <<'PYPROGRESS'
+from pathlib import Path
+import re
+for path in sorted(Path('device-smoke').glob('critical-*.log')):
+    lines = [line for line in path.read_text(errors='replace').splitlines() if re.fullmatch(
+        r'INSTRUMENTATION_(?:STATUS: (?:class|test|current|numtests)=[A-Za-z0-9_.$= -]+|STATUS_CODE: -?[0-9]+|CODE: -?[0-9]+)', line)]
+    text = '\n'.join(lines[-12:]).replace('%', '%25').replace('\n', '%0A')
+    print(f'::notice title=Repeat runner progress {path.name}::' + text)
+PYPROGRESS
   python3 - <<'PY'
 from pathlib import Path
 lines = Path('device-smoke/gradle-device.log').read_text(errors='replace').splitlines()

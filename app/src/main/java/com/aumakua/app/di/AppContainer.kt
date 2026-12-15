@@ -29,7 +29,6 @@ class AppContainer(context: Context) {
     fun logout() {
         settings.publicAccountUserId = null
         session.clear()
-        instagramBrowser.close()
         android.webkit.CookieManager.getInstance().removeAllCookies(null)
         android.webkit.CookieManager.getInstance().flush()
     }

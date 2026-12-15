@@ -18,21 +18,14 @@ import kotlin.coroutines.resumeWithException
 
 /** Account GraphQL stays in Chromium, the same cookie store/UA used for official login.
  * No JS bridge, cookie/token export, story-viewer navigation, or fallback after a refusal.
- * All calls are serialized. A verified same-account/same-surface browser may be reused
- * for two minutes; refusals/timeouts/cancellation and logout discard it.
+ * All calls are serialized. Each transient browser is destroyed on success as well
+ * as refusal/timeout/cancellation; no retained Chromium surface survives logout.
  */
 class InstagramBrowserGateway(private val context: Context, private val session: SessionStore,
     private val createView: (Context) -> WebView = { WebView(it) },
     private val intercept: ((WebResourceRequest) -> WebResourceResponse?)? = null) {
     private val mutex = Mutex()
-    private data class Browser(val view: WebView, val saved: SessionStore.Session, val target: String, val verifiedAt: Long)
-    private var browser: Browser? = null // main-thread confined, operations serialized by mutex
     private val searchGeneration = java.util.concurrent.atomic.AtomicLong()
-    fun close() {
-        android.os.Handler(Looper.getMainLooper()).post {
-            if (!mutex.isLocked) { browser?.view?.destroy(); browser = null }
-        }
-    }
 
     fun graph(id: String, friendly: String?, variables: JSONObject, referer: String): JSONObject =
         request(id, friendly, variables, referer, null)
@@ -84,11 +77,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                 com.aumakua.app.engine.LinkParser.permalink(parsed.code, parsed.kind)
             else -> "https://www.instagram.com/"
         }
-        val now = android.os.SystemClock.elapsedRealtime()
-        val existing = browser?.takeIf { it.saved == saved && it.target == target && now - it.verifiedAt < 120_000L }
-        if (existing == null) { browser?.view?.destroy(); browser = null }
-        val view = existing?.view ?: createView(context)
-        var successful = false
+        val view = createView(context)
         try {
             view.settings.apply {
                 javaScriptEnabled = true; domStorageEnabled = true
@@ -100,7 +89,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
             }
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
-            if (existing == null) coroutineScope {
+            coroutineScope {
                 suspendCancellableCoroutine<Unit> { loaded ->
                     view.webViewClient = object : WebViewClient() {
                         override fun shouldInterceptRequest(v: WebView, request: WebResourceRequest): WebResourceResponse? = intercept?.invoke(request)
@@ -138,7 +127,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                 }
             }
             // An id-keyed public profile response is not an acting-viewer identity proof.
-            if (existing == null) BrowserLoginVerifier.verify(view, saved.userId)
+            BrowserLoginVerifier.verify(view, saved.userId)
             ensureSameSession(saved)
             val key = "__aumakua_media_" + java.util.UUID.randomUUID().toString().replace("-", "")
             val operation = JSONObject().put("id", id).put("name", friendly ?: JSONObject.NULL).put("variables", variables).put("readPath", readPath ?: JSONObject.NULL)
@@ -232,16 +221,12 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                     evaluate(view, "delete window['$key']")
                     val envelope = JSONObject(decoded)
                     if (envelope.has("stage")) throw AppError.PublicAccessBlocked(envelope.getString("stage"))
-                    return classify(envelope.optInt("status"), envelope.optString("body")).also { successful = true }
+                    return classify(envelope.optInt("status"), envelope.optString("body"))
                 }
                 delay(100)
             }
         } finally {
-            if (successful) browser = Browser(view, saved, target, existing?.verifiedAt ?: android.os.SystemClock.elapsedRealtime())
-            else {
-                view.stopLoading(); view.webViewClient = WebViewClient(); view.destroy()
-                if (browser?.view === view) browser = null
-            }
+            view.stopLoading(); view.webViewClient = WebViewClient(); view.destroy()
         }
     }
 
