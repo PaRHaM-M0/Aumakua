@@ -23,7 +23,10 @@ object InstagramTransfer {
 
     suspend fun run(worker: CoroutineWorker, container: AppContainer, taskId: Long, posts: List<PostInfo>,
                     mode: String, quality: SettingsRepository.Quality, currentAttempt: () -> Boolean,
-                    external: org.json.JSONArray = org.json.JSONArray()) {
+                    external: org.json.JSONArray = org.json.JSONArray(),
+                    externalMetadata: suspend (ServiceLinks.Link) -> List<ExternalMedia> = { ExternalEngine.metadata(container.appContext, it) },
+                    externalDownload: suspend (ServiceLinks.Link, ExternalMedia, Int?, File, (Float) -> Unit) -> File =
+                        { link, item, edge, directory, progress -> ExternalEngine.download(container.appContext, link, item, edge, directory, progress = progress) }) {
         val dao = container.db.downloadDao()
         val task = dao.getById(taskId) ?: return
         val staging = File(container.appContext.filesDir, "transfer_staging/$taskId/instagram")
@@ -119,7 +122,7 @@ object InstagramTransfer {
                 val source = external.getJSONObject(sourceIndex)
                 val link = ServiceLinks.parse(source.getString("external_url")) ?: throw AppError.InvalidLink("bundle-source")
                 val ids = source.getJSONArray("selected_ids").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
-                val media = ExternalEngine.metadata(context, link).filter { ids.isEmpty() || it.id in ids }
+                val media = externalMetadata(link).filter { ids.isEmpty() || it.id in ids }
                 if (media.isEmpty() || ids.isNotEmpty() && media.map { it.id }.toSet() != ids)
                     throw AppError.ExternalAccessBlocked("selected-media-changed")
                 for (item in media) {
@@ -132,7 +135,7 @@ object InstagramTransfer {
                     val cached = saved?.optString("name")?.takeIf { it.matches(Regex("media\\.[A-Za-z0-9]+")) }
                         ?.let { File(dir, it) }?.takeIf { it.length() > 0 && it.length() == saved.optLong("size") }
                     val edge = source.optJSONObject("choices")?.optInt(item.id)?.takeIf { it > 0 }
-                    val file = cached ?: ExternalEngine.download(context, link, item, edge, dir) { fraction ->
+                    val file = cached ?: externalDownload(link, item, edge, dir) { fraction ->
                         check()
                         runBlocking { dao.updateProgress(taskId, "RUNNING", ((done + fraction) / totalItems * 90).toInt(), done) }
                     }
