@@ -308,6 +308,7 @@ jobs:
           for path in Path('beta31-device').rglob('TEST-*.xml'):
               root = ET.parse(path).getroot()
               print('::notice title=Beta31 device suite::' + json.dumps({'file':str(path),'tests':root.get('tests'),'failures':root.get('failures'),'errors':root.get('errors'),'skipped':root.get('skipped')}))
+              cases = []
               for case in root.iter('testcase'):
                   name = case.get('classname','').split('.')[-1]
                   if name not in ('PublicProfilePostsLiveTest','ProfileInitialPostsTest','ExternalMediaGridTest','LiveExternalSamplesTest') and case.get('name') != 'signedInPostUsesShortcodeWebInfoRatherThanLoggedOutRoot': continue
@@ -315,7 +316,8 @@ jobs:
                   if failure is None: failure = case.find('error')
                   message = (failure.text or failure.get('message') or '').splitlines()[0][:500] if failure is not None else ''
                   message = re.sub(r'https?://\S+', '[URL]', message)
-                  print('::notice title=Beta31 exact case::' + json.dumps({'suite':path.parts[1],'class':name,'case':case.get('name'),'skipped':case.find('skipped') is not None,'failed':failure is not None,'reason':message}))
+                  cases.append({'class':name,'case':case.get('name'),'skipped':case.find('skipped') is not None,'failed':failure is not None,'reason':message})
+              print('::notice title=Beta31 exact cases::' + json.dumps({'suite':path.parts[1],'cases':cases}))
           PYBETA31
       - name: Inspect bounded repeat progress
         if: ${{ inputs.inspect_device_repeat }}
