@@ -361,8 +361,9 @@ jobs:
         run: |
           set -o pipefail
           if [ "${{ inputs.investigate_youtube_client }}" = "true" ]; then
-            python3 -m pip install -q 'yt-dlp==2026.12.12'
+            python3 -m pip install -q 'yt-dlp==2026.12.12' 'selenium>=4.27,<5'
             python3 tools/youtube_supported_client_probe.py | tee endpoint-schema.log
+            python3 tools/youtube_browser_public_probe.py | tee -a endpoint-schema.log
           elif [ "${{ inputs.investigate_external_links }}" = "true" ]; then
             python3 -m pip install -q 'yt-dlp==2026.12.12' 'pillow>=11,<13'
             python3 tools/reported_external_links_probe.py | tee endpoint-schema.log
