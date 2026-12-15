@@ -184,6 +184,15 @@ fun ArchiveScreen(container: AppContainer) {
     var selectionMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var detail by remember { mutableStateOf<ArchiveEntity?>(null) }
+    detail?.let { entry ->
+        AlertDialog(onDismissRequest = { detail = null }, title = { Text("@${entry.pageUsername}") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                entry.thumbUrl?.let { AsyncImage(it, null, Modifier.fillMaxWidth().aspectRatio(1f),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit) }
+                entry.caption?.let { Text(it, maxLines = 6, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+            } }, confirmButton = { TextButton({ detail = null }) { Text(stringResource(R.string.close)) } })
+    }
     var confirmDelete by remember { mutableStateOf(false) }
 
     val sortLabels = mapOf(
@@ -347,7 +356,7 @@ fun ArchiveScreen(container: AppContainer) {
                                     selected =
                                         if (entity.id in selected) selected - entity.id
                                         else selected + entity.id
-                                }
+                                } else detail = entity
                             },
                         )
                     }
@@ -387,6 +396,11 @@ private fun GridCell(
                     .padding(0.dp)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
+        }
+        androidx.compose.material3.Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
+            Text("@${entity.pageUsername}", Modifier.padding(4.dp), style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (selected) {
             Icon(
