@@ -123,6 +123,7 @@ android {
         buildConfig = true
     }
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/mediaEngine/assets"))
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("generated/jsRuntime/jniLibs"))
     packaging {
         jniLibs.useLegacyPackaging = true
         resources {

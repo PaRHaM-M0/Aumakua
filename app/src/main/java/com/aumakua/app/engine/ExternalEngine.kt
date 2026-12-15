@@ -19,6 +19,7 @@ import java.util.UUID
 object ExternalEngine {
     private val mutex = Mutex()
     private var initialized = false
+    private var jsRuntime: String? = null
     private val guest = Http.client.newBuilder().cookieJar(CookieJar.NO_COOKIES).followRedirects(false)
         .followSslRedirects(false).build()
 
@@ -44,6 +45,9 @@ object ExternalEngine {
                 check(temp.renameTo(target)) { "Cannot install bundled engine" }
             } finally { temp.delete() }
         }
+        val runtime = File(context.applicationInfo.nativeLibraryDir, "libqjs.so")
+        check(runtime.isFile && runtime.canExecute()) { "Bundled JavaScript runtime missing" }
+        jsRuntime = runtime.absolutePath
         initialized = true
     }
 
@@ -51,6 +55,7 @@ object ExternalEngine {
         .addOption("--ignore-config").addOption("--no-plugin-dirs").addOption("--no-playlist")
         .addOption("--no-update").addOption("--no-cache-dir").addOption("--socket-timeout", 25)
         .addOption("--retries", 2).addOption("--fragment-retries", 2)
+        .addOption("--js-runtimes", "quickjs:${checkNotNull(jsRuntime)}")
         .addOption("--use-extractors", if (directPinterest) "generic" else "youtube.*,twitter.*,pinterest.*,tiktok.*")
 
     private suspend fun execute(request: YoutubeDLRequest, progress: (Float) -> Unit = {}, transfer: Boolean = false, stats: (NativeProgress) -> Unit = {}, activity: () -> Long = { 0L }): String = coroutineScope {
