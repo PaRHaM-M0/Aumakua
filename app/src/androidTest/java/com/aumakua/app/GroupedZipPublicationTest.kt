@@ -25,6 +25,8 @@ class GroupedZipPublicationTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val container = (context.applicationContext as AumakuaApp).container
         val dao = container.db.downloadDao()
+        val previousMetadata = container.settings.autoMetadata
+        container.settings.autoMetadata = true
         fun png(color: Int): ByteArray {
             val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(color)
@@ -71,6 +73,7 @@ class GroupedZipPublicationTest {
             }
             assertTrue(archived.all { JSONArray(it.localPaths).let { a -> a.length() == 1 && a.getString(0) == output.toString() } })
         } finally {
+            container.settings.autoMetadata = previousMetadata
             output?.let(container.downloader::discard)
             (posts.map { it.mediaId!! } + "PINTEREST:${external.id}").forEach { container.db.archiveDao().deleteById(it) }
             dao.getById(id)?.let { dao.delete(it) }

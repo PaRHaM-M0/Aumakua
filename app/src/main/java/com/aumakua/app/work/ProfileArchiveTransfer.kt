@@ -15,7 +15,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Durable discovery job; the resulting ZIP parts are independent visible download jobs.
+/** Durable discovery followed by one ZIP, or explicit independent-file opt-out.
  * The scan is complete only after a real terminal cursor, never after an arbitrary page cap. */
 object ProfileArchiveTransfer {
     suspend fun run(worker: CoroutineWorker, container: AppContainer, taskId: Long, username: String,

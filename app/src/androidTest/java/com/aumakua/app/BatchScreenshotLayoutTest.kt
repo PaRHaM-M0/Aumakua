@@ -43,9 +43,9 @@ class BatchScreenshotLayoutTest {
             assertEquals(bounds[0].top, bounds[1].top, 1f)
             assertEquals(bounds[1].top, bounds[2].top, 1f)
             assertTrue(bounds[3].top >= bounds[0].bottom)
-            compose.onNodeWithContentDescription("Carousel").assertExists()
-            compose.onAllNodesWithTag("batch-post-owner")[0].assertTextEquals("@page1")
-            compose.onAllNodesWithTag("batch-post-ordinal")[0].assertTextEquals("1")
+            compose.onNodeWithContentDescription("Carousel", useUnmergedTree = true).assertExists()
+            compose.onAllNodesWithTag("batch-post-owner", useUnmergedTree = true)[0].assertTextEquals("@page1")
+            compose.onAllNodesWithTag("batch-post-ordinal", useUnmergedTree = true)[0].assertTextEquals("1")
             compose.onAllNodesWithTag("batch-post-select", useUnmergedTree = true)[0].performClick()
             compose.onAllNodesWithTag("fixture-thumbnail")[0].performClick()
             compose.runOnIdle { assertEquals(1, toggled); assertEquals(1, thumbnails); assertEquals(0, opened) }

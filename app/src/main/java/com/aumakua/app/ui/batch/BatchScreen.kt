@@ -13,7 +13,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.outlined.FilterNone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
@@ -175,21 +175,23 @@ internal fun BatchPostTile(image: String?, owner: String, ordinal: Int, carousel
     selected: Boolean, onToggle: () -> Unit, onOpen: () -> Unit, thumbnailAction: @Composable () -> Unit) {
     Card(Modifier.fillMaxWidth().testTag("batch-post-tile").clickable(onClick = onOpen),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
             AsyncImage(image, owner, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Checkbox(selected, { onToggle() }, Modifier.align(Alignment.TopStart).size(36.dp).testTag("batch-post-select"))
             if (carousel || video) Surface(Modifier.align(Alignment.BottomEnd).padding(4.dp),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(5.dp)) {
-                Icon(if (carousel) Icons.Default.Collections else Icons.Default.PlayArrow,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(5.dp),
+                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = .5f), contentColor = androidx.compose.ui.graphics.Color.White) {
+                Icon(if (carousel) Icons.Outlined.FilterNone else Icons.Default.PlayArrow,
                     if (carousel) "Carousel" else "Video", Modifier.padding(3.dp).size(18.dp))
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("@$owner", Modifier.weight(1f).testTag("batch-post-owner"), style = MaterialTheme.typography.labelSmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("$ordinal", Modifier.padding(start = 3.dp).testTag("batch-post-ordinal"), style = MaterialTheme.typography.labelSmall,
+        Text("@$owner", Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp).testTag("batch-post-owner"),
+            style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("$ordinal", Modifier.padding(3.dp).testTag("batch-post-ordinal"), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary)
+            Box(Modifier.weight(1f)) { thumbnailAction() }
         }
-        Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) { thumbnailAction() }
     }
 }
