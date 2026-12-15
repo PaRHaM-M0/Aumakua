@@ -66,11 +66,19 @@ if os.environ.get('LIVE_LOGIN_FORM') == 'true':
     print('::notice title=Official Android login form::Visible official username and password controls in production WebView; this is not account authentication proof')
 if os.environ.get('LIVE_PROFILE_POSTS') == 'true':
     cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
-             if case.get('classname') == 'com.aumakua.app.PublicProfilePostsLiveTest']
+             if case.get('classname') == 'com.aumakua.app.PublicProfilePostsLiveTest'
+             and case.get('name') == 'realPublicProfilesReturnPostsAndEverySampledCoverDecodes']
     if len(cases) != 1 or any(cases[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
         print('::error title=Live profile posts and covers::Required real post-list and downloaded-cover decode gate missing, skipped or failed')
         raise SystemExit(1)
     print('::notice title=Live profile posts and covers::Three real public profiles returned posts and every sampled cover transferred and decoded on Android; guest only, not account proof')
+    search = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
+              if case.get('classname') == 'com.aumakua.app.PublicProfilePostsLiveTest'
+              and case.get('name') == 'appleSearchReturnsAnActualAccount']
+    if len(search) != 1 or any(search[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
+        print('::error title=Live apple search::Required real search missing, skipped or failed')
+        raise SystemExit(1)
+    print('::notice title=Live apple search::Modern guest search returned the actual apple account')
 if os.environ.get('LIVE_REPORTED') == 'true':
     cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
              if case.get('name') == 'newlyReportedNazaninListsExactStoryAndSharedHighlightAndTransfersImage']
