@@ -13,6 +13,6 @@ object ProfileArchiveParts {
             throw com.aumakua.app.core.AppError.PublicAccessBlocked("profile-archive-pagination-stalled")
         return empty
     }
-    const val POSTS_PER_ZIP = 500
-    fun <T> split(posts: List<T>): List<List<T>> = posts.chunked(POSTS_PER_ZIP)
+    /** One explicit group download means one ZIP, regardless of post count. */
+    fun <T> split(posts: List<T>): List<List<T>> = if (posts.isEmpty()) emptyList() else listOf(posts)
 }

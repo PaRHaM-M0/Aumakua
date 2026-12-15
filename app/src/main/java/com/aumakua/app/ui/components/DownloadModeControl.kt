@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.aumakua.app.R
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadModeControl(zip: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("download-mode")) {

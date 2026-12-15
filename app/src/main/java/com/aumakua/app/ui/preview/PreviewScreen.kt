@@ -262,7 +262,7 @@ fun PreviewScreen(
 }
 
 @Composable
-private fun LoadedContent(
+internal fun LoadedContent(
     post: PostInfo,
     initialItem: Int?,
     requestedItemUnavailable: Boolean,
