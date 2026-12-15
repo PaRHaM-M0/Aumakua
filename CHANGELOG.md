@@ -140,6 +140,13 @@
 
 # Changelog
 
+## 3.1.0-beta.30 candidate (code 32) — NOT live-accepted
+
+- Automatically request the first post page on initial profile navigation instead of loading identity only. Add an unseeded Compose regression that decodes all three fixture covers without tapping Posts.
+- Refresh the account posts-tab operation from reviewed current upstream source. Retain actual posts when only an optional place-avatar field errors; keep authentication, challenge, rate and unrelated field errors fatal.
+- Add a mandatory opt-in live post-list plus downloaded/Android-decoded-cover gate and a separate normal Chromium reachability check. Do not equate green offline fixtures with real public access.
+- Strict live acceptance failed on both APIs (401/rejection/rate-limited surface). APK build availability is not healthy-release acceptance, and no 90% confidence claim is made. [Exact evidence](docs/maintenance/beta30-post-cover-acceptance.md).
+
 ## 3.1.0-beta.29 (code 31)
 
 - Preserve the working official login flow while repairing tray-owner story routing, current account profile/search/feed contracts and browser-backed saved collections.
