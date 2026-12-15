@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      inspect_device_repeat:
+        description: "Inspect the fixed beta29 repeated device-runner failure without network probes"
+        type: boolean
+        default: false
       diagnostic_only:
         description: "Only inspect fixed public Pinterest response schemas; no APK build"
         type: boolean
@@ -264,6 +268,29 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: ${{ inputs.inspect_device_repeat }}
+        with:
+          name: device-smoke-api-29
+          run-id: 49429098678
+          github-token: ${{ github.token }}
+          path: previous-device
+      - name: Inspect bounded repeat progress
+        if: ${{ inputs.inspect_device_repeat }}
+        run: |
+          python3 - <<'PYREPEAT'
+          import re, json
+          from pathlib import Path
+          for path in Path('previous-device').rglob('*.log'):
+              if path.name not in ('critical-1.log', 'critical-2.log'): continue
+              lines = [s for s in path.read_text(errors='replace').splitlines() if re.fullmatch(r'INSTRUMENTATION_(?:STATUS: (?:class|test|current|numtests)=[A-Za-z0-9_.$ -]+|STATUS_CODE: -?[0-9]+|CODE: -?[0-9]+)', s)]
+              print('::notice title=Repeat progress::' + json.dumps({'file':path.name,'tail':lines[-20:]}))
+          for path in Path('previous-device').rglob('logcat.txt'):
+              text = path.read_text(errors='replace')
+              print('::notice title=Repeat crash signals::' + json.dumps({'fatal':text.count('FATAL EXCEPTION'),'anr':text.count('ANR in'),'webview_renderers':text.count('Renderer process')}))
+              frames = [s[s.index('at '):] for s in text.splitlines() if 'AndroidRuntime' in s and re.search(r'at (?:com\.aumakua|android\.webkit|org\.chromium)', s)]
+              print('::notice title=Repeat app frames::' + json.dumps(frames[-12:]))
+          PYREPEAT
       - name: Install media validator for anonymous service diagnostics
         if: ${{ inputs.investigate_anonymous || inputs.investigate_anonymous_socket || inputs.investigate_anonymous_highlight || inputs.investigate_exact_targets }}
         run: |
@@ -271,6 +298,7 @@ jobs:
           sudo apt-get install -y -qq ffmpeg
           ffprobe -version | head -1
       - name: Inspect fixed public regression schema
+        if: ${{ !inputs.inspect_device_repeat }}
         run: |
           set -o pipefail
           if [ "${{ inputs.investigate_reported_profile }}" = "true" ]; then
@@ -318,6 +346,7 @@ jobs:
                   print(f'::notice title=Public endpoint {label} {i}::' + chunk)
           PYDIAG
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.inspect_device_repeat }}
         with:
           name: public-endpoint-schema
           path: endpoint-schema.log
