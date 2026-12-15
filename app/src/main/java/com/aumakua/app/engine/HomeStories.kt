@@ -18,17 +18,25 @@ class HomeStories(context: Context, private val clock: () -> Long = { System.cur
     @Synchronized fun cached(id: String?): List<InstagramDiscovery.Reel> = if (id == account) reels else emptyList()
     @Synchronized fun due(id: String?, entry: Boolean = this.entry): Boolean = id != account ||
         (clock() - attemptedAt >= 60_000L && (clock() < refreshedAt || clock() - refreshedAt >= if (entry) 900_000L else 3_600_000L))
-    @Synchronized fun refresh(id: String, api: SessionApi, force: Boolean = false): List<InstagramDiscovery.Reel> {
-        val due = due(id)
-        entry = false
-        if (!force && !due) return cached(id)
-        attemptedAt = clock()
+    private val refreshLock = Any()
+    fun refresh(id: String, api: SessionApi, force: Boolean = false): List<InstagramDiscovery.Reel> = synchronized(refreshLock) {
+        // Never hold the state monitor across browser/network IO. Activity.onStart
+        // reads this state on Main, while the browser also needs Main to finish.
+        val needed = synchronized(this) {
+            val needed = force || due(id)
+            entry = false
+            if (needed) attemptedAt = clock()
+            needed
+        }
+        if (!needed) return@synchronized cached(id)
         val next = api.followingStoryTray()
-        reels = next; account = id; refreshedAt = clock()
-        val tray = JSONArray(next.map { reel -> JSONObject().put("latest_reel_media", reel.latestAt).put("user",
-            JSONObject().put("pk", reel.user.id).put("username", reel.user.username).put("full_name", reel.user.name)
-                .putOpt("profile_pic_url", reel.user.avatar).putOpt("follower_count", reel.user.followers)) })
-        prefs.edit().putString("account", id).putLong("refreshedAt", refreshedAt).putString("tray", JSONObject().put("tray", tray).toString()).apply()
-        return next
+        synchronized(this) {
+            reels = next; account = id; refreshedAt = clock()
+            val tray = JSONArray(next.map { reel -> JSONObject().put("latest_reel_media", reel.latestAt).put("user",
+                JSONObject().put("pk", reel.user.id).put("username", reel.user.username).put("full_name", reel.user.name)
+                    .putOpt("profile_pic_url", reel.user.avatar).putOpt("follower_count", reel.user.followers)) })
+            prefs.edit().putString("account", id).putLong("refreshedAt", refreshedAt).putString("tray", JSONObject().put("tray", tray).toString()).apply()
+        }
+        next
     }
 }
