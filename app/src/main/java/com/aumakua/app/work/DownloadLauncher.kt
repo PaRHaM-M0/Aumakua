@@ -45,16 +45,15 @@ object DownloadLauncher {
     }
 
     suspend fun launch(container: AppContainer, request: Request): Long {
-        if (request.mode == DownloadWorker.MODE_FILES) {
-            val units = com.aumakua.app.engine.DownloadUnits.posts(request.posts)
-            if (units.size > 1) {
-                var firstId = -1L
-                units.forEachIndexed { index, post ->
-                    val id = launch(container, request.copy(posts = listOf(post), title = "${request.title} · ${index + 1}/${units.size}"))
-                    if (firstId == -1L) firstId = id
-                }
-                return firstId
+        require(request.posts.isNotEmpty())
+        val groups = com.aumakua.app.engine.DownloadUnits.groups(request.posts, request.mode == DownloadWorker.MODE_ZIP)
+        if (groups.size > 1) {
+            var firstId = -1L
+            groups.forEachIndexed { index, posts ->
+                val id = launch(container, request.copy(posts = posts, title = "${request.title} · ${index + 1}/${groups.size}"))
+                if (firstId == -1L) firstId = id
             }
+            return firstId
         }
         val payload = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             com.aumakua.app.engine.DownloadPayloads.save(

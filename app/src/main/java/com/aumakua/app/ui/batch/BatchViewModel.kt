@@ -53,7 +53,7 @@ class BatchViewModel(private val container: AppContainer) : ViewModel() {
                     (if (v.width > 0 && v.height > 0) minOf(v.width, v.height) else maxOf(v.width, v.height)) == edge
                 })
             }
-            post.copy(items = items).takeIf { items.isNotEmpty() }
+            post.copy(items = items, sourceItemCount = maxOf(post.sourceItemCount, post.items.size)).takeIf { items.isNotEmpty() }
         } }
         if (zip) {
             val sources = entries.mapIndexedNotNull { ei, entry ->
