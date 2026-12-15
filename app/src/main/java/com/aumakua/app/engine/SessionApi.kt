@@ -223,10 +223,12 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     /** Browsing is page-sized, not an invisible crawl of the entire account plus one
      * metadata request per post. Summary nodes are explicitly non-downloadable. */
-    fun profilePostsPage(profile: Profile, cursor: String? = null): ProfilePostsPage {
+    fun profilePostsPage(profile: Profile, cursor: String? = null, reels: Boolean = false): ProfilePostsPage {
         val authenticated = mediaAccess(profile)
-        val json = if (!authenticated) publicClient.feed(profile.id, cursor)
+        val json = if (reels) (if (authenticated) accountClient() else publicClient).reels(profile.id, profile.username, cursor)
+            else if (!authenticated) publicClient.feed(profile.id, cursor)
             else accountClient().accountFeed(profile.username, cursor, profile.id)
+        val kind = if (reels) LinkParser.Parsed.Post.Kind.REEL else LinkParser.Parsed.Post.Kind.P
         val items = json.optJSONArray("items") ?: throw AppError.PublicAccessBlocked("profile-page-items")
         val posts = (0 until items.length()).map { i ->
             val node = items.getJSONObject(i)
@@ -234,8 +236,8 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
                 runCatching { LinkParser.shortcodeFromMediaId(node.optString("pk").ifBlank { node.optString("id") }.substringBefore('_')) }.getOrDefault("")
             }
             if (code.isBlank()) throw AppError.PublicAccessBlocked("profile-page-code")
-            val post = EmbedResolver.nodeToPost(node, LinkParser.permalink(code, LinkParser.Parsed.Post.Kind.P), code,
-                LinkParser.Parsed.Post.Kind.P).copy(ownerUsername = profile.username,
+            val post = EmbedResolver.nodeToPost(node, LinkParser.permalink(code, kind), code,
+                kind).copy(ownerUsername = profile.username,
                     ownerUrl = "https://www.instagram.com/${profile.username}/", previewUrls = BestImage.previewCandidates(node),
                     thumbUrl = BestImage.previewCandidates(node).firstOrNull() ?: BestImage.from(node))
             remember(if (node.optBoolean("__aumakua_summary")) post.copy(items = emptyList(),

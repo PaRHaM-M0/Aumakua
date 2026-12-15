@@ -432,6 +432,29 @@ class PublicInstagramClient(
         return normalizeTimeline(timeline, summaries = false)
     }
 
+    /** Reviewed against Instaloader Profile.get_reels. Independent connection/cursor,
+     * not a video filter over the posts feed. Account permissions are decided upstream. */
+    @Synchronized fun reels(userId: String, username: String, cursor: String?): JSONObject {
+        require(userId.matches(Regex("[0-9]+")))
+        require(LinkParser.looksLikeUsername(username) == username)
+        referer = "$web/$username/"
+        val variables = JSONObject().put("data", JSONObject().put("target_user_id", userId)
+            .put("include_feed_video", true).put("page_size", 100))
+            .put("after", cursor ?: JSONObject.NULL).put("first", 100)
+        val root = graph("7845543455542541", "PolarisProfileReelsTabContentQuery_connection", variables, webApi = true)
+        val connection = root.optJSONObject("data")?.optJSONObject("xdt_api__v1__clips__user__connection_v2")
+            ?: throw AppError.PublicAccessBlocked("reels-connection-missing")
+        val edges = connection.optJSONArray("edges") ?: throw AppError.PublicAccessBlocked("reels-edges-missing")
+        val flattened = JSONObject(connection.toString()).put("edges", JSONArray().apply {
+            for (i in 0 until edges.length()) {
+                val media = edges.optJSONObject(i)?.optJSONObject("node")?.optJSONObject("media")
+                    ?: throw AppError.PublicAccessBlocked("reels-media-missing")
+                put(JSONObject().put("node", media))
+            }
+        })
+        return normalizeTimeline(flattened, summaries = true)
+    }
+
     private fun normalizeTimeline(timeline: JSONObject, summaries: Boolean): JSONObject {
         val edges = timeline.optJSONArray("edges") ?: throw AppError.PublicAccessBlocked("public-feed-edges")
         val info = timeline.optJSONObject("page_info") ?: throw AppError.PublicAccessBlocked("public-feed-page-info")

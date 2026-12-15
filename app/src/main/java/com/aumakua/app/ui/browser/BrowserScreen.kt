@@ -38,6 +38,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal class BrowserRetainedState : androidx.lifecycle.ViewModel() {
+    data class Feed(val posts: List<PostInfo>, val next: String?, val visited: Set<String>)
+    val feeds = mutableMapOf<String, Feed>()
     var profile by mutableStateOf<SessionApi.Profile?>(null)
     var posts by mutableStateOf(emptyList<PostInfo>())
     var highlights by mutableStateOf(emptyList<SessionApi.Highlight>())
@@ -118,6 +120,16 @@ fun BrowserScreen(
 
     fun fetch(kind: String, id: String? = null, append: Boolean = false) {
         if (busy) return
+        if (tab != kind && tab in setOf("posts", "reels") && posts.isNotEmpty())
+            retained.feeds[tab] = BrowserRetainedState.Feed(posts, nextPostsCursor, visitedPostCursors.toSet())
+        if (tab != kind && kind in setOf("posts", "reels") && !append) {
+            retained.feeds[kind]?.let { saved ->
+                tab = kind; posts = saved.posts; nextPostsCursor = saved.next
+                visitedPostCursors.clear(); visitedPostCursors.addAll(saved.visited)
+                selected = emptySet(); highlights = emptyList(); error = null
+                return
+            }
+        }
         tab = kind
         retryAppend = append
         retryCursor = id
@@ -136,8 +148,8 @@ fun BrowserScreen(
                 kotlinx.coroutines.coroutineScope {
                 withContext(Dispatchers.IO) {
                     when (kind) {
-                        "posts", "profile" -> {
-                            val p = if (kind == "posts") profile ?: api.profileByUsername(username!!)
+                        "posts", "reels", "profile" -> {
+                            val p = if (kind == "posts" || kind == "reels") profile ?: api.profileByUsername(username!!)
                                 else api.profileByUsername(username!!)
                             withContext(Dispatchers.Main) { profile = p }
                             if (kind == "profile" && p.privacyKnown) {
@@ -147,13 +159,13 @@ fun BrowserScreen(
                                     withContext(Dispatchers.Main) { profile = enriched }
                                 } catch (e: AppError) { withContext(Dispatchers.Main) { error = e } }
                             }
-                            if (kind == "posts" && !p.privacyKnown) throw AppError.PublicAccessBlocked("privacy-not-confirmed")
-                            if (kind == "posts") {
+                            if (kind in setOf("posts", "reels") && !p.privacyKnown) throw AppError.PublicAccessBlocked("privacy-not-confirmed")
+                            if (kind in setOf("posts", "reels")) {
                                 var cursor = if (append) id else null
                                 var received = 0
                                 var pages = 0
                                 do {
-                                    val page = api.profilePostsPage(p, cursor)
+                                    val page = api.profilePostsPage(p, cursor, reels = kind == "reels")
                                     pages++
                                     withContext(Dispatchers.Main) {
                                         if (page.nextCursor != null && !visitedPostCursors.add(page.nextCursor))
@@ -182,6 +194,11 @@ fun BrowserScreen(
                             withContext(Dispatchers.Main) { posts = media }
                         }
                         "collections" -> {
+                            // All saved is an independent route; a folder-list failure must
+                            // not remove the user's ability to open their saved posts.
+                            if (container.session.isLoggedIn()) withContext(Dispatchers.Main) {
+                                collections = listOf(SessionApi.SavedCollection("all", "", 0))
+                            }
                             val result = api.savedCollections()
                             withContext(Dispatchers.Main) { collections = result }
                         }
@@ -266,6 +283,7 @@ fun BrowserScreen(
         text = { Text(stringResource(R.string.login_logout_confirm)) },
         confirmButton = { TextButton(onClick = {
             fetchJob?.cancel(); fetchGeneration++; busy = false
+            retained.feeds.clear()
             container.logout(); loggedIn = false; profile = null; posts = emptyList(); highlights = emptyList(); collections = emptyList()
             confirmLogout = false
         }) { Text(stringResource(R.string.login_logout)) } },
@@ -277,6 +295,7 @@ fun BrowserScreen(
             !retained.loadedUsername.equals(username, true)) {
             if (retained.initialized) {
                 fetchJob?.cancel(); fetchGeneration++; busy = false
+                retained.feeds.clear()
                 profile = null; posts = emptyList(); highlights = emptyList(); collections = emptyList()
                 selected = emptySet(); nextPostsCursor = null; visitedPostCursors.clear()
                 qualityChoices = emptyMap(); collectionId = null; collectionName = ""; avatarOpen = false
@@ -378,7 +397,7 @@ fun BrowserScreen(
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("posts" to R.string.watch_posts, "stories" to R.string.watch_stories,
+                    listOf("posts" to R.string.watch_posts, "reels" to R.string.profile_reels, "stories" to R.string.watch_stories,
                         "highlights" to R.string.watch_highlights).forEach { (key, label) ->
                         FilterChip(modifier = Modifier.weight(1f).testTag("profile-category-$key"), selected = tab == key, onClick = { fetch(key) }, enabled = !busy,
                             label = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -435,12 +454,20 @@ fun BrowserScreen(
                 }
 }
             if (username == null && tab == "collections") {
-                itemsIndexed(collections, key = { _, c -> c.id }, span = { _, _ -> GridItemSpan(maxLineSpan) }) { _, collection ->
+                itemsIndexed(collections, key = { _, c -> c.id }) { _, collection ->
                     Card(Modifier.fillMaxWidth().clickable(enabled = !busy) {
                         collectionId = collection.id; collectionName = collection.name
                         fetch("collection", collection.id)
                     }) {
-                        Text(if (collection.id == "all") stringResource(R.string.saved_all) else collection.name, Modifier.padding(20.dp), style = MaterialTheme.typography.titleMedium)
+                        Column(Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(if (collection.id == "all") "▤" else "▱", style = MaterialTheme.typography.headlineLarge,
+                                color = MaterialTheme.colorScheme.primary)
+                            Text(if (collection.id == "all") stringResource(R.string.saved_all) else collection.name,
+                                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+                            if (collection.id != "all") Text(collection.count.toString(), style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
@@ -491,10 +518,10 @@ fun BrowserScreen(
                     onOpen = { onPreview(post.permalink) },
                     onToggle = { selected = if (index in selected) selected - index else selected + index })
             }
-            if (tab == "posts" && nextPostsCursor != null) item(span = { GridItemSpan(maxLineSpan) }) {
+            if (tab in setOf("posts", "reels") && nextPostsCursor != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 
-                OutlinedButton(onClick = { fetch("posts", nextPostsCursor, append = true) }, enabled = !busy,
+                OutlinedButton(onClick = { fetch(tab, nextPostsCursor, append = true) }, enabled = !busy,
                     modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.browser_load_more)) }
 
                 }

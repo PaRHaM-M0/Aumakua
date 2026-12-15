@@ -422,4 +422,7 @@
     <string name="analytics_complete">%1$d posts · %2$d pages · Scan complete</string>
     <string name="analytics_partial">%1$d posts · %2$d pages · Partial results</string>
     <string name="thumbnail_short">Thumbnail</string>
+    <string name="profile_reels">Reels</string>
+    <string name="analytics_results">Show results (%1$d)</string>
+    <string name="analytics_no_results">No posts were returned. No ranking results are available.</string>
 </resources>

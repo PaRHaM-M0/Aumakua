@@ -244,6 +244,7 @@ fun MonitorScreen(
     onOpenPage: (Long) -> Unit,
     onEditSchedule: (Long) -> Unit,
     onOpenLogin: () -> Unit,
+    onPreview: (String) -> Unit = {},
 ) {
     val vm: MonitorViewModel = viewModel(factory = MonitorViewModel.factory(container))
     val pages by vm.pages.collectAsStateWithLifecycle()
@@ -472,7 +473,7 @@ fun MonitorScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { AnalyticsCard() }
+            item { AnalyticsCard(onPreview) }
             item {
                 OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Add, null)

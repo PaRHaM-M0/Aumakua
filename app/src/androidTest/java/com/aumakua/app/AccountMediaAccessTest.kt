@@ -199,6 +199,11 @@ class AccountMediaAccessTest {
                             """{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"sample"}}]}}}"""
                         }
                         "PolarisProfilePageContentQuery" -> """{"data":{"user":{"pk":"123","username":"sample","is_private":false}}}"""
+                        "PolarisProfileReelsTabContentQuery_connection" -> {
+                            assertEquals("123", variables.getJSONObject("data").getString("target_user_id"))
+                            assertEquals(100, variables.getJSONObject("data").getInt("page_size"))
+                            """{"data":{"xdt_api__v1__clips__user__connection_v2":{"edges":[{"node":{"media":$image}}],"page_info":{"has_next_page":false}}}}"""
+                        }
                         "PolarisProfilePostsTabContentQuery_connection" -> """{"data":{"xdt_api__v1__feed__user_timeline_graphql_connection":{"edges":[{"node":$image}],"page_info":{"has_next_page":false}}}}"""
                         else -> throw AssertionError("Unexpected graph: $name")
                     })
@@ -218,6 +223,9 @@ class AccountMediaAccessTest {
             val page = api.profilePostsPage(profile)
             assertEquals("https://cdn.example/story.jpg", page.posts.single().thumbUrl)
             assertTrue(page.posts.single().previewUrls.isNotEmpty())
+            val reels = api.profilePostsPage(profile, reels = true)
+            assertTrue(reels.posts.single().permalink.contains("/reel/"))
+            assertEquals("https://cdn.example/story.jpg", reels.posts.single().thumbUrl)
             assertEquals(listOf("/api/v1/feed/reels_tray/"), calls)
         } finally { if (previous == null) store.clear() else store.save(previous) }
     }

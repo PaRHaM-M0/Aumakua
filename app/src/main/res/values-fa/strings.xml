@@ -422,4 +422,7 @@
     <string name="analytics_complete">%1$d پست · %2$d صفحه · بررسی کامل شد</string>
     <string name="analytics_partial">%1$d پست · %2$d صفحه · نتایج جزئی</string>
     <string name="thumbnail_short">تامبنیل</string>
+    <string name="profile_reels">ریلز</string>
+    <string name="analytics_results">نمایش نتایج (%1$d)</string>
+    <string name="analytics_no_results">هیچ پستی برنگشت؛ نتیجه‌ای برای رتبه‌بندی موجود نیست.</string>
 </resources>

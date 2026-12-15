@@ -22,7 +22,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class AnalyticsViewModel : ViewModel() {
     data class State(val username: String = "", val pages: Int = 0, val scanned: Int = 0,
         val busy: Boolean = false, val complete: Boolean = false, val error: AppError? = null,
-        val likes: PostInfo? = null, val views: PostInfo? = null, val comments: PostInfo? = null)
+        val likes: PostInfo? = null, val views: PostInfo? = null, val comments: PostInfo? = null,
+        val results: List<PostInfo> = emptyList())
     val state = MutableStateFlow(State())
     private val client = PublicInstagramClient()
     private var profile: SessionApi.Profile? = null
@@ -59,7 +60,7 @@ class AnalyticsViewModel : ViewModel() {
                         }
                         if (code.isBlank() || !seen.add(code)) continue
                         val post = EmbedResolver.nodeToPost(node, LinkParser.permalink(code, LinkParser.Parsed.Post.Kind.P), code, LinkParser.Parsed.Post.Kind.P)
-                        nextState = nextState.copy(scanned = nextState.scanned + 1,
+                        nextState = nextState.copy(scanned = nextState.scanned + 1, results = nextState.results + post,
                             likes = if (post.likeCount != null && post.likeCount >= 0 && post.likeCount > (nextState.likes?.likeCount ?: -1)) post else nextState.likes,
                             views = if (post.items.any { it.isVideo } && post.viewCount != null && post.viewCount >= 0 && post.viewCount > (nextState.views?.viewCount ?: -1)) post else nextState.views,
                             comments = if (post.commentCount != null && post.commentCount >= 0 && post.commentCount > (nextState.comments?.commentCount ?: -1)) post else nextState.comments)
@@ -82,10 +83,26 @@ class AnalyticsViewModel : ViewModel() {
 }
 
 @Composable
-internal fun AnalyticsCard() {
+internal fun AnalyticsCard(onPreview: (String) -> Unit = {}) {
     val vm: AnalyticsViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     var input by remember { mutableStateOf(state.username) }
+    var showResults by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (showResults) AlertDialog(onDismissRequest = { showResults = false },
+        title = { Text(stringResource(R.string.analytics_results, state.results.size)) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(state.results.size, key = { state.results[it].permalink }) { index ->
+                    val post = state.results[index]
+                    OutlinedButton(onClick = { showResults = false; onPreview(post.permalink) }, Modifier.fillMaxWidth()) {
+                        AsyncImage(post.thumbUrl, null, Modifier.size(48.dp))
+                        Text(post.caption?.take(100) ?: post.shortcode.orEmpty(), Modifier.weight(1f).padding(start = 8.dp),
+                            maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }, confirmButton = { TextButton({ showResults = false }) { Text(stringResource(R.string.close)) } })
     val context = androidx.compose.ui.platform.LocalContext.current
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -99,6 +116,10 @@ internal fun AnalyticsCard() {
             }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (state.pages > 0) Text(stringResource(if (state.complete) R.string.analytics_complete else R.string.analytics_partial, state.scanned, state.pages), style = MaterialTheme.typography.bodySmall)
+            if (state.scanned > 0) OutlinedButton({ showResults = true }) {
+                Text(stringResource(R.string.analytics_results, state.results.size))
+            }
+            if (state.complete && state.scanned == 0) Text(stringResource(R.string.analytics_no_results))
             state.error?.let { Text(errorMessage(it), color = MaterialTheme.colorScheme.error) }
             listOf(Triple(R.string.analytics_likes, state.likes, state.likes?.likeCount),
                 Triple(R.string.analytics_views, state.views, state.views?.viewCount),
@@ -106,7 +127,7 @@ internal fun AnalyticsCard() {
                 if (post != null) {
                     Row {
                         AsyncImage(post.thumbUrl, null, Modifier.size(56.dp))
-                        TextButton({ context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(post.permalink))) }) {
+                        TextButton({ onPreview(post.permalink) }) {
                             Text("${stringResource(label)}: $count")
                         }
                     }
