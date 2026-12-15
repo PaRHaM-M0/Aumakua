@@ -43,8 +43,9 @@ jobs:
 
       - name: Prepare hash-locked media engine
         run: |
+          set -o pipefail
           python3 tools/prepare_media_engine.py
-          python3 tools/prepare_js_runtime.py
+          python3 tools/prepare_js_runtime.py 2>&1 | tee runtime-build.log
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4

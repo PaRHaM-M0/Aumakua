@@ -51,7 +51,7 @@ def main():
                         '-DCMAKE_BUILD_TYPE=Release', '-DQJS_BUILD_EXAMPLES=OFF',
                         '-DQJS_ENABLE_INSTALL=OFF', '-DCMAKE_POSITION_INDEPENDENT_CODE=ON',
                         '-DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,max-page-size=16384'], check=True)
-        subprocess.run(['cmake', '--build', str(build), '--target', 'qjs', '-j', '2'], check=True)
+        subprocess.run(['cmake', '--build', str(build), '--target', 'qjs_exe', '-j', '2'], check=True)
         target = destination / 'jniLibs' / abi / 'libqjs.so'
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(build / 'qjs', target)
