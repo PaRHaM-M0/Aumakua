@@ -140,6 +140,19 @@
 
 # Changelog
 
+## 3.1.0-beta.29 (code 31)
+
+- Preserve the working official login flow while repairing tray-owner story routing, current account profile/search/feed contracts and browser-backed saved collections.
+- Keep deferred guest profile Relay identity for posts and covers; browse one page per action. Distinguish incomplete OpenGraph metadata from usable profile identity.
+- Phrase/name discovery with Unicode and punctuation normalization, fifteen follower-ranked results, physical-right returned follower counts, debounce/cache and exact keyboard Go navigation. Unknown upstream counts are not invented.
+- Put the signed-in story tray above the single Home search; add Hide / Open profile / Download all, hidden-profile settings below Account, and persistent Home-only entry/hourly refresh policy.
+- Add merge/replace personalization import, precise timestamped export filenames and backup below App storage. Favorites defaults to uncategorized, with All, named categories and cached-follower sorting.
+- Add credential-free, stoppable incremental Monitor Analytics with bounded pages, request pauses, partial-result labels and refusal cooldowns. No rate-limit immunity or universal anonymous-access promise.
+- Fix a Home cache lifecycle/browser lock inversion found by repeated on-device regression; retain transient browser teardown and add a blocking-network concurrency regression.
+- Final unit/build, Android API29/API33 main and repeated critical pipelines, and enabled public story/highlight live transfer checks passed on source `689b26d9b6fcef8d204dac9e1797d1b7c484197f`. Real signed-in content still needs phone acceptance. Official anonymous feed probes encountered a login wall / HTTP429, so live public post/cover and Analytics-ranking success is **not** claimed.
+- Validation and exact APK identity: [beta29 report](docs/maintenance/beta29-validation.md).
+
+
 All notable changes to Aumakua are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/) · versions follow
 `gradle.properties`.
