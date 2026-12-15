@@ -258,7 +258,8 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                 }) throw AppError.RateLimited
             if (message.contains("login_required")) throw AppError.LoginRequired
             if (status !in 200..299) throw AppError.PublicAccessBlocked("browser-operation-http-$status")
-            if (root.optString("status") == "fail" || errors != null && errors.length() > 0)
+            if (root.optString("status") == "fail" || errors != null && errors.length() > 0 &&
+                !com.aumakua.app.engine.InstagramProfileFeed.onlyOptionalLocationErrors(root))
                 throw AppError.PublicAccessBlocked("browser-operation-graphql-rejected")
             return root
         }

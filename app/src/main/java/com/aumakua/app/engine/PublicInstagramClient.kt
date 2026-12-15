@@ -207,7 +207,7 @@ class PublicInstagramClient(
             blockedUntil = System.currentTimeMillis() + 60_000
             throw AppError.RateLimited
         }
-        if (root.optString("status") == "fail" || errors != null && errors.length() > 0) {
+        if (root.optString("status") == "fail" || errors != null && errors.length() > 0 && !InstagramProfileFeed.onlyOptionalLocationErrors(root)) {
             if (account != null) {
                 val reason = root.optString("message")
                 val refusal = when {
@@ -423,7 +423,7 @@ class PublicInstagramClient(
             .put("__relay_internal__pv__PolarisSEOIsCrawlerrelayprovider", false)
             .put("__relay_internal__pv__PolarisThreadsStyleCommentsEnabledrelayprovider", false)
             .put("__relay_internal__pv__PolarisReelsRecoDebugOverlayEnabledrelayprovider", false)
-        val root = graph("39527599490219966", "PolarisProfilePostsTabContentQuery_connection", variables, webApi = true)
+        val root = graph("29104886249145907", "PolarisProfilePostsTabContentQuery_connection", variables, webApi = true)
         val timeline = root.optJSONObject("data")?.optJSONObject("xdt_api__v1__feed__user_timeline_graphql_connection")
             ?: throw AppError.PublicAccessBlocked("account-feed-connection-missing")
         return normalizeTimeline(timeline, summaries = false)
