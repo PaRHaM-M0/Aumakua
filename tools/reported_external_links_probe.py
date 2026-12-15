@@ -51,6 +51,22 @@ def main():
     except Exception as error:
         result.update(result='unavailable-stopped', error_type=type(error).__name__)
     print("::notice title=Reported external link::" + json.dumps(result), flush=True)
+    # The public embed is an independent listing, not a resource-API retry.
+    # Inspect its declared count before considering it a full-board source.
+    widget_result = {'sample':'reported-pinterest-public-embed','authenticated':False}
+    try:
+        _, raw = get('https://widgets.pinterest.com/v3/pidgets/boards/Parhamofficial/blue/pins/')
+        data = json.loads(raw).get('data') or {}
+        widget_result['board'] = {k:v for k,v in (data.get('board') or {}).items() if k in ('id','pin_count','url','name')}
+        widget_result['pins'] = len(data.get('pins') or [])
+        widget_result['pin_keys'] = sorted({k for pin in data.get('pins') or [] for k in pin})
+        widget_result['image_sizes'] = [sorted((pin.get('images') or {}).keys()) for pin in (data.get('pins') or [])[:3]]
+        widget_result['result'] = 'schema-inspected'
+    except urllib.error.HTTPError as error:
+        widget_result.update(result='http-refusal-stopped',http=error.code)
+    except Exception as error:
+        widget_result.update(result='unavailable',error_type=type(error).__name__)
+    print('::notice title=Reported external link::'+json.dumps(widget_result),flush=True)
     class Logger:
         def debug(self, message): pass
         def warning(self, message): pass

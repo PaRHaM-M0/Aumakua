@@ -222,6 +222,27 @@ class AccountMediaAccessTest {
         } finally { if (previous == null) store.clear() else store.save(previous) }
     }
 
+    @Test fun signedInPostUsesShortcodeWebInfoRatherThanLoggedOutRoot() {
+        val store = store()
+        val previous = store.get()
+        try {
+            store.save(fixture)
+            val client = PublicInstagramClient(account = store,
+                accountRequest = { throw AssertionError("No native replay") },
+                accountGraph = { id, name, variables, _ ->
+                    assertEquals("27128499623469141", id)
+                    assertNull(name)
+                    assertEquals("ABC", variables.getString("shortcode"))
+                    assertFalse(variables.has("media_id"))
+                    assertFalse(variables.getBoolean("__relay_internal__pv__PolarisAIGMMediaWebLabelEnabledrelayprovider"))
+                    org.json.JSONObject("""{"data":{"xdt_api__v1__media__shortcode__web_info":{"items":[{"pk":"55","code":"ABC","media_type":1,"user":{"pk":"123","username":"sample"},"image_versions2":{"candidates":[{"url":"https://cdn.example/post.jpg","width":1080,"height":1080}]}}]}}}""")
+                })
+            val post = client.accountPost("ABC", LinkParser.Parsed.Post.Kind.P)
+            assertEquals("https://cdn.example/post.jpg", post.items.single().imageUrl)
+            assertEquals("sample", post.ownerUsername)
+        } finally { if (previous == null) store.clear() else store.save(previous) }
+    }
+
     @Test fun trayStoryDetailsAndSavesNeverResolveOwnersThroughGuestOrNativeTransport() {
         val store = store()
         val previous = store.get()

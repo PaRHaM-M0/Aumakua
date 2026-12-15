@@ -355,9 +355,15 @@ class PublicInstagramClient(
         if (account == null) throw AppError.LoginRequired
         require(code.matches(Regex("[A-Za-z0-9_-]+")))
         referer = "$web/p/$code/"
-        val root = graph("27130156389949648", "PolarisLoggedOutDesktopWWWPostRootContentQuery",
-            JSONObject().put("media_id", LinkParser.mediaIdFromShortcode(code)), webApi = true)
-        return EmbedResolver(this).postFromJson(root, code, kind)
+        // Signed-in media uses the shortcode web-info operation, not the retired
+        // logged-out root operation. Reviewed against Instaloader structures.py.
+        val root = graph("27128499623469141", null,
+            JSONObject().put("shortcode", code)
+                .put("__relay_internal__pv__PolarisAIGMMediaWebLabelEnabledrelayprovider", false), webApi = true)
+        val media = root.optJSONObject("data")?.optJSONObject("xdt_api__v1__media__shortcode__web_info")
+            ?.optJSONArray("items")?.optJSONObject(0)
+            ?: throw AppError.PublicAccessBlocked("account-post-items-missing")
+        return EmbedResolver(this).postFromJson(media, code, kind)
             ?: throw AppError.PublicAccessBlocked("account-post-media-missing")
     }
 
