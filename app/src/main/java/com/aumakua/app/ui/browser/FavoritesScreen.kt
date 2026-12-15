@@ -32,6 +32,7 @@ import com.aumakua.app.ui.theme.GlassPage
 fun FavoritesScreen(container: AppContainer, onBack: () -> Unit, onProfile: (String) -> Unit) {
     val snapshot by container.favorites.state.collectAsStateWithLifecycle()
     var category by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val categoryScroll = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var expanded by remember { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
     var manager by remember { mutableStateOf(false) }
@@ -90,6 +91,7 @@ fun FavoritesScreen(container: AppContainer, onBack: () -> Unit, onProfile: (Str
                 }
             }
         }) { padding ->
+        categoryScroll.SaveableStateProvider(category ?: "__default_favorites") {
         LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize().testTag("favorites-grid"),
             contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -118,6 +120,7 @@ fun FavoritesScreen(container: AppContainer, onBack: () -> Unit, onProfile: (Str
                     }
                 }
             }
+        }
         }
     }
 }

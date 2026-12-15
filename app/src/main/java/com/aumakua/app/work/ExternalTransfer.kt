@@ -209,7 +209,8 @@ object ExternalTransfer {
             val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
             val lossless = selected.original && selected.lossless && mime in setOf("audio/flac", "audio/raw")
             val bitrate = if (format.containsKey(MediaFormat.KEY_BIT_RATE)) format.getInteger(MediaFormat.KEY_BIT_RATE) else 0
-            if (!lossless && bitrate < 319_000) throw AppError.ExternalAccessBlocked("soundcloud-output-bitrate-not-verified-320")
+            val verifiedMp3 = bitrate == 0 && mime == "audio/mpeg" && Mp3Quality.is320(file)
+            if (!lossless && !verifiedMp3 && bitrate < 319_000) throw AppError.ExternalAccessBlocked("soundcloud-output-bitrate-not-verified-320")
         } finally { extractor.release() }
     }
 

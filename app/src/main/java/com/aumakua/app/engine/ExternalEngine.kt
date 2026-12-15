@@ -250,6 +250,9 @@ object ExternalEngine {
             if (item.audio != null) {
                 val format = item.audio.select(edge)
                 req.addOption("--format", format.id).addOption("--embed-metadata")
+                // WAV/AIFF do not reliably carry embedded cover art; FLAC preserves
+                // the original samples losslessly and supports native tags/artwork.
+                if (format.original && format.lossless) req.addOption("--extract-audio").addOption("--audio-format", "flac")
                 if (item.thumbnail != null) req.addOption("--embed-thumbnail")
                 if (item.audio.lyrics != null) req.addOption("--parse-metadata", "description:" + LyricsCandidate.metadataPattern(item.audio.lyrics!!))
             } else if (item.isVideo) {

@@ -25,6 +25,30 @@ class AccountMediaAccessTest {
     private val image = """{"pk":"55","id":"55","media_type":1,"user":{"pk":"123","username":"sample"},"image_versions2":{"candidates":[{"url":"https://cdn.example/story.jpg","width":1080,"height":1920}]}}"""
     private fun store() = SessionStore(InstrumentationRegistry.getInstrumentation().targetContext)
 
+    @Test fun followedStoryNativeTextSurvivesDetailAndArchiveConversion() {
+        val store = store()
+        try {
+            store.save(fixture)
+            val node = org.json.JSONObject(image).put("caption", org.json.JSONObject().put("text", "Story text"))
+                .put("reel_mentions", org.json.JSONArray("""[{"user":{"username":"mentioned"}}]"""))
+                .put("story_hashtags", org.json.JSONArray("""[{"hashtag":{"name":"music"}}]"""))
+            val api = SessionApi(store, accountGraph = { _, name, variables, _ ->
+                assertEquals("PolarisStoriesV3ReelPageStandaloneQuery", name)
+                assertEquals("123", variables.getJSONArray("reel_ids_arr").getString(0))
+                org.json.JSONObject("""{"data":{"xdt_api__v1__feed__reels_media":{"reels_media":[]}}}""").apply {
+                    getJSONObject("data").getJSONObject("xdt_api__v1__feed__reels_media").getJSONArray("reels_media")
+                        .put(org.json.JSONObject().put("id", "123").put("user", org.json.JSONObject().put("pk", "123"))
+                            .put("items", org.json.JSONArray().put(node)))
+                }
+            })
+            val story = api.followedStories("123", "sample").single()
+            assertEquals("Story text\n\n@mentioned\n\n#music", story.caption)
+            val post = api.storyAsPost("sample", story)
+            assertEquals(story.caption, post.caption)
+            assertEquals(post.caption, post.toJson().getString("caption"))
+        } finally { store.clear() }
+    }
+
     @Test fun appBrowserGraphPathDoesNotRequireNativeCookieReplayOrBootstrapTokens() {
         val store = store()
         try {

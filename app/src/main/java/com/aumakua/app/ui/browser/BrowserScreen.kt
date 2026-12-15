@@ -503,7 +503,7 @@ fun BrowserScreen(
                     onZip = { download(posts.filterIndexed { i, _ -> selected.isEmpty() || i in selected }, true) },
                     onFiles = { download(posts.filterIndexed { i, _ -> selected.isEmpty() || i in selected }, false) },
                     onSelectAll = { selected = posts.indices.toSet() }, onClear = { selected = emptySet() },
-                    hasSelection = selected.isNotEmpty(), selectedCount = selected.size, enabled = posts.isNotEmpty() && !busy,
+                    hasSelection = selected.isNotEmpty(), selectedCount = selected.sumOf { posts.getOrNull(it)?.items?.size ?: 0 }, enabled = posts.isNotEmpty() && !busy,
                     zipMode = groupZip, onModeChange = { groupZip = it })
 
                 }

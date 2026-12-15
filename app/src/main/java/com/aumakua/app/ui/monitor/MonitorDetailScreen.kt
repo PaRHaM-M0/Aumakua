@@ -383,7 +383,7 @@ fun MonitorDetailScreen(
                                 enabled = selectedPosts.isNotEmpty(),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(stringResource(R.string.preview_download_selected) + " (${selectedPosts.size})")
+                                Text(stringResource(R.string.preview_download_selected) + " (${selectedPosts.sumOf { s.posts.getOrNull(it)?.items?.size ?: 0 }})")
                             }
                         }
                     }
@@ -659,7 +659,7 @@ private fun HighlightItemsDialog(
                             },
                             enabled = selected.isNotEmpty(),
                         ) {
-                            Text(stringResource(R.string.preview_download_selected) + " (${selected.size})")
+                            Text(stringResource(R.string.preview_download_selected) + " (${selected.sumOf { list.getOrNull(it)?.items?.size ?: 0 }})")
                         }
                     }
                 }

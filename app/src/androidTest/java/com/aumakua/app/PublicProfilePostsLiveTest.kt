@@ -16,6 +16,12 @@ import java.io.File
  */
 @RunWith(AndroidJUnit4::class)
 class PublicProfilePostsLiveTest {
+    @Test fun appleSearchReturnsAnActualAccount() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveProfilePosts") == "true")
+        val users = PublicInstagramClient().searchUsers("apple")
+        assertTrue("code=live-search-apple-missing", users.any { it.username.equals("apple", true) })
+    }
+
     @Test fun realPublicProfilesReturnPostsAndEverySampledCoverDecodes() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveProfilePosts") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
