@@ -413,13 +413,6 @@ class PublicInstagramClient(
 
     /** Current signed-in posts-tab query; private permission is checked by SessionApi first. */
     @Synchronized fun accountFeed(username: String, cursor: String?, ownerId: String? = null): JSONObject {
-        if (account == null || !account.isLoggedIn()) throw AppError.LoginRequired
-        account.assertRequestsAllowed()
-        val key = "account:${username.lowercase(java.util.Locale.ROOT)}:${cursor.orEmpty()}"
-        recentPages.get(key)?.let { return it }
-        return loadAccountFeed(username, cursor, ownerId).also { recentPages.put(key, it) }
-    }
-    private fun loadAccountFeed(username: String, cursor: String?, ownerId: String?): JSONObject {
         if (account == null) throw AppError.LoginRequired
         require(LinkParser.looksLikeUsername(username) == username)
         referer = "$web/$username/"

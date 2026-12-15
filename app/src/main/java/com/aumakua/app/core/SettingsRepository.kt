@@ -76,7 +76,7 @@ class SettingsRepository(context: Context) {
     /** Guest Instagram throttling survives process restarts; no account/session data. */
     var instagramGuestRetryAfterAt: Long
         get() = prefs.getLong("instagram_guest_retry_after_at", 0L)
-        set(value) = prefs.edit().putLong("instagram_guest_retry_after_at", value).apply()
+        set(value) { prefs.edit().putLong("instagram_guest_retry_after_at", value).commit() }
 
     var publicRetryAfterAt: Long
         get() = prefs.getLong("public_retry_after", 0L)

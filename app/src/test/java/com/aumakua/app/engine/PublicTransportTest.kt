@@ -147,6 +147,25 @@ class PublicTransportTest {
             assertEquals("No second network request during server cooldown", 1, server.requestCount)
         }
     }
+    @Test fun `expired cooldown permits one normal request and successful recovery`() {
+        MockWebServer().use { server ->
+            var now = 1000L
+            var saved = 0L
+            server.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", "2"))
+            server.enqueue(MockResponse().setBody("""{"status":"ok"}"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            fun client() = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base,
+                cooldown = RequestCooldown({ now }, { saved }, { saved = it }))
+            try { client().publicJson("/api/v1/test/"); fail() } catch (_: AppError.RateLimited) { }
+            now = 2999
+            try { client().publicJson("/api/v1/test/"); fail() } catch (_: AppError.RateLimited) { }
+            assertEquals(1, server.requestCount)
+            now = 3000
+            assertEquals("ok", client().publicJson("/api/v1/test/").getString("status"))
+            assertEquals(2, server.requestCount)
+        }
+    }
     @Test fun `successful feed page is shared until explicit refresh`() {
         MockWebServer().use { server ->
             val body = """{"data":{"user":{"edge_owner_to_timeline_media":{"edges":[],"page_info":{"has_next_page":false}}}}}"""
