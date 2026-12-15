@@ -432,4 +432,5 @@
     <string name="soundcloud_lyrics">Lyrics — explicitly marked in source description</string>
     <string name="soundcloud_likely_lyrics">Possible lyrics from track info — review before embedding</string>
     <string name="soundcloud_embed_reviewed_lyrics">Embed this text as lyrics</string>
+    <string name="soundcloud_track_info">About this track</string>
 </resources>

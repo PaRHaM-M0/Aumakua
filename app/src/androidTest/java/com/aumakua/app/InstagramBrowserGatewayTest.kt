@@ -111,7 +111,7 @@ class InstagramBrowserGatewayTest {
         assertNotNull(store.get())
     }
     @Test fun readOnlyAccountRequestsStayInVerifiedBrowserWithoutGraphTokens() = fixture(optionalTokens = false, bootstrap = "absent") { gateway, _, _ ->
-        for (path in listOf("/api/v1/feed/reels_tray/", "/api/v1/feed/user/123/?count=12", "/api/v1/users/web_profile_info/?username=sample", "/api/v1/collections/list/", "/api/v1/feed/saved/posts/", "/api/v1/feed/collection/123/?count=50")) {
+        for (path in listOf("/api/v1/feed/reels_tray/", "/api/v1/feed/user/123/?count=12", "/api/v1/users/web_profile_info/?username=sample", "/api/v1/collections/list/", "/api/v1/feed/saved/posts/", "/api/v1/feed/collection/123/posts/?count=50")) {
             val result = gateway.get(path)
             assertEquals(path, result.getString("path"))
             assertEquals("same-origin", result.getString("credentials"))

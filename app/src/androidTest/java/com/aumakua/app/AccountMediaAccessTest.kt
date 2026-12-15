@@ -291,7 +291,7 @@ class AccountMediaAccessTest {
                     reads += path
                     org.json.JSONObject(when {
                         path.startsWith("/api/v1/collections/list/") -> """{"items":[{"collection_id":"42","collection_name":"Travel","collection_media_count":1}],"more_available":false}"""
-                        path.startsWith("/api/v1/feed/saved/posts/") || path.startsWith("/api/v1/feed/collection/42/") -> """{"items":[{"media":$image}],"more_available":false}"""
+                        path.startsWith("/api/v1/feed/saved/posts/") || path.startsWith("/api/v1/feed/collection/42/posts/") -> """{"items":[{"media":$image}],"more_available":false}"""
                         else -> throw AssertionError("Unexpected read: $path")
                     })
                 }, accountGet = { _, _ -> throw AssertionError("No native read") })

@@ -637,7 +637,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         do {
             val suffix = cursor?.let { "&max_id=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
             require(id == "all" || id.matches(Regex("[0-9]+"))) { "Invalid saved collection identity" }
-            val path = if (id == "all") "feed/saved/posts/" else "feed/collection/${java.net.URLEncoder.encode(id, "UTF-8")}/"
+            val path = if (id == "all") "feed/saved/posts/" else "feed/collection/${java.net.URLEncoder.encode(id, "UTF-8")}/" + if (accountRead != null) "posts/" else ""
             requireSession()
             val readPath = "/api/v1/$path?count=50&include_igtv_preview=false$suffix"
             val json = accountRead?.invoke(readPath) ?: getJson("https://i.instagram.com$readPath", web = false)

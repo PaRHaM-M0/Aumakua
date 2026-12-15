@@ -138,3 +138,36 @@ No final release is authorized by this ledger.
   of the test. YouTube verification and Instagram rate-limit failures remain open.
 - Viewer-verification 404/405 no longer claims that the user's searched content
   does not exist. This improves error attribution but is not a complete search fix.
+
+## Latest source verification and investigated fixes
+
+- ee76832 device gate: both API29 and API33 ran 122 tests, 3 failures,
+  13 skips. The two previous UI regressions now pass; remaining failures are
+  two YouTube verification refusals plus a guest Instagram feed HTTP401.
+  Diagnostic run 49612818111/job152786526395 preserves exact-case annotations.
+- 8b66e0b: Android/unit/ARM64 packaging and instrumented APK compilation passed
+  (49613201958/job152787903375). This includes modern guest search fixture,
+  actual-border progress brush and conservative reviewable lyric candidates.
+- Caption research: reviewed gallery-dl instagram.py _extract_tagged_users and
+  ig-helper storyTaggedProfiles.js for modern bloks_sticker.sticker_data.ig_mention.
+  Reviewed InstagramKit explore/api-v1-feed-reels_media.json for native question,
+  poll, quiz, countdown fields. Added targeted extraction and tests, not recursive
+  arbitrary text scraping. This is not a guarantee that every story's plain text
+  drawing layer is served as structured text.
+- SoundCloud: reviewable likely-lyrics candidate from compact multiline Info;
+  opt-in persisted through task payload, disabled by default. Explicit labelled
+  lyrics remain eligible automatically. WAV/AIFF original samples may be wrapped
+  losslessly as FLAC for reliable artwork/tag support; never lossy upconversion.
+  Strict MP3 frame bitrate check is fallback only when Android omits KEY_BIT_RATE;
+  artwork filesize is never used as evidence of audio quality.
+- Category-specific saveable grid state and true media-file selection counts
+  (including carousel slides) added for Browser/Monitor.
+- Saved folder investigation: OpenCLI clis/instagram/saved.js uses the WEB
+  /api/v1/feed/collection/ID/posts/ route, whereas instagrapi's MOBILE route omits
+  posts/. Keep native route unchanged, correct browser route and strict allowlist,
+  and update fixtures to reject the previously wrong browser URL. This still needs
+  a real account/phone test; public CI has no user's saved-account session.
+- SoundCloud layout: square artwork, artist/album, quality choices, separate
+  expandable About this track instead of a long description above cover artwork.
+- Deezer research: bundled yt-dlp has no deezer.py extractor. No full-track source
+  or >=320 transfer has been proven, so Deezer is not advertised as supported.

@@ -2,6 +2,7 @@ package com.aumakua.app.ui.components
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -47,7 +48,7 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
         *capsuleProgressStops(start, progress, outline, color).toTypedArray())
     OutlinedButton(shape = CircleShape, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, brush),
-        modifier = modifier.testTag("download-thumbnail")
+        modifier = modifier.heightIn(min = 32.dp).testTag("download-thumbnail")
         .semantics {
             if (active) progressBarRangeInfo = if (indeterminate) ProgressBarRangeInfo.Indeterminate
                 else ProgressBarRangeInfo(fraction.coerceIn(0f, 1f), 0f..1f)

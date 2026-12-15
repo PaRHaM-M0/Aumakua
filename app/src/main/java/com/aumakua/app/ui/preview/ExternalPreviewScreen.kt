@@ -81,7 +81,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
     var embedInferredLyrics by retained::embedInferredLyrics
     val scope = retained.viewModelScope
     var detailId by remember(url) { mutableStateOf<String?>(null) }
-    val sharedCaption = media.mapNotNull { it.caption?.takeIf(String::isNotBlank) }.distinct().singleOrNull()
+    val sharedCaption = media.filter { it.audio == null }.mapNotNull { it.caption?.takeIf(String::isNotBlank) }.distinct().singleOrNull()
     LaunchedEffect(url, retry, rssPhotos) { retained.load(container, url) }
     com.aumakua.app.ui.components.PageReloadEffect(busy) {
         if (!busy) { ExternalEngine.invalidateMetadata(); retry++ }
@@ -169,7 +169,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                             Text(item.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                        item.caption?.takeIf { sharedCaption == null }?.let { caption ->
+                        item.caption?.takeIf { sharedCaption == null && item.audio == null }?.let { caption ->
                             var captionOpen by remember(item.id, media.size) { mutableStateOf(media.size == 1) }
                             TextButton(onClick = { captionOpen = !captionOpen }) {
                                 Text(stringResource(R.string.preview_caption_toggle) + if (captionOpen) " ▲" else " ▼")
@@ -178,7 +178,12 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                         }
                         com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
                             com.aumakua.app.engine.ThumbnailMedia.from(item, item.sourceUrl ?: url))
-                        item.thumbnail?.let { AsyncImage(it, null, Modifier.fillMaxWidth().height(180.dp)) }
+                        item.thumbnail?.let { artwork ->
+                            if (item.audio != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                AsyncImage(artwork, item.title, Modifier.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(1f),
+                                    contentScale = ContentScale.Fit)
+                            } else AsyncImage(artwork, null, Modifier.fillMaxWidth().height(180.dp))
+                        }
                         item.audio?.let { audio ->
                             var audioExpanded by remember(item.id) { mutableStateOf(false) }
                             Text(audio.artist, style = MaterialTheme.typography.titleSmall)
@@ -200,6 +205,13 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                             }
                             Text(stringResource(if (audio.artworkOriginal) R.string.soundcloud_original_artwork
                                 else R.string.soundcloud_available_artwork), style = MaterialTheme.typography.bodySmall)
+                            item.caption?.takeIf { it.isNotBlank() }?.let { description ->
+                                var infoOpen by remember(item.id) { mutableStateOf(false) }
+                                TextButton({ infoOpen = !infoOpen }) {
+                                    Text(stringResource(R.string.soundcloud_track_info) + if (infoOpen) " ▲" else " ▼")
+                                }
+                                if (infoOpen) Text(description, style = MaterialTheme.typography.bodySmall)
+                            }
                             audio.lyrics?.let { lyrics ->
                                 Text(stringResource(if (audio.lyricsInferred) R.string.soundcloud_likely_lyrics else R.string.soundcloud_lyrics),
                                     style = MaterialTheme.typography.labelLarge)

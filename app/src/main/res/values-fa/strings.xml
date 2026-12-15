@@ -432,4 +432,5 @@
     <string name="soundcloud_lyrics">متن آهنگ — مشخص‌شده در توضیحات منبع</string>
     <string name="soundcloud_likely_lyrics">متن احتمالی آهنگ از توضیحات — پیش از ذخیره بررسی کنید</string>
     <string name="soundcloud_embed_reviewed_lyrics">این متن در فیلد متن آهنگ ذخیره شود</string>
+    <string name="soundcloud_track_info">دربارهٔ این آهنگ</string>
 </resources>

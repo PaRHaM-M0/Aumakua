@@ -242,7 +242,7 @@ class InstagramBrowserGateway(private val context: Context, private val session:
             if (!path.startsWith("/api/v1/") || url.host != "www.instagram.com" || url.fragment != null) return false
             return url.encodedPath in setOf("/api/v1/feed/reels_tray/", "/api/v1/users/web_profile_info/", "/api/v1/collections/list/", "/api/v1/feed/saved/posts/") ||
                 url.encodedPath.matches(Regex("/api/v1/feed/user/[1-9][0-9]{0,23}/")) ||
-                url.encodedPath.matches(Regex("/api/v1/feed/collection/[1-9][0-9]{0,30}/"))
+                url.encodedPath.matches(Regex("/api/v1/feed/collection/[1-9][0-9]{0,30}/posts/"))
         }
         internal fun classify(status: Int, body: String): JSONObject {
             if (status == 429) throw AppError.RateLimited
