@@ -114,6 +114,7 @@ fun PreviewScreen(
     var showDetails by remember { mutableStateOf(true) }
     var qualityOpen by remember(url) { mutableStateOf(false) }
     var qualityChoices by vm::qualityChoices
+    var privateOwnerOpen by remember(url) { mutableStateOf(false) }
     var privateOwner by remember(url) { mutableStateOf("") }
     var showQualityNote by remember { mutableStateOf(false) }
     var showAccountChoice by remember { mutableStateOf(false) }
@@ -185,19 +186,26 @@ fun PreviewScreen(
                     com.aumakua.app.ui.components.ReloadButton(onClick = { vm.load(force = true) })
                     if (!container.session.isLoggedIn() && (s.error == AppError.LoginRequired || s.error == AppError.Challenge)) {
                         Button(onClick = onOpenLogin) { Text(stringResource(R.string.login_button)) }
-                    } else if (container.session.isLoggedIn() && !container.publicAccountMode()) {
+                    } else if (container.session.isLoggedIn() && !container.publicAccountMode() &&
+                        (s.error == AppError.PrivateContent || s.error == AppError.LoginRequired)) {
                         Text(stringResource(R.string.login_access_summary))
                         Button(onClick = { showAccountChoice = true }) { Text(stringResource(R.string.login_access_accept)) }
                     } else if (s.error == AppError.LoginRequired || s.error == AppError.Challenge) {
                         Button(onClick = onOpenLogin) { Text(stringResource(R.string.login_button)) }
                     }
-                    if (container.session.isLoggedIn() && com.aumakua.app.engine.LinkParser.parse(url) is com.aumakua.app.engine.LinkParser.Parsed.Post) {
+                    if (container.session.isLoggedIn() && com.aumakua.app.engine.LinkParser.parse(url) is com.aumakua.app.engine.LinkParser.Parsed.Post &&
+                        s.error !in listOf(AppError.Network, AppError.RateLimited, AppError.Challenge)) {
+                        if (!privateOwnerOpen && s.error != AppError.PrivateContent) TextButton({ privateOwnerOpen = true }) {
+                            Text(stringResource(R.string.private_owner_label))
+                        }
+                        if (privateOwnerOpen || s.error == AppError.PrivateContent) {
                         Text(stringResource(R.string.private_owner_hint), style = MaterialTheme.typography.bodySmall)
                         androidx.compose.material3.OutlinedTextField(privateOwner, { privateOwner = it },
                             modifier = Modifier.fillMaxWidth(), singleLine = true,
                             label = { Text(stringResource(R.string.private_owner_label)) })
                         OutlinedButton(onClick = { vm.loadPrivate(privateOwner) }, enabled = privateOwner.isNotBlank()) {
                             Text(stringResource(R.string.private_owner_verify))
+                        }
                         }
                     }
                 }

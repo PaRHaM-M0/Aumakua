@@ -97,26 +97,10 @@ class PreviewViewModel(
         }
     }
 
-    private fun resolvePost(parsed: LinkParser.Parsed.Post): State {
-        if (container.publicAccountMode()) return State.Loaded(container.sessionApi.postByCode(parsed.code, parsed.kind))
-        // Public embed first (no login, no account risk).
-        val embedResult = try {
-            container.embed.resolve(parsed.code, parsed.kind)
-        } catch (e: AppError) {
-            if (e is AppError.LoginRequired || e is AppError.PrivateContent ||
-                e is AppError.Deleted || e is AppError.NotFound ||
-                e is AppError.Unknown || e is AppError.PublicAccessBlocked
-            ) {
-                // Fall back to the authenticated path when a session exists.
-                if (container.session.isLoggedIn()) {
-                    val post = container.sessionApi.postByCode(parsed.code, parsed.kind)
-                    return State.Loaded(post)
-                }
-            }
-            throw e
-        }
-        return State.Loaded(embedResult.post)
-    }
+    private fun resolvePost(parsed: LinkParser.Parsed.Post): State = State.Loaded(
+        com.aumakua.app.engine.PostResolution.resolve(
+            { container.embed.resolve(parsed.code, parsed.kind).post },
+            if (container.session.isLoggedIn()) ({ container.sessionApi.postByCode(parsed.code, parsed.kind) }) else null))
 
     private fun resolveStory(parsed: LinkParser.Parsed.Story): State {
         if (parsed.mediaId != null) return State.Loaded(container.sessionApi.storyAsPost(parsed.username,

@@ -6,11 +6,9 @@ import com.aumakua.app.di.AppContainer
 /** Same account/access boundaries as interactive download. Profile URLs mean avatar only. */
 object BatchResolver {
     fun resolve(container: AppContainer, url: String): List<PostInfo> = when (val parsed = LinkParser.parse(url)) {
-        is LinkParser.Parsed.Post -> listOf(try { container.embed.resolve(parsed.code, parsed.kind).post }
-            catch (e: AppError) {
-                if (container.session.isLoggedIn() && e !is AppError.RateLimited)
-                    container.sessionApi.postByCode(parsed.code, parsed.kind) else throw e
-            })
+        is LinkParser.Parsed.Post -> listOf(PostResolution.resolve(
+            { container.embed.resolve(parsed.code, parsed.kind).post },
+            if (container.session.isLoggedIn()) ({ container.sessionApi.postByCode(parsed.code, parsed.kind) }) else null))
         is LinkParser.Parsed.Profile -> listOf(container.sessionApi.avatarMedia(container.sessionApi.profileByUsername(parsed.username)))
         is LinkParser.Parsed.Highlight -> container.sessionApi.highlightMedia(parsed.highlightId, parsed.ownerId).ifEmpty { throw AppError.NotFound }
         is LinkParser.Parsed.Story -> {
