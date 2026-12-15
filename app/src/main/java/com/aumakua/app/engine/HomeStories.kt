@@ -17,13 +17,18 @@ class HomeStories(context: Context, private val clock: () -> Long = { System.cur
     @Synchronized fun onEntry() { entry = true }
     @Synchronized fun cached(id: String?): List<InstagramDiscovery.Reel> = if (id == account) reels else emptyList()
     @Synchronized fun due(id: String?, entry: Boolean = this.entry): Boolean = id != account ||
-        (clock() - attemptedAt >= 60_000L && (clock() < refreshedAt || clock() - refreshedAt >= if (entry) 900_000L else 3_600_000L))
+        (clock() - attemptedAt >= 60_000L && (clock() < refreshedAt || clock() - refreshedAt >= if (entry) 3_600_000L else 14_400_000L))
+    private val manualRequests = java.util.ArrayDeque<Long>()
     private val refreshLock = Any()
     fun refresh(id: String, api: SessionApi, force: Boolean = false): List<InstagramDiscovery.Reel> = synchronized(refreshLock) {
         // Never hold the state monitor across browser/network IO. Activity.onStart
         // reads this state on Main, while the browser also needs Main to finish.
         val needed = synchronized(this) {
+            val now = clock()
+            while (manualRequests.isNotEmpty() && now - manualRequests.first >= 60_000L) manualRequests.removeFirst()
+            if (force && manualRequests.size >= 3) throw com.aumakua.app.core.AppError.RateLimited
             val needed = force || due(id)
+            if (force && needed) manualRequests.addLast(now)
             entry = false
             if (needed) attemptedAt = clock()
             needed

@@ -254,7 +254,7 @@ fun AumakuaAppUi(
                 )
             }
             composable(Routes.ARCHIVE) {
-                ArchiveScreen(container = container)
+                ArchiveScreen(container = container, onOpenProfile = ::search)
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(

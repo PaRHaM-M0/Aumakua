@@ -142,10 +142,12 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                 com.aumakua.app.ui.components.ReloadButton(busy, { ExternalEngine.invalidateMetadata(); retry++ })
             } }
             if (media.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 com.aumakua.app.ui.components.SelectionActions({ selected = media.map { it.id }.toSet() },
                     { selected = emptySet() }, selected.isNotEmpty())
                 media.firstOrNull()?.collectionName?.let { Text(stringResource(R.string.pinterest_board_title, it)) }
                 if (media.any { it.isVideo }) Text(stringResource(R.string.external_quality_note), style = MaterialTheme.typography.bodySmall)
+                }
             }
             if (sharedCaption != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 var captionOpen by remember(url, sharedCaption) { mutableStateOf(true) }
@@ -201,12 +203,14 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                 }
             }
             if (media.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 com.aumakua.app.ui.components.DownloadModeControl(zip, { zip = it }, !busy)
                 Button(enabled = !busy && error == null, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true; error = null
                     scope.launch {
                         try {
-                            DownloadLauncher.launchExternal(container, url, media.first().collectionName ?: media.first().title, selected, choices, zip, rssPhotos)
+                            DownloadLauncher.launchExternal(container, url, media.first().collectionName ?: media.first().title,
+                                selected.ifEmpty { media.map { it.id }.toSet() }, choices, zip, rssPhotos)
                             onDownloads()
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { error = AppError.fromThrowable(e) }
@@ -214,6 +218,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                     }
                 }) { Text(stringResource(if (selected.isEmpty() && rssPhotos) R.string.pinterest_rss_download
                     else if (selected.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected)) }
+                }
             }
         }
     }

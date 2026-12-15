@@ -403,7 +403,7 @@
     <string name="access_account">Account</string>
     <string name="access_guest">Guest</string>
     <string name="sort_followers">Most followers</string>
-    <string name="favorites_uncategorized">Uncategorized</string>
+    <string name="favorites_uncategorized">Favorites</string>
     <string name="backup_merge">Merge</string>
     <string name="backup_replace_option">Replace</string>
     <string name="backup_merge_note">Merge keeps existing favorites and combines categories and hidden profiles. Imported appearance settings apply in either mode.</string>

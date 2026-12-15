@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -303,13 +305,27 @@ fun MonitorScreen(
     if (chooseFavorite) {
         AlertDialog(onDismissRequest = { chooseFavorite = false }, title = { Text(stringResource(R.string.favorites_title)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (favorites.isEmpty()) Text(stringResource(R.string.favorites_empty))
-                    favorites.forEach { favorite ->
-                        TextButton(onClick = {
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (favorites.isEmpty()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                        Text(stringResource(R.string.favorites_empty))
+                    }
+                    items(favorites.size, key = { favorites[it].username }) { index ->
+                        val favorite = favorites[index]
+                        Card(onClick = {
                             addText = favorite.username; configuring = false; chooseFavorite = false
                             vm.searchResult.value = null
-                        }, modifier = Modifier.fillMaxWidth()) { Text("@${favorite.username}") }
+                        }) {
+                            Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                AsyncImage(favorite.avatar, null, Modifier.fillMaxWidth().aspectRatio(1f),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                                Text(favorite.username, maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
                     }
                 }
             }, confirmButton = { TextButton(onClick = { chooseFavorite = false }) { Text(stringResource(R.string.close)) } })

@@ -149,16 +149,22 @@ fun BrowserScreen(
                             }
                             if (kind == "posts" && !p.privacyKnown) throw AppError.PublicAccessBlocked("privacy-not-confirmed")
                             if (kind == "posts") {
-                                val cursor = if (append) id else null
-                                // One visible page per action; do not crawl 100 posts before
-                                // enabling the tiles or issuing another account browser request.
-                                val page = api.profilePostsPage(p, cursor)
-                                withContext(Dispatchers.Main) {
-                                    if (page.nextCursor != null && !visitedPostCursors.add(page.nextCursor))
-                                        throw AppError.PublicAccessBlocked("profile-browser-cursor-repeated")
-                                    posts = (if (append) posts + page.posts else page.posts).distinctBy { it.mediaId ?: it.permalink }
-                                    nextPostsCursor = page.nextCursor
-                                }
+                                var cursor = if (append) id else null
+                                var received = 0
+                                var pages = 0
+                                do {
+                                    val page = api.profilePostsPage(p, cursor)
+                                    pages++
+                                    withContext(Dispatchers.Main) {
+                                        if (page.nextCursor != null && !visitedPostCursors.add(page.nextCursor))
+                                            throw AppError.PublicAccessBlocked("profile-browser-cursor-repeated")
+                                        posts = (posts + page.posts).distinctBy { it.mediaId ?: it.permalink }
+                                        nextPostsCursor = page.nextCursor
+                                    }
+                                    received += page.posts.size
+                                    cursor = page.nextCursor
+                                } while (cursor != null && received < 100 && pages < 20)
+
                             }
                         }
                         "stories" -> {
@@ -480,6 +486,8 @@ fun BrowserScreen(
             itemsIndexed(posts, key = { index, post -> "${post.mediaId}:$index" }) { index, post ->
                 com.aumakua.app.ui.components.PostGridTile(post, index in selected,
                     imageLoader = gridImageLoader,
+                    resolveCover = if (profile?.privacyKnown == true && profile?.isPrivate == false)
+                        ({ post -> container.profileCovers.resolve(post) }) else null,
                     onOpen = { onPreview(post.permalink) },
                     onToggle = { selected = if (index in selected) selected - index else selected + index })
             }

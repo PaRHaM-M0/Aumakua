@@ -171,7 +171,7 @@ private fun <A, B, C, R> kotlinx.coroutines.flow.Flow<Triple<A, B, C>>.flatMapLa
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun ArchiveScreen(container: AppContainer) {
+fun ArchiveScreen(container: AppContainer, onOpenProfile: (String) -> Unit = {}) {
     val vm: ArchiveViewModel = viewModel(factory = ArchiveViewModel.factory(container))
     val allItems by vm.items.collectAsStateWithLifecycle()
     val favorites by container.favorites.profiles.collectAsStateWithLifecycle()
@@ -223,9 +223,11 @@ fun ArchiveScreen(container: AppContainer) {
                     { caption -> (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                         .setPrimaryClip(android.content.ClipData.newPlainText("caption", caption)) },
                     { target -> runCatching { com.aumakua.app.ui.components.ExternalLinks.open(context, target) } },
-                    onOpenProfile = { owner -> runCatching { com.aumakua.app.ui.components.ExternalLinks.open(context,
-                        if (com.aumakua.app.engine.ServiceLinks.parse(entry.url) != null) post.ownerUrl
-                        else "https://www.instagram.com/$owner/") } },
+                    onOpenProfile = { owner ->
+                        if (com.aumakua.app.engine.ServiceLinks.parse(entry.url) != null)
+                            runCatching { com.aumakua.app.ui.components.ExternalLinks.open(context, post.ownerUrl) }
+                        else { detail = null; onOpenProfile(owner) }
+                    },
                     extraActions = { modifier -> com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
                         com.aumakua.app.engine.ThumbnailMedia.from(post), modifier) })
             } }, confirmButton = { TextButton({ detail = null }) { Text(stringResource(R.string.close)) } })

@@ -620,8 +620,14 @@ fun SettingsScreen(
                         )
                     }
                 }
-                TextButton(onClick = { vm.checkUpdate() }) {
-                    Text(stringResource(R.string.settings_check_update))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { vm.checkUpdate() }, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.settings_check_update))
+                    }
+                    TextButton(onClick = { com.aumakua.app.ui.components.ExternalLinks.open(context,
+                        "https://github.com/PaRHaM-M0/Aumakua") }, modifier = Modifier.weight(1f)) {
+                        Text("GitHub")
+                    }
                 }
             }
 

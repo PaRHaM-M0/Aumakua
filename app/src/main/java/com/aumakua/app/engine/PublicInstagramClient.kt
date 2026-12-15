@@ -393,7 +393,7 @@ class PublicInstagramClient(
         if (page != null) {
             val timeline = if (cursor == null && page.timeline != null) page.timeline else {
                 val variables = JSONObject().put("id", page.relayId).put("after", cursor ?: JSONObject.NULL)
-                    .put("before", JSONObject.NULL).put("first", 12).put("last", JSONObject.NULL)
+                    .put("before", JSONObject.NULL).put("first", 100).put("last", JSONObject.NULL)
                     .put("__relay_internal__pv__PolarisSEOIsCrawlerrelayprovider", false)
                 referer = "$web/${page.username}/"
                 val root = graph("28904005159232689", "PolarisLoggedOutDesktopWWWProfilePostsTabContentQuery_connection", variables, webApi = true)
@@ -416,10 +416,10 @@ class PublicInstagramClient(
         if (account == null) throw AppError.LoginRequired
         require(LinkParser.looksLikeUsername(username) == username)
         referer = "$web/$username/"
-        val variables = JSONObject().put("username", username).put("first", 12)
+        val variables = JSONObject().put("username", username).put("first", 100)
             .put("after", cursor ?: JSONObject.NULL).put("before", JSONObject.NULL).put("last", JSONObject.NULL)
             .put("include_multi_captions", true)
-            .put("data", JSONObject().put("count", 12).put("include_reel_media_seen_timestamp", true)
+            .put("data", JSONObject().put("count", 100).put("include_reel_media_seen_timestamp", true)
                 .put("include_relationship_info", true).put("latest_besties_reel_media", true).put("latest_reel_media", true))
             .put("__relay_internal__pv__PolarisMultiCaptionCarouselEnabledrelayprovider", true)
             .put("__relay_internal__pv__PolarisShortDramaEnabledrelayprovider", true)

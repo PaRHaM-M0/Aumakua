@@ -46,6 +46,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
     var searchError by remember { mutableStateOf<AppError?>(null) }
     var trayError by remember { mutableStateOf<AppError?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
+    var manualRefresh by remember { mutableStateOf(false) }
     var searchRetry by remember { mutableIntStateOf(0) }
     var owner by remember { mutableStateOf<InstagramDiscovery.User?>(null) }
     var stories by remember { mutableStateOf<List<SessionApi.StoryItem>?>(null) }
@@ -80,7 +81,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         }
     }
 
-    if (tray) com.aumakua.app.ui.components.PageReloadEffect(trayBusy || searchBusy) { refresh++; searchRetry++ }
+    if (tray) com.aumakua.app.ui.components.PageReloadEffect(trayBusy || searchBusy) { manualRefresh = true; refresh++; searchRetry++ }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycle, tray) {
         var registering = true
@@ -99,10 +100,10 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         trayBusy = true
         trayError = null
         try { reels = withContext(Dispatchers.IO) { container.homeStories.refresh(account, container.sessionApi,
-            force = refresh > 0) } }
+            force = manualRefresh) } }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { trayError = AppError.fromThrowable(e) }
-        finally { trayBusy = false }
+        finally { trayBusy = false; manualRefresh = false }
     }
     LaunchedEffect(account, tray) {
         if (!tray || account == null) return@LaunchedEffect
@@ -143,7 +144,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         if (loggedIn && tray) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.home_following_stories), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = { refresh++ }, enabled = !trayBusy) { Text(stringResource(R.string.home_refresh)) }
+            TextButton(onClick = { manualRefresh = true; refresh++ }, enabled = !trayBusy) { Text(stringResource(R.string.home_refresh)) }
         }
         if (trayBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
         trayError?.let { Text(errorMessage(it), color = MaterialTheme.colorScheme.error) }
@@ -187,12 +188,32 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         }
     }
     menu?.let { user ->
-        AlertDialog(onDismissRequest = { menu = null }, title = { Text("@${user.username}") },
-            text = { Column {
-                TextButton({ hidden = hidden + user.username.lowercase(java.util.Locale.ROOT); container.settings.hiddenProfiles = hidden; menu = null }) { Text(stringResource(R.string.hide_owner)) }
-                TextButton({ menu = null; onProfile("https://www.instagram.com/${user.username}/") }) { Text(stringResource(R.string.open_profile)) }
-                TextButton({ menu = null; stories = null; autoDownload = true; owner = user }) { Text(stringResource(R.string.preview_download_all)) }
-            } }, confirmButton = { TextButton({ menu = null }) { Text(stringResource(R.string.cancel)) } })
+        androidx.compose.ui.window.Dialog(onDismissRequest = { menu = null }) {
+            Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface, tonalElevation = 6.dp,
+                modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    TextButton({ hidden = hidden + user.username.lowercase(java.util.Locale.ROOT); container.settings.hiddenProfiles = hidden; menu = null },
+                        Modifier.fillMaxWidth()) { Text(stringResource(R.string.hide_owner)) }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                    TextButton({ menu = null; onProfile("https://www.instagram.com/${user.username}/") },
+                        Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_profile)) }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                    TextButton({ menu = null; stories = null; autoDownload = true; owner = user },
+                        Modifier.fillMaxWidth()) { Text(stringResource(R.string.preview_download_all)) }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("@${user.username}", modifier = Modifier.weight(1f),
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelMedium)
+                        IconButton({ menu = null }) {
+                            Text("×", style = MaterialTheme.typography.headlineSmall,
+                                modifier = Modifier)
+                        }
+                    }
+                }
+            }
+        }
     }
     owner?.let { user ->
         AlertDialog(onDismissRequest = { if (!queueBusy) owner = null }, title = { Text("@${user.username}") },

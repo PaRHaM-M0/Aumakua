@@ -21,17 +21,32 @@ import com.aumakua.app.engine.PostInfo
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle: () -> Unit, imageLoader: coil.ImageLoader? = null) {
+fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle: () -> Unit, imageLoader: coil.ImageLoader? = null,
+    resolveCover: (suspend (PostInfo) -> PostInfo?)? = null) {
     Box(Modifier.fillMaxWidth().aspectRatio(1f).testTag("profile-post-tile")
         .background(MaterialTheme.colorScheme.surfaceVariant)
         .combinedClickable(onClick = onOpen, onLongClick = onToggle)) {
-        val urls = remember(post.thumbUrl, post.previewUrls, post.items) {
-            (listOfNotNull(post.thumbUrl?.takeIf { it.isNotBlank() }) + post.previewUrls + post.items.mapNotNull { it.imageUrl }).distinct()
+        var refreshed by remember(post.shortcode) { mutableStateOf<PostInfo?>(null) }
+        val displayed = refreshed ?: post
+        val urls = remember(displayed.thumbUrl, displayed.previewUrls, displayed.items) {
+            (listOfNotNull(displayed.thumbUrl?.takeIf { it.isNotBlank() }) + displayed.previewUrls + displayed.items.mapNotNull { it.imageUrl }).distinct()
         }
         var retry by remember(urls) { mutableIntStateOf(0) }
         var attempt by remember(urls) { mutableIntStateOf(0) }
         var loading by remember(urls) { mutableStateOf(true) }
         var failed by remember(urls) { mutableStateOf(urls.isEmpty()) }
+        var resolving by remember(post.shortcode) { mutableStateOf(false) }
+        var resolvedAttempt by remember(post.shortcode, retry) { mutableStateOf(false) }
+        LaunchedEffect(failed, retry, post.shortcode) {
+            if (failed && !resolvedAttempt && resolveCover != null) {
+                resolvedAttempt = true
+                resolving = true
+                try { refreshed = resolveCover(post) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { /* Keep the original retry affordance; never invent a cover. */ }
+                finally { resolving = false }
+            }
+        }
         AsyncImage(model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
             .data(urls.getOrNull(attempt)).setParameter("manual-preview-retry", retry)
             .addHeader("User-Agent", com.aumakua.app.engine.Http.WEB_USER_AGENT)
@@ -47,7 +62,7 @@ fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle
                 if (attempt < urls.lastIndex) { loading = true; attempt++ }
                 else { loading = false; failed = true }
             })
-        if (loading && urls.isNotEmpty()) CircularProgressIndicator(Modifier.align(Alignment.Center).size(22.dp), strokeWidth = 2.dp)
+        if (resolving || loading && urls.isNotEmpty()) CircularProgressIndicator(Modifier.align(Alignment.Center).size(22.dp), strokeWidth = 2.dp)
         if (failed) IconButton(onClick = { attempt = 0; retry++; failed = false; loading = urls.isNotEmpty() },
             modifier = Modifier.align(Alignment.BottomEnd).size(32.dp).testTag("profile-post-preview-retry")) {
             Text("↻", style = MaterialTheme.typography.headlineMedium)

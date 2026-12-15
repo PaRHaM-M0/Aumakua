@@ -43,7 +43,7 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
         value
     } else 0f
     val color = MaterialTheme.colorScheme.primary
-    OutlinedButton(shape = CircleShape, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+    OutlinedButton(shape = CircleShape, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         modifier = modifier.testTag("download-thumbnail")
         .semantics {
             if (active) progressBarRangeInfo = if (indeterminate) ProgressBarRangeInfo.Indeterminate
@@ -51,16 +51,18 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
         }.drawWithContent {
             drawContent()
             if (borderAlpha > 0f) {
-                val inset = 1.5.dp.toPx()
-                val path = Path().apply { addRoundRect(RoundRect(Rect(inset, inset, size.width - inset, size.height - inset),
-                    CornerRadius(size.height / 2))) }
+                // Material buttons reserve vertical touch-target space outside the visible capsule.
+                val verticalInset = ((size.height - 40.dp.toPx()) / 2f).coerceAtLeast(0f)
+                val inset = .5.dp.toPx()
+                val path = Path().apply { addRoundRect(RoundRect(Rect(inset, verticalInset + inset, size.width - inset, size.height - verticalInset - inset),
+                    CornerRadius((size.height - 2 * verticalInset) / 2))) }
                 val measure = PathMeasure().apply { setPath(path, true) }
                 val segment = Path()
                 val start = if (indeterminate) phase * measure.length else 0f
                 val end = if (indeterminate) start + measure.length * .24f else measure.length * fraction.coerceIn(0f, 1f)
                 measure.getSegment(start, minOf(end, measure.length), segment, true)
                 if (end > measure.length) measure.getSegment(0f, end - measure.length, segment, true)
-                drawPath(segment, color.copy(alpha = borderAlpha), style = Stroke(2.dp.toPx()))
+                drawPath(segment, color.copy(alpha = borderAlpha), style = Stroke(1.dp.toPx()))
             }
         }, enabled = !active, onClick = {
         queueing = true; failed = false

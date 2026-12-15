@@ -36,6 +36,7 @@ class AppContainer(context: Context) {
     }
     val homeStories = com.aumakua.app.engine.HomeStories(appContext)
     val embed = EmbedResolver(publicClient)
+    val profileCovers = com.aumakua.app.engine.ProfileCoverResolver(load = { code, kind -> embed.resolve(code, kind).post })
     val downloader = MediaDownloader(appContext)
 
     val archiveRepo = ArchiveRepository(db)

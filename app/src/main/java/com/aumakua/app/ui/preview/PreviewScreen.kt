@@ -510,27 +510,30 @@ internal fun DetailsContent(
         )
         post.mediaId?.let { DetailRow(stringResource(R.string.preview_post_id, it)) }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.Bottom) {
-                if (post.ownerUsername.isNotBlank()) OutlinedButton(onClick = { onOpenProfile(post.ownerUsername) }, modifier = Modifier.weight(1f).testTag("details-account-action"),
-                    contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Text("@${post.ownerUsername}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall)
+        if (!post.caption.isNullOrBlank()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                IconButton(onClick = { onCopyCaption(post.caption) },
+                    modifier = Modifier.size(40.dp).testTag("details-copy-caption")) {
+                    Icon(Icons.Default.ContentCopy, stringResource(R.string.preview_copy_caption), Modifier.size(20.dp))
                 }
-                if (post.permalink.isNotBlank()) {
-                    OutlinedButton(onClick = { onOpenUrl(post.permalink) }, modifier = Modifier.weight(1f).testTag("details-open-action"),
-                        contentPadding = PaddingValues(horizontal = 4.dp)) {
-                        Text(stringResource(R.string.preview_open_post), maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (!post.caption.isNullOrBlank()) IconButton(onClick = { onCopyCaption(post.caption) },
-                        modifier = Modifier.testTag("details-copy-caption")) {
-                        Icon(Icons.Default.ContentCopy, stringResource(R.string.preview_copy_caption), Modifier.size(20.dp))
-                    }
-                    extraActions(Modifier.fillMaxWidth())
-                }
+            }
+        }
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (post.ownerUsername.isNotBlank()) OutlinedButton(onClick = { onOpenProfile(post.ownerUsername) },
+                modifier = Modifier.testTag("details-account-action"),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
+                Text("@${post.ownerUsername}", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall)
+            }
+            if (post.permalink.isNotBlank()) OutlinedButton(onClick = { onOpenUrl(post.permalink) },
+                modifier = Modifier.testTag("details-open-action"),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
+                Text(stringResource(R.string.preview_open_post), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+            }
+            extraActions(Modifier)
         }
 
         post.location?.takeIf { it.isNotBlank() }?.let {
@@ -580,7 +583,7 @@ internal fun PostEngagementRow(post: PostInfo, showStats: Boolean, onOpenUrl: (S
             Text(post.commentCount?.toString() ?: "—", style = MaterialTheme.typography.labelMedium)
         }
         if (post.ownerUsername.isNotBlank()) TextButton(onClick = { onOpenUrl("https://www.instagram.com/${post.ownerUsername}/") },
-            modifier = Modifier.weight(1f).testTag("preview-instagram-owner"), contentPadding = PaddingValues(horizontal = 2.dp)) {
+            modifier = Modifier.testTag("preview-instagram-owner"), contentPadding = PaddingValues(horizontal = 2.dp)) {
             Text("@${post.ownerUsername}", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
         }
     }

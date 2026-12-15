@@ -31,11 +31,30 @@ import com.aumakua.app.ui.theme.GlassPage
 @Composable
 fun FavoritesScreen(container: AppContainer, onBack: () -> Unit, onProfile: (String) -> Unit) {
     val snapshot by container.favorites.state.collectAsStateWithLifecycle()
-    var category by remember { mutableStateOf<String?>(null) }
+    var category by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
     var manager by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(container.settings.favoritesSort) }
+    var sortingMetadata by remember { mutableStateOf(false) }
+    var metadataError by remember { mutableStateOf<com.aumakua.app.core.AppError?>(null) }
+    LaunchedEffect(sort) {
+        if (sort != FavoritesRepository.Sort.FOLLOWERS) return@LaunchedEffect
+        sortingMetadata = true
+        metadataError = null
+        try {
+            for (favorite in snapshot.profiles.filter { it.followers == null }) {
+                try {
+                    val profile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val initial = container.sessionApi.profileByUsername(favorite.username)
+                        if (initial.followerCount != null) initial else container.sessionApi.enrichProfile(initial)
+                    }
+                    container.favorites.updateMetadata(favorite.username, profile.followerCount)
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { metadataError = com.aumakua.app.core.AppError.fromThrowable(e); break }
+            }
+        } finally { sortingMetadata = false }
+    }
     val profiles = remember(snapshot, category, sort) {
         FavoritesRepository.sorted(snapshot.profiles.filter { category == "*" || (category == null && it.categories.isEmpty()) || category in it.categories }, sort, category)
     }
@@ -74,6 +93,10 @@ fun FavoritesScreen(container: AppContainer, onBack: () -> Unit, onProfile: (Str
         LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize().testTag("favorites-grid"),
             contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (sortingMetadata) item(span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            metadataError?.let { error -> item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(com.aumakua.app.ui.components.errorMessage(error), color = MaterialTheme.colorScheme.error)
+            } }
             if (profiles.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(stringResource(R.string.favorites_empty), style = MaterialTheme.typography.bodyMedium)
             }
@@ -85,6 +108,9 @@ fun FavoritesScreen(container: AppContainer, onBack: () -> Unit, onProfile: (Str
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         AsyncImage(profile.avatar, null, Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape),
                             contentScale = ContentScale.Crop)
+                        if (sort == FavoritesRepository.Sort.FOLLOWERS) Text(
+                            profile.followers?.let { java.text.NumberFormat.getIntegerInstance().format(it) } ?: "—",
+                            style = MaterialTheme.typography.labelSmall)
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
                         Text(profile.username, Modifier.fillMaxWidth().heightIn(min = 36.dp), maxLines = 2,
                             textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
