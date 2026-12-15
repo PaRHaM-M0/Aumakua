@@ -63,7 +63,37 @@ def main():
         result.update(result="http-refusal-stopped", http=error.code)
     except Exception as error:
         result.update(result="unavailable", error_type=type(error).__name__)
+        if isinstance(error, ValueError) and str(error) in {"bounded-response-size", "login-wall-stopped"}:
+            result["reason"] = str(error)
     print(json.dumps(result, sort_keys=True), flush=True)
+    # Read linked public source only. Do not execute JS or guess service endpoints.
+    review = {"sample": "public-provider-feed-source", "authenticated": False}
+    try:
+        from html.parser import HTMLParser
+        class Scripts(HTMLParser):
+            def __init__(self): super().__init__(); self.urls = []
+            def handle_starttag(self, tag, attrs):
+                if tag == "script":
+                    value = dict(attrs).get("src", "")
+                    if value: self.urls.append(urllib.parse.urljoin("https://storynavigation.com/", value))
+        req = urllib.request.Request("https://storynavigation.com/en/user/nasa", headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=25) as response:
+            page = response.read(3_000_001).decode()
+        parser = Scripts(); parser.feed(page)
+        paths = set()
+        snippets = []
+        for url in [u for u in parser.urls if urllib.parse.urlsplit(u).netloc == "storynavigation.com"][:3]:
+            with urllib.request.urlopen(url, timeout=20) as response:
+                raw = response.read(3_000_001)
+                if len(raw) > 3_000_000: continue
+                code = raw.decode()
+            paths.update(re.findall(r"/mystorysaver-data/[A-Za-z0-9_/-]+", code))
+            for match in list(re.finditer(r"get-user-post|userPosts|user-posts|loadPosts", code, re.I))[:4]:
+                snippets.append(code[max(0, match.start()-120):match.end()+180])
+        review.update(paths=sorted(paths), post_contract_snippets=snippets[:8])
+    except Exception as error:
+        review["unavailable"] = type(error).__name__
+    print(json.dumps(review, sort_keys=True), flush=True)
 
 
 if __name__ == "__main__":
