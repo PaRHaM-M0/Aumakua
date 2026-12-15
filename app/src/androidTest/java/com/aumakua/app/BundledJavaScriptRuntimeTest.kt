@@ -18,6 +18,11 @@ class BundledJavaScriptRuntimeTest {
         com.aumakua.app.engine.ExternalEngine.runtimeVersion(context)
         val runtime = File(context.applicationInfo.nativeLibraryDir, "libqjs.so")
         assertTrue("QuickJS must be APK-installed and executable", runtime.canExecute())
+        val versionProcess = ProcessBuilder(runtime.absolutePath, "--version").redirectErrorStream(true).start()
+        assertTrue("Runtime version probe timed out", versionProcess.waitFor(15, TimeUnit.SECONDS))
+        val version = versionProcess.inputStream.bufferedReader().use { it.readText() }
+        assertEquals("Replacement runtime version failed", 0, versionProcess.exitValue())
+        assertTrue("Must execute the fixed pinned runtime, not wrapper's April 2025 binary", version.contains("0.18.0"))
         val script = File.createTempFile("runtime-", ".js", context.cacheDir)
         try {
             script.writeText("const f = async () => { const x = {a: [3, 7]}; console.log(JSON.stringify({sum: x?.a.reduce((a,b) => a+b, 0), bigint: String(12345678901234567890n)})); }; f();")

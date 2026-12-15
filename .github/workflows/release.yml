@@ -42,7 +42,9 @@ jobs:
           java-version: "17"
 
       - name: Prepare hash-locked media engine
-        run: python3 tools/prepare_media_engine.py
+        run: |
+          python3 tools/prepare_media_engine.py
+          python3 tools/prepare_js_runtime.py
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -80,6 +82,7 @@ jobs:
           set -euo pipefail
           for ABI in arm64-v8a x86_64; do
             python3 tools/audit_native.py "app/build/outputs/apk/release/app-${ABI}-release.apk" --require16k
+            python3 tools/verify_js_runtime.py "app/build/outputs/apk/release/app-${ABI}-release.apk"
             cp app/build/reports/native-audit.json "app/build/reports/native-audit-${ABI}.json"
           done
 

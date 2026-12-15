@@ -123,7 +123,11 @@ android {
         buildConfig = true
     }
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/mediaEngine/assets"))
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("generated/jsRuntime/jniLibs"))
     packaging {
+        // The source-built replacement uses the wrapper's existing runtime path.
+        // CI verifies its build ID in the APK; never ship a second runtime name.
+        jniLibs.pickFirsts += "**/libqjs.so"
         jniLibs.useLegacyPackaging = true
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -178,6 +182,9 @@ dependencies {
 // Downloaded executables are never fetched or updated by the installed app.
 val requireMediaEngine by tasks.registering {
     doLast {
+        check(layout.buildDirectory.file("generated/jsRuntime/jniLibs/arm64-v8a/libqjs.so").get().asFile.exists()) {
+            "Run python3 tools/prepare_js_runtime.py before Gradle (fixed, hash-locked QuickJS)."
+        }
         check(layout.buildDirectory.file("generated/mediaEngine/assets/media-engine/yt-dlp.zip").get().asFile.exists()) {
             "Run python3 tools/prepare_media_engine.py before Gradle (hash-locked media engine)."
         }
