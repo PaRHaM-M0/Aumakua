@@ -23,6 +23,13 @@ class PinterestBoardsTest {
         assertTrue(result.all { it.collectionId == "123" && it.collectionName == "Crafts" && !it.rssPhoto })
     }
 
+    @Test fun `stale lower board count never drops newer valid listed pins`() = runBlocking {
+        val result = PinterestBoards.fromPublicEmbed(ServiceLinks.parse(full)!!,
+            widget(1, JSONArray().put(pin(1)).put(pin(2)))) { error("No lookup") }!!
+        assertEquals(2, result.size)
+        assertTrue(result.all { it.collectionExpected == 1L })
+    }
+
     @Test fun `public embed never claims truncated large or mismatched boards complete`() = runBlocking {
         val link = ServiceLinks.parse(full)!!
         assertNull(PinterestBoards.fromPublicEmbed(link, widget(51, JSONArray().put(pin(1)))) { error("No lookup") })

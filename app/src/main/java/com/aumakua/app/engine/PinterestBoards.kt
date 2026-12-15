@@ -100,7 +100,10 @@ object PinterestBoards {
         val pins = data.getJSONArray("pins")
         val unique = (0 until pins.length()).map { pins.getJSONObject(it) }.distinctBy { it.getString("id") }
         val result = recoverWidget(unique, emptyList(), expected, resolve)
-        if (result.mapNotNull { it.sourceUrl }.distinct().size.toLong() != expected)
+        // Pinterest counters can lag behind a newer listing (the reported Blue!
+        // board advertises 47 while serving 48 valid image pins). Preserve all
+        // valid listed identities, never discard a pin merely to fit the counter.
+        if (result.mapNotNull { it.sourceUrl }.distinct().size.toLong() < expected)
             throw AppError.ExternalAccessBlocked("pinterest-widget-count-mismatch")
         val owner = path.substringBefore('/')
         return result.map { it.copy(collectionName = board.optString("name").ifBlank { path.substringAfter('/') },

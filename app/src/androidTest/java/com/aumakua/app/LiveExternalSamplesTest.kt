@@ -39,8 +39,8 @@ class LiveExternalSamplesTest {
                     assertTrue("Image output must decode", bounds.outWidth > 0 && bounds.outHeight > 0)
                     assertFalse("Full mode must never silently return RSS", item.rssPhoto)
                     item.collectionExpected?.let { expected ->
-                        assertEquals("Every current board pin must be represented", expected,
-                            media.mapNotNull { it.sourceUrl }.distinct().size.toLong())
+                        assertTrue("Listing must cover at least the board's reported count",
+                            media.mapNotNull { it.sourceUrl }.distinct().size.toLong() >= expected)
                     }
                 }
             }
