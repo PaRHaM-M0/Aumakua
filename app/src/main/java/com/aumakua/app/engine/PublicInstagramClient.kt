@@ -264,9 +264,14 @@ class PublicInstagramClient(
         val clean = AccountSearch.normalize(query)
         if (clean.length < 2) return emptyList()
         check(account == null) { "Guest discovery must not receive account credentials" }
-        if (context.isBlank()) prepare("/")
-        val encoded = java.net.URLEncoder.encode(clean, "UTF-8")
-        return InstagramDiscovery.search(json("/api/v1/web/search/topsearch/?context=blended&query=$encoded&include_reel=false", "guest-search"))
+        if (context.isBlank()) prepare("/explore/")
+        referer = "$web/explore/"
+        // Same reviewed web contract as signed-in search, not the retired REST route.
+        val variables = JSONObject().put("data", JSONObject().put("context", "blended")
+            .put("include_reel", "true").put("query", clean).put("rank_token", "")
+            .put("search_session_id", java.util.UUID.randomUUID().toString())
+            .put("search_surface", "web_top_search")).put("hasQuery", true)
+        return InstagramDiscovery.search(graph("27706427925724183", "PolarisSearchBoxRefetchableQuery", variables, webApi = true))
     }
 
     @Synchronized fun profileMetadata(username: String): SessionApi.Profile {

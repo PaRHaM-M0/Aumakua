@@ -6,7 +6,7 @@ import org.json.JSONObject
 /** Source quality, never a request to re-encode a low quality stream as 320. */
 data class SoundCloudFormat(val id: String, val kbps: Int?, val original: Boolean, val lossless: Boolean)
 data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: String, val album: String?,
-    val lyrics: String?, val artworkOriginal: Boolean) {
+    val lyrics: String?, val artworkOriginal: Boolean, val lyricsInferred: Boolean = false) {
     fun select(kbps: Int?): SoundCloudFormat {
         val available = formats.filter { kbps == null || it.kbps == kbps }
         return available.firstOrNull { it.original && (it.lossless || it.kbps == null || it.kbps >= 320) }
@@ -48,9 +48,11 @@ data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: Stri
             fun field(name: String) = root.optString(name).takeUnless { it.isBlank() || it == "null" }
             val artist = field("artist") ?: field("uploader") ?: ""
             val artwork = original?.optString("url") ?: field("thumbnail")?.takeIf { it.startsWith("https://") }
+            val explicit = explicitLyrics(description)
+            val candidate = explicit ?: LyricsCandidate.from(description)
             return ExternalMedia(id, field("track") ?: field("title") ?: id, field("uploader_id") ?: artist,
                 artwork, emptyList(), hasAudio = true, isVideo = false, caption = description,
-                audio = SoundCloudAudio(formats, artist, field("album"), explicitLyrics(description), original != null))
+                audio = SoundCloudAudio(formats, artist, field("album"), candidate, original != null, explicit == null && candidate != null))
         }
     }
 }

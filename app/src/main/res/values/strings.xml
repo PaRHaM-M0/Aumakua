@@ -430,4 +430,6 @@
     <string name="soundcloud_original_artwork">Original-size artwork requested</string>
     <string name="soundcloud_available_artwork">Original artwork unavailable; using the available image</string>
     <string name="soundcloud_lyrics">Lyrics — explicitly marked in source description</string>
+    <string name="soundcloud_likely_lyrics">Possible lyrics from track info — review before embedding</string>
+    <string name="soundcloud_embed_reviewed_lyrics">Embed this text as lyrics</string>
 </resources>

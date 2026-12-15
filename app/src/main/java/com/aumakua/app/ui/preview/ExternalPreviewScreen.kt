@@ -41,6 +41,7 @@ internal class ExternalPreviewState : androidx.lifecycle.ViewModel() {
     var retry by mutableIntStateOf(0)
     var qualityOpen by mutableStateOf(false)
     var zip by mutableStateOf(false)
+    var embedInferredLyrics by mutableStateOf(false)
     private var request: Pair<Int, Boolean>? = null
     private var job: kotlinx.coroutines.Job? = null
     fun load(container: AppContainer, url: String) {
@@ -77,6 +78,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
     var retry by retained::retry
     var qualityOpen by retained::qualityOpen
     var zip by retained::zip
+    var embedInferredLyrics by retained::embedInferredLyrics
     val scope = retained.viewModelScope
     var detailId by remember(url) { mutableStateOf<String?>(null) }
     val sharedCaption = media.mapNotNull { it.caption?.takeIf(String::isNotBlank) }.distinct().singleOrNull()
@@ -199,8 +201,13 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                             Text(stringResource(if (audio.artworkOriginal) R.string.soundcloud_original_artwork
                                 else R.string.soundcloud_available_artwork), style = MaterialTheme.typography.bodySmall)
                             audio.lyrics?.let { lyrics ->
-                                Text(stringResource(R.string.soundcloud_lyrics), style = MaterialTheme.typography.labelLarge)
+                                Text(stringResource(if (audio.lyricsInferred) R.string.soundcloud_likely_lyrics else R.string.soundcloud_lyrics),
+                                    style = MaterialTheme.typography.labelLarge)
                                 Text(lyrics, style = MaterialTheme.typography.bodySmall)
+                                if (audio.lyricsInferred) Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(embedInferredLyrics, { embedInferredLyrics = it })
+                                    Text(stringResource(R.string.soundcloud_embed_reviewed_lyrics), style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                         if (item.isVideo) {
@@ -236,7 +243,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                     scope.launch {
                         try {
                             DownloadLauncher.launchExternal(container, url, media.first().collectionName ?: media.first().title,
-                                selected.ifEmpty { media.map { it.id }.toSet() }, choices, zip, rssPhotos)
+                                selected.ifEmpty { media.map { it.id }.toSet() }, choices, zip, rssPhotos, embedInferredLyrics)
                             onDownloads()
                         } catch (e: CancellationException) { throw e }
                         catch (e: Exception) { error = AppError.fromThrowable(e) }

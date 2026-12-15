@@ -105,7 +105,7 @@ object DownloadLauncher {
     }
 
     suspend fun launchExternal(container: AppContainer, url: String, title: String, selected: Set<String>,
-                               choices: Map<String, Int>, zip: Boolean, rssPhotos: Boolean = false): Long {
+                               choices: Map<String, Int>, zip: Boolean, rssPhotos: Boolean = false, embedInferredLyrics: Boolean = false): Long {
         require(com.aumakua.app.engine.ServiceLinks.parse(url) != null)
         if (!zip && selected.size != 1) {
             val link = com.aumakua.app.engine.ServiceLinks.parse(url)!!
@@ -117,7 +117,7 @@ object DownloadLauncher {
             if (media.size > 1) {
                 var firstId = -1L
                 media.forEachIndexed { index, item ->
-                    val id = launchExternal(container, url, "$title · ${index + 1}/${media.size}", setOf(item.id), choices, false, rssPhotos)
+                    val id = launchExternal(container, url, "$title · ${index + 1}/${media.size}", setOf(item.id), choices, false, rssPhotos, embedInferredLyrics)
                     if (firstId == -1L) firstId = id
                 }
                 return firstId
@@ -125,6 +125,7 @@ object DownloadLauncher {
         }
         val body = org.json.JSONObject().put("external_url", url).put("selected_ids", JSONArray(selected.toList()))
             .put("choices", org.json.JSONObject(choices)).put("zip", zip).put("pinterest_rss", rssPhotos)
+            .put("embed_inferred_lyrics", embedInferredLyrics)
         val payload = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             com.aumakua.app.engine.DownloadPayloads.save(java.io.File(container.appContext.filesDir, "download_payloads"), body.toString())
         }

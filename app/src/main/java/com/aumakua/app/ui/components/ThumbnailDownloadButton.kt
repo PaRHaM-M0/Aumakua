@@ -5,11 +5,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.*
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
@@ -42,28 +37,20 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
         val value by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "thumbnail-phase")
         value
     } else 0f
-    val color = MaterialTheme.colorScheme.primary
+    val color = MaterialTheme.colorScheme.primary.copy(alpha = borderAlpha)
+    val outline = MaterialTheme.colorScheme.outline
+    // The progress IS the Material border, not an independently estimated overlay.
+    // Material owns the shape, insets and touch-target geometry at every font size.
+    val progress = if (indeterminate) .24f else fraction.coerceIn(0f, 1f)
+    val start = if (indeterminate) phase else 0f
+    val brush = androidx.compose.ui.graphics.Brush.sweepGradient(
+        *capsuleProgressStops(start, progress, outline, color).toTypedArray())
     OutlinedButton(shape = CircleShape, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, brush),
         modifier = modifier.testTag("download-thumbnail")
         .semantics {
             if (active) progressBarRangeInfo = if (indeterminate) ProgressBarRangeInfo.Indeterminate
                 else ProgressBarRangeInfo(fraction.coerceIn(0f, 1f), 0f..1f)
-        }.drawWithContent {
-            drawContent()
-            if (borderAlpha > 0f) {
-                // Material buttons reserve vertical touch-target space outside the visible capsule.
-                val verticalInset = ((size.height - 40.dp.toPx()) / 2f).coerceAtLeast(0f)
-                val inset = .5.dp.toPx()
-                val path = Path().apply { addRoundRect(RoundRect(Rect(inset, verticalInset + inset, size.width - inset, size.height - verticalInset - inset),
-                    CornerRadius((size.height - 2 * verticalInset) / 2))) }
-                val measure = PathMeasure().apply { setPath(path, true) }
-                val segment = Path()
-                val start = if (indeterminate) phase * measure.length else 0f
-                val end = if (indeterminate) start + measure.length * .24f else measure.length * fraction.coerceIn(0f, 1f)
-                measure.getSegment(start, minOf(end, measure.length), segment, true)
-                if (end > measure.length) measure.getSegment(0f, end - measure.length, segment, true)
-                drawPath(segment, color.copy(alpha = borderAlpha), style = Stroke(1.dp.toPx()))
-            }
         }, enabled = !active, onClick = {
         queueing = true; failed = false
         scope.launch {
@@ -97,4 +84,18 @@ internal fun downloadBorderAlpha(active: Boolean, completed: Boolean, token: Any
         if (completed) { kotlinx.coroutines.delay(5_000); completedBorder = false }
     }
     return animateFloatAsState(if (active || completedBorder) 1f else 0f, tween(350), label = "thumbnail-completion-fade")
+}
+
+/** Hard gradient boundaries preserve the normal outline outside the progress arc. */
+internal fun capsuleProgressStops(start: Float, fraction: Float,
+    base: androidx.compose.ui.graphics.Color, progress: androidx.compose.ui.graphics.Color
+): List<Pair<Float, androidx.compose.ui.graphics.Color>> {
+    val length = fraction.coerceIn(0f, 1f)
+    if (length <= 0f || progress.alpha <= 0f) return listOf(0f to base, 1f to base)
+    val ink = androidx.compose.ui.graphics.lerp(base, progress.copy(alpha = 1f), progress.alpha)
+    if (length >= 1f) return listOf(0f to ink, 1f to ink)
+    val from = ((start % 1f) + 1f) % 1f
+    val end = from + length
+    return if (end <= 1f) listOf(0f to base, from to base, from to ink, end to ink, end to base, 1f to base)
+    else listOf(0f to ink, end - 1f to ink, end - 1f to base, from to base, from to ink, 1f to ink)
 }

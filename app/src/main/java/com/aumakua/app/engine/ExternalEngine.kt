@@ -251,7 +251,7 @@ object ExternalEngine {
                 val format = item.audio.select(edge)
                 req.addOption("--format", format.id).addOption("--embed-metadata")
                 if (item.thumbnail != null) req.addOption("--embed-thumbnail")
-                if (item.audio.lyrics != null) req.addOption("--parse-metadata", "description:" + SoundCloudAudio.LYRICS_PATTERN)
+                if (item.audio.lyrics != null) req.addOption("--parse-metadata", "description:" + LyricsCandidate.metadataPattern(item.audio.lyrics!!))
             } else if (item.isVideo) {
                 req.addOption("--format", if (directHls) "bestvideo*+bestaudio/best" else ExternalMetadata.selector(edge, item.hasAudio))
                     .addOption("--merge-output-format", "mkv")

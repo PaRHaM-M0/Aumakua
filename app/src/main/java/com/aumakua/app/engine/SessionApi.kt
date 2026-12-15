@@ -407,7 +407,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             accountGraph.invoke("27706427925724183", "PolarisSearchBoxRefetchableQuery", JSONObject()
                 .put("data", JSONObject().put("context", "blended").put("include_reel", "true")
                     .put("query", clean).put("rank_token", "").put("search_session_id", java.util.UUID.randomUUID().toString())
-                    .put("search_surface", "web_top_search")).put("hasQuery", true), "https://www.instagram.com/")
+                    .put("search_surface", "web_top_search")).put("hasQuery", true), "https://www.instagram.com/explore/")
         } else getJson("https://www.instagram.com/api/v1/web/search/topsearch/?context=blended&query=$encoded&include_reel=false")
         return InstagramDiscovery.search(root).also {
             if (searchCache.size > 100) searchCache.clear()

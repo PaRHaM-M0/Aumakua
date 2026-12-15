@@ -79,7 +79,10 @@ object ExternalTransfer {
                 val measuredAt = java.util.concurrent.atomic.AtomicLong(0)
                 val file = cached ?: coroutineScope {
                     val transfer = async {
-                        ExternalEngine.download(context, link, item, choice(item), directory, stats = { native.set(it); measuredAt.set(android.os.SystemClock.elapsedRealtime()) }) { value ->
+                        ExternalEngine.download(context, link,
+                            if (item.audio?.lyricsInferred == true && !payload.optBoolean("embed_inferred_lyrics"))
+                                item.copy(audio = item.audio.copy(lyrics = null)) else item,
+                            choice(item), directory, stats = { native.set(it); measuredAt.set(android.os.SystemClock.elapsedRealtime()) }) { value ->
                             job.ensureActive()
                             if (worker.isStopped || !currentAttempt()) throw CancellationException("Canceled")
                             fraction.set(value.toDouble().coerceIn(0.0, 1.0))

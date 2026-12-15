@@ -430,4 +430,6 @@
     <string name="soundcloud_original_artwork">کاور با اندازهٔ اصلی درخواست می‌شود</string>
     <string name="soundcloud_available_artwork">کاور اصلی در دسترس نیست؛ تصویر موجود استفاده می‌شود</string>
     <string name="soundcloud_lyrics">متن آهنگ — مشخص‌شده در توضیحات منبع</string>
+    <string name="soundcloud_likely_lyrics">متن احتمالی آهنگ از توضیحات — پیش از ذخیره بررسی کنید</string>
+    <string name="soundcloud_embed_reviewed_lyrics">این متن در فیلد متن آهنگ ذخیره شود</string>
 </resources>
