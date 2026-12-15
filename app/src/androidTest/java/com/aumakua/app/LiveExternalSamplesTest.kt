@@ -21,6 +21,7 @@ class LiveExternalSamplesTest {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(context.cacheDir, "live-external-sample").apply { deleteRecursively(); mkdirs() }
+        var phase = "metadata"
         try {
             withTimeout(300_000L) {
                 val link = ServiceLinks.parse(url)!!
@@ -29,7 +30,9 @@ class LiveExternalSamplesTest {
                 val item = media.first()
                 val edge = if (item.isVideo) item.resolutions(minimum).firstOrNull() else null
                 if (item.isVideo) assertNotNull("No requested resolution returned", edge)
+                phase = "transfer"
                 val file = ExternalEngine.download(context, link, item, edge, directory) { }
+                phase = "validate"
                 assertTrue("Missing downloaded output", file.isFile && file.length() > 0)
                 if (item.isVideo) ExternalTransfer.validateTracks(file,
                     requireAudio = item.hasAudio || link.service == ServiceLinks.Service.YOUTUBE)
@@ -46,7 +49,7 @@ class LiveExternalSamplesTest {
             }
         } catch (e: AppError) {
             // Keep upstream stderr, cookies, signed URLs and other details out of CI logs.
-            throw AssertionError("Live sample failed: ${e.messageKey}; code=${(e as? AppError.ExternalAccessBlocked)?.stage ?: "service-refusal"}")
+            throw AssertionError("Live sample failed: phase=$phase; ${e.messageKey}; code=${(e as? AppError.ExternalAccessBlocked)?.stage ?: "service-refusal"}")
         } finally { directory.deleteRecursively() }
     }
 

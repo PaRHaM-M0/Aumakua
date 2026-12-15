@@ -19,7 +19,6 @@ import java.util.UUID
 object ExternalEngine {
     private val mutex = Mutex()
     private var initialized = false
-    private var jsRuntime: String? = null
     private val guest = Http.client.newBuilder().cookieJar(CookieJar.NO_COOKIES).followRedirects(false)
         .followSslRedirects(false).build()
 
@@ -45,9 +44,6 @@ object ExternalEngine {
                 check(temp.renameTo(target)) { "Cannot install bundled engine" }
             } finally { temp.delete() }
         }
-        val runtime = File(context.applicationInfo.nativeLibraryDir, "libqjs.so")
-        check(runtime.isFile && runtime.canExecute()) { "Bundled JavaScript runtime missing" }
-        jsRuntime = runtime.absolutePath
         initialized = true
     }
 
@@ -55,7 +51,6 @@ object ExternalEngine {
         .addOption("--ignore-config").addOption("--no-plugin-dirs").addOption("--no-playlist")
         .addOption("--no-update").addOption("--no-cache-dir").addOption("--socket-timeout", 25)
         .addOption("--retries", 2).addOption("--fragment-retries", 2)
-        .addOption("--js-runtimes", "quickjs:${checkNotNull(jsRuntime)}")
         .addOption("--use-extractors", if (directPinterest) "generic" else "youtube.*,twitter.*,pinterest.*,tiktok.*")
 
     private suspend fun execute(request: YoutubeDLRequest, progress: (Float) -> Unit = {}, transfer: Boolean = false, stats: (NativeProgress) -> Unit = {}, activity: () -> Long = { 0L }): String = coroutineScope {
@@ -96,13 +91,16 @@ object ExternalEngine {
         finally { watchdog?.cancel(); if (!isActive) withContext(NonCancellable + Dispatchers.IO) { YoutubeDL.destroyProcessById(id) } }
     }
 
+    private val redirects = PublicRedirectCache()
+
     /** Short links resolve through an anonymous client with a bounded same-provider allowlist. */
-    private fun normalize(link: ServiceLinks.Link): String {
+    @Synchronized private fun normalize(link: ServiceLinks.Link): String {
         var url = link.url
         val host = java.net.URI(url).host
         val short = host in setOf("pin.it", "vm.tiktok.com", "vt.tiktok.com") ||
             link.service == ServiceLinks.Service.TIKTOK && java.net.URI(url).path.startsWith("/t/")
         if (!short) return ServiceLinks.extractionUrl(link)
+        redirects.get(link)?.let { return it }
         repeat(6) {
             val response = guest.newCall(okhttp3.Request.Builder().url(url)
                 .header("User-Agent", Http.WEB_USER_AGENT).build()).execute()
@@ -110,7 +108,9 @@ object ExternalEngine {
                 if (it.code == 429) throw AppError.RateLimited
                 if (it.code !in 300..399) {
                     if (!it.isSuccessful) throw AppError.fromHttp(it.code, null)
-                    return url
+                    val canonical = ServiceLinks.parse(url)?.takeIf { target -> target.service == link.service }
+                        ?: throw AppError.ExternalAccessBlocked("short-link-target-unrecognized")
+                    return ServiceLinks.extractionUrl(canonical).also { target -> redirects.put(link, target) }
                 }
                 val next = it.header("Location")?.let { location -> it.request.url.resolve(location)?.toString() }
                     ?: throw AppError.InvalidLink(url)
