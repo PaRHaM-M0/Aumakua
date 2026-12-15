@@ -72,7 +72,14 @@ class LiveExternalSamplesTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val link = ServiceLinks.parse("https://pin.it/7pL57llg8")!!
         val media = ExternalEngine.metadata(context, link)
-        assertEquals("All seven observed pins must be resolved", 7, media.size)
+        // This mutable public board now advertises eight served image pins,
+        // versus seven when first reported. Do not fail or discard a valid pin
+        // just to reproduce a historical count; still transfer/decode EVERY item.
+        assertTrue("Previously observed pins must not be silently truncated", media.size >= 7)
+        media.first().collectionExpected?.let { expected ->
+            assertTrue("Listing must cover the current reported board count",
+                media.mapNotNull { it.sourceUrl }.distinct().size.toLong() >= expected)
+        }
         assertTrue(media.all { !it.isVideo && !it.rssPhoto })
         val directory = File(context.cacheDir, "live-phone-story-board").apply { deleteRecursively(); mkdirs() }
         try {
