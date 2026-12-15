@@ -50,7 +50,7 @@ def main():
         result.update(result='http-refusal-stopped', http=error.code)
     except Exception as error:
         result.update(result='unavailable-stopped', error_type=type(error).__name__)
-    print(json.dumps(result), flush=True)
+    print("::notice title=Reported external link::" + json.dumps(result), flush=True)
     class Logger:
         def debug(self, message): pass
         def warning(self, message): pass
@@ -65,7 +65,7 @@ def main():
         text=str(error).lower()
         code='verification' if 'not a bot' in text or 'sign in to confirm' in text else 'javascript' if 'javascript' in text else 'unavailable'
         result.update(result='refusal-stopped',code=code)
-    print(json.dumps(result), flush=True)
+    print("::notice title=Reported external link::" + json.dumps(result), flush=True)
 
 
 if __name__ == '__main__': main()

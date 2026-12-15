@@ -181,7 +181,6 @@ fun ArchiveScreen(container: AppContainer) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
-    var viewGrid by remember { mutableStateOf(false) }
     var selectionMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -237,15 +236,6 @@ fun ArchiveScreen(container: AppContainer) {
                             )
                         }
                     } else {
-                        IconButton(onClick = { viewGrid = !viewGrid }) {
-                            Icon(
-                                if (viewGrid) Icons.Default.List else Icons.Default.GridView,
-                                contentDescription = stringResource(
-                                    if (viewGrid) R.string.archive_view_list
-                                    else R.string.archive_view_grid,
-                                ),
-                            )
-                        }
                         Box {
                             IconButton(onClick = { showSortMenu = true }) {
                                 Icon(
@@ -334,7 +324,7 @@ fun ArchiveScreen(container: AppContainer) {
                     icon = Icons.Default.Archive,
                     title = stringResource(R.string.archive_empty),
                 )
-            } else if (viewGrid) {
+            } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
@@ -362,40 +352,7 @@ fun ArchiveScreen(container: AppContainer) {
                         )
                     }
                 }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    items(items, key = { it.id }) { entity ->
-                        ListRow(
-                            entity = entity,
-                            container = container,
-                            selected = entity.id in selected,
-                            onLongClick = {
-                                selectionMode = true
-                                selected =
-                                    if (entity.id in selected) selected - entity.id
-                                    else selected + entity.id
-                            },
-                            onClick = {
-                                if (selectionMode) {
-                                    selected =
-                                        if (entity.id in selected) selected - entity.id
-                                        else selected + entity.id
-                                }
-                            },
-                            onOpenUrl = { url ->
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)),
-                                    )
-                                }
-                            },
-                        )
-                    }
-                }
+
             }
         }
     }
