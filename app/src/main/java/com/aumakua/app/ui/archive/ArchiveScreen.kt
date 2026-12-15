@@ -193,11 +193,20 @@ fun ArchiveScreen(container: AppContainer) {
         var post by remember(entry.id) { mutableStateOf(com.aumakua.app.engine.PostInfo(entry.id, entry.shortcode,
             entry.url, runCatching { com.aumakua.app.engine.PostType.valueOf(entry.type) }.getOrDefault(com.aumakua.app.engine.PostType.POST),
             entry.caption, entry.takenAt, entry.receivedAt, entry.pageUsername, entry.pageUrl, entry.likeCount,
-            entry.commentCount, entry.viewCount, entry.location, emptyList(), emptyList(), emptyList(), entry.thumbUrl)) }
+            entry.commentCount, entry.viewCount, entry.location,
+            runCatching { org.json.JSONArray(entry.taggedUsers).let { a -> (0 until a.length()).map {
+                com.aumakua.app.engine.TaggedUser(a.getJSONObject(it).getString("username")) } } }.getOrDefault(emptyList()),
+            runCatching { org.json.JSONArray(entry.hashtags).let { a -> (0 until a.length()).map(a::getString) } }.getOrDefault(emptyList()),
+            emptyList(), entry.thumbUrl)) }
         var loading by remember(entry.id) { mutableStateOf(true) }
         var loadError by remember(entry.id) { mutableStateOf(false) }
         LaunchedEffect(entry.id) {
-            try { post = withContext(Dispatchers.IO) { container.sessionApi.resolveBrowserPost(post) } }
+            try { post = withContext(Dispatchers.IO) {
+                val external = com.aumakua.app.engine.ServiceLinks.parse(entry.url)
+                if (external != null) com.aumakua.app.engine.ArchiveDetails.external(post,
+                    com.aumakua.app.engine.ExternalEngine.metadata(container.appContext, external))
+                else com.aumakua.app.engine.ArchiveDetails.merge(post, container.sessionApi.resolveBrowserPost(post))
+            } }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (_: Exception) { loadError = true }
             finally { loading = false }
@@ -214,7 +223,9 @@ fun ArchiveScreen(container: AppContainer) {
                     { caption -> (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                         .setPrimaryClip(android.content.ClipData.newPlainText("caption", caption)) },
                     { target -> runCatching { com.aumakua.app.ui.components.ExternalLinks.open(context, target) } },
-                    onOpenProfile = { owner -> runCatching { com.aumakua.app.ui.components.ExternalLinks.open(context, "https://www.instagram.com/$owner/") } },
+                    onOpenProfile = { owner -> runCatching { com.aumakua.app.ui.components.ExternalLinks.open(context,
+                        if (com.aumakua.app.engine.ServiceLinks.parse(entry.url) != null) post.ownerUrl
+                        else "https://www.instagram.com/$owner/") } },
                     extraActions = { modifier -> com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
                         com.aumakua.app.engine.ThumbnailMedia.from(post), modifier) })
             } }, confirmButton = { TextButton({ detail = null }) { Text(stringResource(R.string.close)) } })
