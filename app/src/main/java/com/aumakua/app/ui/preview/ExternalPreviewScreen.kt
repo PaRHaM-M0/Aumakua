@@ -1,8 +1,14 @@
 package com.aumakua.app.ui.preview
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -72,6 +78,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
     var qualityOpen by retained::qualityOpen
     var zip by retained::zip
     val scope = retained.viewModelScope
+    var detailId by remember(url) { mutableStateOf<String?>(null) }
     val sharedCaption = media.mapNotNull { it.caption?.takeIf(String::isNotBlank) }.distinct().singleOrNull()
     LaunchedEffect(url, retry, rssPhotos) { retained.load(container, url) }
     com.aumakua.app.ui.components.PageReloadEffect(busy) {
@@ -80,13 +87,28 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
     if (qualityOpen) VideoQualityDialog(media.filter { it.isVideo }.map {
         QualityEntry(it.id, it.title, it.resolutions(if (link?.service == ServiceLinks.Service.YOUTUBE) 360 else 1))
     }, choices, { id, edge -> choices = choices + (id to edge) }, { qualityOpen = false })
+    media.firstOrNull { it.id == detailId }?.let { item ->
+        AlertDialog(onDismissRequest = { detailId = null }, title = { Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AsyncImage(item.thumbnail, null, Modifier.fillMaxWidth().heightIn(max = 300.dp), contentScale = ContentScale.Fit)
+                item.caption?.let { Text(it, maxLines = 5, overflow = TextOverflow.Ellipsis) }
+                com.aumakua.app.ui.components.ThumbnailDownloadButton(container, ThumbnailMedia.from(item, item.sourceUrl ?: url))
+                if (item.isVideo) TextButton({ detailId = null; qualityOpen = true }) { Text(stringResource(R.string.video_quality)) }
+            } }, confirmButton = { TextButton({
+                selected = if (item.id in selected) selected - item.id else selected + item.id
+                detailId = null
+            }) { Text(stringResource(if (item.id in selected) R.string.clear_selection else R.string.select_all)) } },
+            dismissButton = { TextButton({ detailId = null }) { Text(stringResource(R.string.cancel)) } })
+    }
     GlassPage(link?.service?.name ?: stringResource(R.string.preview_title), onBack, onSearch = onSearch, searchQuery = activeLink?.url ?: url, actions = {
         IconButton(onClick = { qualityOpen = true }, enabled = !busy && media.any { it.isVideo }) {
             Icon(Icons.Default.Settings, stringResource(R.string.video_quality))
         }
     }) { padding ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (activeLink?.let(ServiceLinks::isPinterestBoard) == true) item {
+        LazyVerticalGrid(columns = GridCells.Fixed(if (media.size > 1) 3 else 1),
+            modifier = Modifier.fillMaxSize().testTag("external-media-grid"), contentPadding = padding,
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (activeLink?.let(ServiceLinks::isPinterestBoard) == true) item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = rssPhotos, onClick = { rssPhotos = true }, enabled = !busy,
                         label = { Text(stringResource(R.string.pinterest_rss_mode)) })
@@ -95,20 +117,20 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                 }
                 if (rssPhotos) Text(stringResource(R.string.pinterest_rss_warning), style = MaterialTheme.typography.bodySmall)
             }
-            if (media.firstOrNull()?.unavailableSources?.isNotEmpty() == true) item {
+            if (media.firstOrNull()?.unavailableSources?.isNotEmpty() == true) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(stringResource(R.string.pinterest_unavailable_references,
                     media.first().collectionExpected ?: 0L, media.first().unavailableSources.size),
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
-            if (rssPhotos && media.isNotEmpty()) item {
+            if (rssPhotos && media.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(stringResource(R.string.pinterest_rss_count, media.first().rssListed, media.size, media.first().rssMissing))
             }
-            if (busy) item {
+            if (busy) item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
                     CircularProgressIndicator()
                 }
             }
-            error?.let { e -> item {
+            error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(when (e) {
                     is AppError.ExternalAccessBlocked -> (if (e.stage.startsWith("pinterest-board-item-unavailable") ||
                         e.stage.startsWith("pinterest-board-incomplete")) stringResource(R.string.pinterest_board_not_complete)
@@ -119,13 +141,13 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                 }, color = MaterialTheme.colorScheme.error)
                 com.aumakua.app.ui.components.ReloadButton(busy, { ExternalEngine.invalidateMetadata(); retry++ })
             } }
-            if (media.isNotEmpty()) item {
+            if (media.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 com.aumakua.app.ui.components.SelectionActions({ selected = media.map { it.id }.toSet() },
                     { selected = emptySet() }, selected.isNotEmpty())
                 media.firstOrNull()?.collectionName?.let { Text(stringResource(R.string.pinterest_board_title, it)) }
-                Text(stringResource(R.string.external_quality_note), style = MaterialTheme.typography.bodySmall)
+                if (media.any { it.isVideo }) Text(stringResource(R.string.external_quality_note), style = MaterialTheme.typography.bodySmall)
             }
-            if (sharedCaption != null) item {
+            if (sharedCaption != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 var captionOpen by remember(url, sharedCaption) { mutableStateOf(true) }
                 TextButton(onClick = { captionOpen = !captionOpen }) {
                     Text(stringResource(R.string.preview_caption_toggle) + if (captionOpen) " ▲" else " ▼")
@@ -133,7 +155,10 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                 if (captionOpen) Text(sharedCaption, style = MaterialTheme.typography.bodyMedium)
             }
             items(media, key = { it.id }) { item ->
-                Card(Modifier.fillMaxWidth()) {
+                if (media.size > 1) ExternalMediaGridTile(item, item.id in selected,
+                    onToggle = { selected = if (item.id in selected) selected - item.id else selected + item.id },
+                    onOpen = { detailId = item.id })
+                else Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row {
                             Checkbox(item.id in selected, { checked -> selected = if (checked) selected + item.id else selected - item.id })
@@ -175,7 +200,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                     }
                 }
             }
-            if (media.isNotEmpty()) item {
+            if (media.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Row {
                     Checkbox(zip, { zip = it }, enabled = !busy && media.firstOrNull()?.collectionId == null)
                     Text(stringResource(R.string.preview_mode_zip), Modifier.padding(top = 12.dp))
@@ -194,5 +219,22 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                     else if (selected.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected)) }
             }
         }
+    }
+}
+
+/** Square media-first tile shared by all multi-item external previews. */
+@Composable
+internal fun ExternalMediaGridTile(item: ExternalMedia, selected: Boolean, onToggle: () -> Unit, onOpen: () -> Unit) {
+    Card(Modifier.fillMaxWidth().testTag("external-media-tile").clickable(onClick = onOpen),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+            AsyncImage(item.thumbnail ?: item.directUrl, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Checkbox(selected, { onToggle() }, Modifier.align(Alignment.TopStart).size(36.dp).testTag("external-media-select"))
+            if (item.isVideo) Surface(Modifier.align(Alignment.BottomEnd).padding(4.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)) {
+                Text("▶", Modifier.padding(horizontal = 5.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        Text(item.title, Modifier.padding(6.dp).heightIn(min = 32.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelSmall)
     }
 }

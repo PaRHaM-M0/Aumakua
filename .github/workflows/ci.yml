@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      investigate_external_links:
+        description: "Inspect exact user-reported Pinterest board and YouTube Short without credentials"
+        type: boolean
+        default: false
       investigate_profile_posts:
         description: "Credential-free normal Chromium public posts and downloaded-cover inspection"
         type: boolean
@@ -312,7 +316,10 @@ jobs:
         if: ${{ !inputs.inspect_device_repeat }}
         run: |
           set -o pipefail
-          if [ "${{ inputs.investigate_profile_posts }}" = "true" ]; then
+          if [ "${{ inputs.investigate_external_links }}" = "true" ]; then
+            python3 -m pip install -q 'yt-dlp==2026.12.12'
+            python3 tools/reported_external_links_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_profile_posts }}" = "true" ]; then
             python3 tools/profile_posts_browser_probe.py | tee endpoint-schema.log
           elif [ "${{ inputs.investigate_reported_profile }}" = "true" ]; then
             python3 tools/collection_matrix_probe.py | tee endpoint-schema.log
