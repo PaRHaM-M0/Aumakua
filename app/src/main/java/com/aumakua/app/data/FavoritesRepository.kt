@@ -59,6 +59,12 @@ class FavoritesRepository(context: Context) {
         publish(old.copy(profiles = if (old.profiles.any { it.username.equals(profile.username, true) })
             old.profiles.filterNot { it.username.equals(profile.username, true) } else old.profiles + profile))
     }
+    @Synchronized fun updateMetadata(username: String, followers: Long?) {
+        if (followers == null || followers < 0) return
+        val old = mutable.value
+        if (old.profiles.none { it.username.equals(username, true) && it.followers != followers }) return
+        publish(old.copy(profiles = old.profiles.map { if (it.username.equals(username, true)) it.copy(followers = followers) else it }))
+    }
     @Synchronized fun createCategory(name: String): String {
         val clean = name.trim()
         require(clean.length in 1..60 && mutable.value.categories.size < 200)

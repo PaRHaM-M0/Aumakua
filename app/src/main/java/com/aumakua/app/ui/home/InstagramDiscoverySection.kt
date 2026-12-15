@@ -36,8 +36,7 @@ import kotlinx.coroutines.withContext
 internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (String) -> Unit, onDownloads: () -> Unit, query: String, tray: Boolean = true) {
     val account = container.session.userId()
     val loggedIn = container.session.isLoggedIn()
-    val searchable = query.trim().length >= 2 && !query.contains('/') && !query.contains(':') &&
-        (loggedIn || com.aumakua.app.engine.LinkParser.looksLikeUsername(query.trim().removePrefix("@")) != null)
+    val searchable = query.trim().length >= 2 && !query.contains('/') && !query.contains(':')
     var results by remember(account) { mutableStateOf(emptyList<InstagramDiscovery.User>()) }
     var reels by remember(account) { mutableStateOf(container.homeStories.cached(account)) }
     var hidden by remember { mutableStateOf(container.settings.hiddenProfiles) }
@@ -87,7 +86,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (tray && event == androidx.lifecycle.Lifecycle.Event.ON_START) {
                 hidden = container.settings.hiddenProfiles
-                if (container.homeStories.due(account, entry = true)) refresh++
+                if (container.homeStories.due(account)) refresh++
             }
         }
         lifecycle.lifecycle.addObserver(observer)
@@ -121,13 +120,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         }
         searchBusy = true
         try { results = withContext(Dispatchers.IO) {
-            if (loggedIn) container.sessionApi.searchUsers(query)
-            else {
-                val name = com.aumakua.app.engine.LinkParser.looksLikeUsername(query.trim().removePrefix("@"))
-                if (name == null) emptyList() else container.sessionApi.profileByUsername(name).let {
-                    listOf(InstagramDiscovery.User(it.id, it.username, it.fullName.orEmpty(), it.avatarUrl))
-                }
-            }
+            container.sessionApi.searchUsers(query)
         } }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) {

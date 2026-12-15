@@ -419,4 +419,6 @@
     <string name="analytics_likes">بیشترین پسند</string>
     <string name="analytics_views">پربازدیدترین ویدیو</string>
     <string name="analytics_comments">بیشترین نظر</string>
+    <string name="analytics_complete">%1$d پست · %2$d صفحه · بررسی کامل شد</string>
+    <string name="analytics_partial">%1$d پست · %2$d صفحه · نتایج جزئی</string>
 </resources>

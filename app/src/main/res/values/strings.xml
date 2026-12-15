@@ -419,4 +419,6 @@
     <string name="analytics_likes">Most liked</string>
     <string name="analytics_views">Most viewed video</string>
     <string name="analytics_comments">Most commented</string>
+    <string name="analytics_complete">%1$d posts · %2$d pages · Scan complete</string>
+    <string name="analytics_partial">%1$d posts · %2$d pages · Partial results</string>
 </resources>

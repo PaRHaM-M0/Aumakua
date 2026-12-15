@@ -268,6 +268,15 @@ class PublicInstagramClient(
         System.currentTimeMillis() - it.first < if (it.second.isPrivate) 30_000L else 300_000L
     }?.second
 
+    @Synchronized fun searchUsers(query: String): List<InstagramDiscovery.User> {
+        val clean = AccountSearch.normalize(query)
+        if (clean.length < 2) return emptyList()
+        check(account == null) { "Guest discovery must not receive account credentials" }
+        if (context.isBlank()) prepare("/")
+        val encoded = java.net.URLEncoder.encode(clean, "UTF-8")
+        return InstagramDiscovery.search(json("/api/v1/web/search/topsearch/?context=blended&query=$encoded&include_reel=false", "guest-search"))
+    }
+
     @Synchronized fun profileMetadata(username: String): SessionApi.Profile {
         require(LinkParser.looksLikeUsername(username) == username)
         referer = "$web/$username/"

@@ -264,25 +264,16 @@ class EmbedResolver(private val publicClient: PublicInstagramClient = PublicInst
             }
 
             // ---- counts ----
-            val likeCount = when {
-                n.has("edge_media_to_like") ->
-                    n.getJSONObject("edge_media_to_like").optLong("count")
-                n.has("like_count") -> n.optLong("like_count")
-                n.has("edge_liked_by") -> n.getJSONObject("edge_liked_by").optLong("count")
-                else -> null
+            fun metric(key: String, edge: String? = null): Long? {
+                val value = if (edge == null) n.opt(key) else n.optJSONObject(edge)?.opt(key)
+                return (value as? Number)?.toLong()?.takeIf { it >= 0 }
+                    ?: (value as? String)?.toLongOrNull()?.takeIf { it >= 0 }
             }
-            val commentCount = when {
-                n.has("edge_media_to_comment") ->
-                    n.getJSONObject("edge_media_to_comment").optLong("count")
-                n.has("comment_count") -> n.optLong("comment_count")
-                else -> null
-            }
-            val viewCount = when {
-                n.has("video_view_count") -> n.optLong("video_view_count")
-                n.has("play_count") -> n.optLong("play_count")
-                n.has("edge_media_preview_like") -> null
-                else -> null
-            }
+            val likeCount = metric("like_count") ?: metric("count", "edge_media_to_like")
+                ?: metric("count", "edge_liked_by") ?: metric("count", "edge_media_preview_like")
+            val commentCount = metric("comment_count") ?: metric("count", "edge_media_to_comment")
+                ?: metric("count", "edge_media_to_parent_comment")
+            val viewCount = metric("video_view_count") ?: metric("play_count")
 
             // ---- location ----
             val location = when (val loc = n.opt("location")) {

@@ -54,7 +54,9 @@ class AnalyticsViewModel : ViewModel() {
                     var nextState = state.value
                     for (i in 0 until nodes.length()) {
                         val node = nodes.getJSONObject(i)
-                        val code = node.optString("code").ifBlank { node.optString("shortcode") }
+                        val code = node.optString("code").ifBlank { node.optString("shortcode") }.ifBlank {
+                            runCatching { LinkParser.shortcodeFromMediaId(node.optString("pk").ifBlank { node.optString("id") }.substringBefore('_')) }.getOrDefault("")
+                        }
                         if (code.isBlank() || !seen.add(code)) continue
                         val post = EmbedResolver.nodeToPost(node, LinkParser.permalink(code, LinkParser.Parsed.Post.Kind.P), code, LinkParser.Parsed.Post.Kind.P)
                         nextState = nextState.copy(scanned = nextState.scanned + 1,
@@ -96,7 +98,7 @@ internal fun AnalyticsCard() {
                 else if (state.pages > 0 && !state.complete && state.username == input) TextButton({ vm.start(input, true) }) { Text(stringResource(R.string.analytics_more)) }
             }
             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (state.pages > 0) Text("${state.scanned} posts · ${state.pages} pages · ${if (state.complete) "Complete" else "Partial"}", style = MaterialTheme.typography.bodySmall)
+            if (state.pages > 0) Text(stringResource(if (state.complete) R.string.analytics_complete else R.string.analytics_partial, state.scanned, state.pages), style = MaterialTheme.typography.bodySmall)
             state.error?.let { Text(errorMessage(it), color = MaterialTheme.colorScheme.error) }
             listOf(Triple(R.string.analytics_likes, state.likes, state.likes?.likeCount),
                 Triple(R.string.analytics_views, state.views, state.views?.viewCount),

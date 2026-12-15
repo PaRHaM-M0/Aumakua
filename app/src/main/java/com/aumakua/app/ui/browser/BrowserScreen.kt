@@ -80,6 +80,9 @@ fun BrowserScreen(
     val scope = retained.viewModelScope
     val favorites by container.favorites.profiles.collectAsStateWithLifecycle()
     var profile by retained::profile
+    LaunchedEffect(profile?.username, profile?.followerCount) {
+        profile?.let { container.favorites.updateMetadata(it.username, it.followerCount) }
+    }
     var posts by retained::posts
     var highlights by retained::highlights
     var collections by retained::collections

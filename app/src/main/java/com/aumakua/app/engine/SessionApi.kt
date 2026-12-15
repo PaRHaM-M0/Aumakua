@@ -138,17 +138,27 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     private val mediaOwners = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val highlightOwners = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    private val fallbackProfiles = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Profile>>()
     /** Profile identity/privacy is always fetched with the independent guest context. */
     fun invalidateProfile(username: String?) {
+        if (username == null) fallbackProfiles.clear() else fallbackProfiles.remove(username.lowercase(java.util.Locale.ROOT))
         publicClient.invalidateProfile(username)
         accountWeb?.second?.invalidateProfile(username)
     }
 
     fun profileByUsername(username: String): Profile {
         val clean = LinkParser.profileUsername(username)?.lowercase() ?: throw AppError.InvalidLink(username)
-        return try { webClient().profileMetadata(clean) } catch (error: AppError) {
+        fallbackProfiles[clean]?.takeIf { System.currentTimeMillis() - it.first < 60_000L }?.let { return it.second }
+        fun guestIdentity(): Profile = StoryNavigation().profile(clean).also {
+            if (fallbackProfiles.size > 100) fallbackProfiles.clear()
+            fallbackProfiles[clean] = System.currentTimeMillis() to it
+        }
+        return try { webClient().profileMetadata(clean).let {
+            // An OpenGraph avatar alone is not a usable profile identity for posts.
+            if (!it.privacyKnown || it.id.isBlank()) guestIdentity() else it
+        } } catch (error: AppError) {
             if (publicAccountEnabled() || (error !is AppError.PublicAccessBlocked && error !is AppError.Unknown && error != AppError.Network)) throw error
-            StoryNavigation().profile(clean)
+            guestIdentity()
         }
     }
 
@@ -376,7 +386,6 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
 
     private val searchCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<InstagramDiscovery.User>>>()
     fun searchUsers(query: String): List<InstagramDiscovery.User> {
-        requireSession()
         val clean = AccountSearch.normalize(query)
         if (clean.length < 2) return emptyList()
         val cacheKey = "${session.userId()}:$clean"
@@ -384,6 +393,9 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val encoded = java.net.URLEncoder.encode(clean, "UTF-8")
         // Source-reviewed web search contract (instagrapi 1cfc2879, FbSearchMixin.web_search_users).
         // Resolve current runtime Relay params when available; never probe alternate endpoints after refusal.
+        if (!session.isLoggedIn()) return publicClient.searchUsers(clean).also {
+            searchCache[cacheKey] = System.currentTimeMillis() to it
+        }
         val root = if (accountGraph != null) {
             session.assertRequestsAllowed()
             accountGraph.invoke("27706427925724183", "PolarisSearchBoxRefetchableQuery", JSONObject()
