@@ -11,6 +11,10 @@ on:
         description: "Summarize exact beta31 live-device XML results without rerunning network probes"
         type: boolean
         default: false
+      investigate_youtube_client:
+        description: "One credential-free supported Android VR client transfer/track probe of the reported Short"
+        type: boolean
+        default: false
       investigate_external_links:
         description: "Inspect exact user-reported Pinterest board and YouTube Short without credentials"
         type: boolean
@@ -340,7 +344,7 @@ jobs:
               print('::notice title=Repeat app frames::' + json.dumps(frames[-12:]))
           PYREPEAT
       - name: Install media validator for anonymous service diagnostics
-        if: ${{ inputs.investigate_anonymous || inputs.investigate_anonymous_socket || inputs.investigate_anonymous_highlight || inputs.investigate_exact_targets }}
+        if: ${{ inputs.investigate_youtube_client || inputs.investigate_anonymous || inputs.investigate_anonymous_socket || inputs.investigate_anonymous_highlight || inputs.investigate_exact_targets }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
@@ -352,7 +356,10 @@ jobs:
         if: ${{ !inputs.inspect_device_repeat && !inputs.inspect_beta31_artifacts }}
         run: |
           set -o pipefail
-          if [ "${{ inputs.investigate_external_links }}" = "true" ]; then
+          if [ "${{ inputs.investigate_youtube_client }}" = "true" ]; then
+            python3 -m pip install -q 'yt-dlp==2026.12.12'
+            python3 tools/youtube_supported_client_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_external_links }}" = "true" ]; then
             python3 -m pip install -q 'yt-dlp==2026.12.12' 'pillow>=11,<13'
             python3 tools/reported_external_links_probe.py | tee endpoint-schema.log
           elif [ "${{ inputs.investigate_profile_posts }}" = "true" ]; then
