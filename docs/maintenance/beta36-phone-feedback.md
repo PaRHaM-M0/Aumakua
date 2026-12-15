@@ -171,3 +171,16 @@ No final release is authorized by this ledger.
   expandable About this track instead of a long description above cover artwork.
 - Deezer research: bundled yt-dlp has no deezer.py extractor. No full-track source
   or >=320 transfer has been proven, so Deezer is not advertised as supported.
+
+
+## Final experimental artifact (not full acceptance)
+
+- Final app source 1c599966cd65f295f7d607533f491eee7f6930d8, beta36/code38.
+- Final strict run 49616413755: build/unit/ARM64 packaging and instrumented APK
+  compilation succeeded. Both device APIs:124 cases,107 pass,4 fail,13 skipped.
+  Remaining failures:two YouTube verification refusals, guest feed401, apple429.
+- Saved folders now also preserve provider cover_media / cover_media_list image,
+  use actual Material folder/bookmarks icons, and avoid duplicate All saved.
+- APK artifact16916831084; SHA256 and exact identities are in beta36-verification.md.
+- No green full release, no claim of live account Saved success, no proven live
+  SoundCloud full-quality/tag/artwork readback, and no Deezer support.
