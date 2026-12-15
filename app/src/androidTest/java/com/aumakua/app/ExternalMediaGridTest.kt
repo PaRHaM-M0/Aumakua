@@ -6,7 +6,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.activity.compose.setContent
+import androidx.test.core.app.ActivityScenario
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.aumakua.app.engine.ExternalMedia
@@ -19,11 +21,12 @@ import org.junit.runner.RunWith
 /** Offline layout/interaction proof only; does not claim live extraction or quality. */
 @RunWith(AndroidJUnit4::class)
 class ExternalMediaGridTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createEmptyComposeRule()
     @Test fun compactTilesHaveThreeColumnsAndIndependentSelectionAndDetail() {
         var opened: String? = null
         var selected = setOf<String>()
-        compose.setContent {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        scenario.onActivity { activity -> activity.setContent {
             var selection by remember { mutableStateOf(emptySet<String>()) }
             MaterialTheme {
                 LazyVerticalGrid(GridCells.Fixed(3), Modifier.width(360.dp).height(500.dp),
@@ -38,6 +41,7 @@ class ExternalMediaGridTest {
                 }
             }
         }
+        }
         compose.waitForIdle()
         val tiles = compose.onAllNodesWithTag("external-media-tile").fetchSemanticsNodes()
         assertEquals(6, tiles.size)
@@ -51,5 +55,6 @@ class ExternalMediaGridTest {
         compose.runOnIdle { assertEquals(setOf("1"), selected); assertNull(opened) }
         compose.onAllNodesWithTag("external-media-tile")[1].performClick()
         compose.runOnIdle { assertEquals("2", opened); assertEquals(setOf("1"), selected) }
+        }
     }
 }

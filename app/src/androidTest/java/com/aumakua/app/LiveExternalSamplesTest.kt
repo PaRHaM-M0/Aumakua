@@ -17,7 +17,7 @@ import java.io.File
 /** Explicit opt-in live probes of the user's public examples; no Instagram session or secrets. */
 @RunWith(AndroidJUnit4::class)
 class LiveExternalSamplesTest {
-    private fun probe(url: String, minimum: Int) = runBlocking {
+    private fun probe(url: String, minimum: Int): Unit = runBlocking<Unit> {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(context.cacheDir, "live-external-sample").apply { deleteRecursively(); mkdirs() }
