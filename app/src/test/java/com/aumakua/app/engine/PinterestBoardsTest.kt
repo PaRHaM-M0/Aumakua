@@ -12,6 +12,35 @@ class PinterestBoardsTest {
     private fun pin(id: Int) = JSONObject().put("type", "pin").put("id", "$id").put("images",
         JSONObject().put("orig", JSONObject().put("url", "https://i.pinimg.com/originals/$id.jpg").put("width", 1500).put("height", 1000)))
 
+    private fun widget(count: Int, pins: JSONArray, path: String = "/Parhamofficial/cool-crafts/") =
+        JSONObject().put("data", JSONObject().put("board", JSONObject().put("id", "123")
+            .put("url", path).put("name", "Crafts").put("pin_count", count)).put("pins", pins))
+
+    @Test fun `public embed independently resolves exact small board without resource API`() = runBlocking {
+        val result = PinterestBoards.fromPublicEmbed(ServiceLinks.parse(full)!!,
+            widget(2, JSONArray().put(pin(1)).put(pin(2)))) { error("No resource request for served images") }!!
+        assertEquals(2, result.size)
+        assertTrue(result.all { it.collectionId == "123" && it.collectionName == "Crafts" && !it.rssPhoto })
+    }
+
+    @Test fun `public embed never claims truncated large or mismatched boards complete`() = runBlocking {
+        val link = ServiceLinks.parse(full)!!
+        assertNull(PinterestBoards.fromPublicEmbed(link, widget(51, JSONArray().put(pin(1)))) { error("No lookup") })
+        assertNull(PinterestBoards.fromPublicEmbed(link, widget(2, JSONArray().put(pin(1)))) { error("No lookup") })
+        try {
+            PinterestBoards.fromPublicEmbed(link, widget(1, JSONArray().put(pin(1)), "/someone/else/")) { error("No lookup") }
+            fail("Wrong board accepted")
+        } catch (_: AppError.ExternalAccessBlocked) { }
+    }
+
+    @Test fun `unavailable empty embed entry is reported only when available count exactly matches`() = runBlocking {
+        val missing = JSONObject().put("id", "3").put("images", JSONObject())
+        val result = PinterestBoards.fromPublicEmbed(ServiceLinks.parse(full)!!,
+            widget(2, JSONArray().put(pin(1)).put(pin(2)).put(missing))) { throw AppError.NotFound }!!
+        assertEquals(2, result.size)
+        assertEquals(listOf("https://www.pinterest.com/pin/3/"), result.first().unavailableSources)
+    }
+
     @Test fun `encoded terminal bookmark does not request another page`() = runBlocking {
         var feeds = 0
         val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->

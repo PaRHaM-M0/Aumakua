@@ -75,6 +75,9 @@ class LiveExternalSamplesTest {
         } finally { directory.deleteRecursively() }
     }
 
+    @Test fun latestReportedBlueBoardFullMedia() = probe("https://pin.it/4qgNPmofs", 1)
+    @Test fun latestReportedShortHasDownloadableVideoAndAudio() = probe("https://youtube.com/shorts/AVgcB5JUAAA?is=BdZtCpBlgq_yTqNQ", 360)
+
     @Test fun pinterestPublicSample() = probe("https://pin.it/3ri58b3kj", 1)
     @Test fun youtubePublicSampleWithAudio() = probe("https://youtu.be/8vpN5ILAK0Q?is=pPm68KEjfdng4ev0", 360)
     @Test fun pinterestFullAndShortBoardResolveSameCollection() = runBlocking {

@@ -83,6 +83,30 @@ object PinterestBoards {
         if (output.isEmpty()) throw AppError.NotFound
         return output
     }
+    internal suspend fun fromPublicEmbed(link: ServiceLinks.Link, root: JSONObject,
+        resolve: suspend (String) -> List<ExternalMedia>): List<ExternalMedia>? {
+        require(ServiceLinks.isPinterestBoard(link))
+        val data = root.optJSONObject("data") ?: throw AppError.ExternalAccessBlocked("pinterest-widget-data")
+        val board = data.optJSONObject("board") ?: return null
+        val expected = board.optLong("pin_count", -1)
+        if (expected !in 1..50) return null
+        val id = board.optString("id")
+        if (!id.matches(Regex("[0-9]+"))) throw AppError.ExternalAccessBlocked("pinterest-widget-board-id")
+        val path = URI(link.url).path.trim('/')
+        if (board.optString("url").trim('/') != path || board.optBoolean("is_secret"))
+            throw AppError.ExternalAccessBlocked("pinterest-widget-board-mismatch")
+        val ids = PinterestPublic.parseWidgetIds(root, id)
+        if (ids.size.toLong() < expected) return null
+        val pins = data.getJSONArray("pins")
+        val unique = (0 until pins.length()).map { pins.getJSONObject(it) }.distinctBy { it.getString("id") }
+        val result = recoverWidget(unique, emptyList(), expected, resolve)
+        if (result.mapNotNull { it.sourceUrl }.distinct().size.toLong() != expected)
+            throw AppError.ExternalAccessBlocked("pinterest-widget-count-mismatch")
+        val owner = path.substringBefore('/')
+        return result.map { it.copy(collectionName = board.optString("name").ifBlank { path.substringAfter('/') },
+            collectionOwner = owner, collectionId = id) }
+    }
+
     /** Cross-listing identity is matched one-to-one by Pinterest's served image key.
      * Keep the richer feed renditions and all story pages; never deduplicate distinct
      * saved pins merely because they share a picture. Widget-only pins use served media. */
@@ -106,8 +130,8 @@ object PinterestBoards {
             if (matching != null) matchedFeed++
             val embedded = PinterestPublic.embeddedLink(pin)
             val media = matching?.map { item -> item.copy(id = id + item.id.removePrefix(item.id.substringBefore(':'))) }
-                ?: PinterestPublic.parseFeedMedia(pin, id) ?: try {
-                    if (embedded == null) resolve(source) else resolve(embedded.url).map {
+                ?: try {
+                    PinterestPublic.parseFeedMedia(pin, id) ?: if (embedded == null) resolve(source) else resolve(embedded.url).map {
                         it.copy(id = "$id:${it.id}", embeddedUrl = embedded.url, embeddedId = it.id)
                     }
                 }

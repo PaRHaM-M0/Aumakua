@@ -86,6 +86,15 @@ object PinterestPublic {
     }
 
     internal fun widgetPins(boardUrl: String, expectedId: String): List<JSONObject> {
+        val root = widgetRoot(boardUrl)
+        val ids = parseWidgetIds(root, expectedId).toSet()
+        val pins = root.getJSONObject("data").getJSONArray("pins")
+        return (0 until pins.length()).map { pins.getJSONObject(it) }.filter { it.optString("id") in ids }.distinctBy { it.getString("id") }
+    }
+
+    /** Independent public embed listing. Its count and exact board path must be
+     * available before it can replace a small full board; never truncate large boards. */
+    internal fun widgetRoot(boardUrl: String): JSONObject {
         val parsed = ServiceLinks.parse(boardUrl)?.takeIf { ServiceLinks.isPinterestBoard(it) }
             ?: throw AppError.InvalidLink("pinterest-widget-board")
         val path = java.net.URI(parsed.url).path.trim('/')
@@ -95,10 +104,7 @@ object PinterestPublic {
             if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
             val text = response.body?.byteStream()?.use { it.readBytesBounded(4 * 1024 * 1024) }?.toString(Charsets.UTF_8)
                 ?: throw AppError.Network
-            val root = JSONObject(text)
-            val ids = parseWidgetIds(root, expectedId).toSet()
-            val pins = root.getJSONObject("data").getJSONArray("pins")
-            return (0 until pins.length()).map { pins.getJSONObject(it) }.filter { it.optString("id") in ids }.distinctBy { it.getString("id") }
+            return JSONObject(text)
         }
     }
 
@@ -246,7 +252,7 @@ object PinterestPublic {
         // Use exactly the same rendition the engine classified as progressive vs HLS.
         val served = if (item.isVideo) servedVideo(item, edge) else item.directUrl
         val choices = (if (item.isVideo) listOfNotNull(served) else
-            listOfNotNull(served) + item.imageRenditions.map { it.url }).filter(::validImage).distinct()
+            PinterestImageQuality.downloadCandidates(item)).filter(::validImage).distinct()
         if (choices.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-image-origin")
         val job = currentCoroutineContext()
         var refusal: AppError? = null
@@ -264,8 +270,9 @@ object PinterestPublic {
                 return file
             } catch (e: AppError) {
                 // Live story-image payloads advertise originals which answer 403 while
-                // their explicitly served 1200px rendition answers 200. Never invent URLs,
-                // fall back to a cover, or retry a rate limit through another rendition.
+                // their explicitly served 1200px rendition answers 200. A hash-preserving
+                // CDN original candidate is not assumed to exist; retain served fallback.
+                // Never fall back to a video cover or retry a rate limit.
                 if (item.isVideo || !canTryNextImage(e) || index == choices.lastIndex) throw e
                 refusal = e
             }
