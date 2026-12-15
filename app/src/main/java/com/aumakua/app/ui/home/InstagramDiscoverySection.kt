@@ -9,6 +9,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -207,8 +209,7 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelMedium)
                         IconButton({ menu = null }) {
-                            Text("×", style = MaterialTheme.typography.headlineSmall,
-                                modifier = Modifier)
+                            Icon(Icons.Default.Close, stringResource(R.string.close), Modifier.size(20.dp))
                         }
                     }
                 }

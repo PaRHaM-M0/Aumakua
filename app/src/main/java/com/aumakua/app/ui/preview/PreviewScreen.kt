@@ -491,7 +491,13 @@ internal fun DetailsContent(
         if (showHeading) Text(stringResource(R.string.preview_details), style = MaterialTheme.typography.labelLarge)
         if (showEngagement) PostEngagementRow(post, settings.showStats, onOpenUrl)
         if (!post.caption.isNullOrBlank()) {
-            Text(post.caption, style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Text(post.caption, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                IconButton(onClick = { onCopyCaption(post.caption) },
+                    modifier = Modifier.size(40.dp).testTag("details-copy-caption")) {
+                    Icon(Icons.Default.ContentCopy, stringResource(R.string.preview_copy_caption), Modifier.size(20.dp))
+                }
+            }
         }
 
         val tz = java.util.TimeZone.getDefault()
@@ -510,14 +516,6 @@ internal fun DetailsContent(
         )
         post.mediaId?.let { DetailRow(stringResource(R.string.preview_post_id, it)) }
 
-        if (!post.caption.isNullOrBlank()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                IconButton(onClick = { onCopyCaption(post.caption) },
-                    modifier = Modifier.size(40.dp).testTag("details-copy-caption")) {
-                    Icon(Icons.Default.ContentCopy, stringResource(R.string.preview_copy_caption), Modifier.size(20.dp))
-                }
-            }
-        }
         androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -32,7 +32,7 @@ object ServiceLinks {
         val content = when (service) {
             Service.SOUNDCLOUD -> path.matches(Regex("/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/?")) &&
                 path.trim('/').substringBefore('/') !in setOf("discover", "search", "you", "settings", "stream") &&
-                path.trim('/').substringAfter('/') !in setOf("sets", "tracks", "likes", "reposts", "albums", "popular-tracks"),
+                path.trim('/').substringAfter('/') !in setOf("sets", "tracks", "likes", "reposts", "albums", "popular-tracks")
             Service.YOUTUBE -> if (host == "youtu.be") path.matches(Regex("/[A-Za-z0-9_-]{11}/?"))
                 else path.matches(Regex("/(shorts|live|embed|v)/[A-Za-z0-9_-]{11}/?")) ||
                     (path.trimEnd('/') == "/watch" && uri.rawQuery.orEmpty().split('&').any { it.matches(Regex("v=[A-Za-z0-9_-]{11}")) })
