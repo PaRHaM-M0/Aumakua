@@ -95,7 +95,44 @@ class LiveExternalSamplesTest {
         } finally { directory.deleteRecursively() }
     }
 
-    @Test fun latestReportedBlueBoardFullMedia() = probe("https://pin.it/4qgNPmofs", 1)
+    @Test fun latestReportedBlueBoardFullMedia() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val link = ServiceLinks.parse("https://pin.it/4qgNPmofs")!!
+        val media = ExternalEngine.metadata(context, link)
+        assertTrue("Blue board must not be a truncated sample", media.size >= 47)
+        assertTrue(media.all { !it.isVideo && !it.rssPhoto })
+        val directory = File(context.cacheDir, "live-blue-complete").apply { deleteRecursively(); mkdirs() }
+        try {
+            withTimeout(600_000L) {
+                val hashes = mutableSetOf<String>()
+                val files = media.mapIndexed { index, item ->
+                    val file = ExternalEngine.download(context, link, item, null,
+                        File(directory, "$index").apply { mkdirs() }) { }
+                    val image = android.graphics.BitmapFactory.decodeFile(file.path)
+                    assertNotNull("Every Blue board attachment must decode: $index", image)
+                    image!!.recycle()
+                    hashes += java.security.MessageDigest.getInstance("SHA-256").digest(file.readBytes())
+                        .joinToString("") { "%02x".format(it) }
+                    file
+                }
+                val posts = media.map { item ->
+                    PostInfo(item.id, null, item.sourceUrl ?: link.url, PostType.POST, item.caption, null,
+                        1L, item.owner, link.url, null, null, null, null, emptyList(), emptyList(),
+                        listOf(MediaItem(1, false, null, emptyList(), item.id)), item.thumbnail)
+                }
+                val output = File(directory, "blue.zip")
+                output.outputStream().use { stream -> Packagers.writeZip(stream, posts,
+                    files.map { listOf(it.path) }, files.map { listOf(it.name) }, "blue") }
+                java.util.zip.ZipFile(output).use { zip ->
+                    val attachments = zip.entries().asSequence().filter { entry ->
+                        entry.name.substringAfterLast('.') in setOf("jpg", "jpeg", "png", "webp", "gif")
+                    }.toList()
+                    assertEquals("No repeated image bytes in live Blue ZIP", hashes.size, attachments.size)
+                }
+            }
+        } finally { directory.deleteRecursively() }
+    }
     @Test fun latestReportedShortHasDownloadableVideoAndAudio() = probe("https://youtube.com/shorts/AVgcB5JUAAA?is=BdZtCpBlgq_yTqNQ", 360)
 
     @Test fun pinterestPublicSample() = probe("https://pin.it/3ri58b3kj", 1)

@@ -68,6 +68,11 @@ object ServiceLinks {
 
     /** Remove share/tracking parameters, keeping the exact video ID. Never dereference arbitrary URLs. */
     fun extractionUrl(link: Link): String {
+        if (link.service == Service.PINTEREST && URI(link.url).host != "pin.it") {
+            val uri = URI(link.url)
+            val host = if (uri.host == "pinterest.com") "www.pinterest.com" else uri.host
+            return URI("https", null, host, -1, uri.path.trimEnd('/') + "/", null, null).toASCIIString()
+        }
         if (link.service != Service.YOUTUBE) return link.url
         val uri = URI(link.url)
         val id = if (uri.host == "youtu.be" || uri.path != "/watch" && uri.path != "/watch/")

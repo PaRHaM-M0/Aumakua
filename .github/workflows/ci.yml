@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      inspect_device_run:
+        description: "Optional existing run ID for device XML inspection (use with inspect_beta31_artifacts)"
+        type: string
+        default: ""
       inspect_beta31_artifacts:
         description: "Summarize exact beta31 live-device XML results without rerunning network probes"
         type: boolean
@@ -299,7 +303,7 @@ jobs:
         if: ${{ inputs.inspect_beta31_artifacts }}
         with:
           pattern: device-smoke-api-*
-          run-id: 49449476600
+          run-id: ${{ inputs.inspect_device_run || '49449476600' }}
           github-token: ${{ github.token }}
           path: beta31-device
       - name: Summarize beta31 exact acceptance cases
@@ -315,7 +319,7 @@ jobs:
               cases = []
               for case in root.iter('testcase'):
                   name = case.get('classname','').split('.')[-1]
-                  if name not in ('PublicProfilePostsLiveTest','ProfileInitialPostsTest','ExternalMediaGridTest','LiveExternalSamplesTest') and case.get('name') != 'signedInPostUsesShortcodeWebInfoRatherThanLoggedOutRoot': continue
+                  if name not in ('PublicProfilePostsLiveTest','ProfileInitialPostsTest','ExternalMediaGridTest','LiveExternalSamplesTest','BundledJavaScriptRuntimeTest') and case.find('failure') is None and case.find('error') is None: continue
                   failure = case.find('failure')
                   if failure is None: failure = case.find('error')
                   message = (failure.text or failure.get('message') or '').splitlines()[0][:500] if failure is not None else ''

@@ -130,23 +130,28 @@ object ExternalEngine {
         ServiceLinks.parse(normalize(link)) ?: throw AppError.InvalidLink("resolved-content-link")
     }
 
-    suspend fun metadata(context: Context, link: ServiceLinks.Link, rssPhotos: Boolean = false): List<ExternalMedia> {
-        val key = link.url + if (rssPhotos) "#rss-photos" else ""
+    suspend fun metadata(context: Context, link: ServiceLinks.Link, rssPhotos: Boolean = false): List<ExternalMedia> = mutex.withLock {
+        // Preview, full URL and short URL must share the same successful listing.
+        // Keep lookup + fetch under the same lock so simultaneous thumbnail/download
+        // requests do not each hit the provider after observing the same cache miss.
+        val canonical = withContext(Dispatchers.IO) {
+            ServiceLinks.parse(normalize(link)) ?: throw AppError.InvalidLink("resolved-content-link")
+        }
+        val key = canonical.url + if (rssPhotos) "#rss-photos" else ""
         synchronized(metadataCache) { metadataCache[key]?.takeIf {
             android.os.SystemClock.elapsedRealtime() - it.first < 120_000
-        }?.let { return it.second } }
+        }?.let { return@withLock it.second } }
         val items = if (rssPhotos) withContext(Dispatchers.IO) {
-            if (link.service != ServiceLinks.Service.PINTEREST) throw AppError.InvalidLink("rss-pinterest-only")
-            val board = ServiceLinks.parse(normalize(link)) ?: throw AppError.InvalidLink("rss-board")
-            if (!ServiceLinks.isPinterestBoard(board)) throw AppError.InvalidLink("rss-board-only")
-            PinterestRss.metadata(board)
-        } else resolveMetadata(context, link)
-        return items.also { result ->
+            if (canonical.service != ServiceLinks.Service.PINTEREST || !ServiceLinks.isPinterestBoard(canonical))
+                throw AppError.InvalidLink("rss-board-only")
+            PinterestRss.metadata(canonical)
+        } else resolveMetadata(context, canonical)
+        items.also { result ->
             synchronized(metadataCache) { metadataCache[key] = android.os.SystemClock.elapsedRealtime() to result }
         }
     }
 
-    private suspend fun resolveMetadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> = mutex.withLock {
+    private suspend fun resolveMetadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> =
         withContext(Dispatchers.IO) {
             if (link.service == ServiceLinks.Service.THREADS) return@withContext ThreadsPublic.resolve(link.url)
             val normalized = normalize(link)
@@ -190,7 +195,6 @@ object ExternalEngine {
             }
             nativeMetadata(context, ServiceLinks.Link(link.service, normalized))
         }
-    }
 
     private suspend fun nativeMetadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> {
         val normalized = link.url

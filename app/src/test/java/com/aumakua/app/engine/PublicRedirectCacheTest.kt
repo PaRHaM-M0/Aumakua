@@ -21,6 +21,12 @@ class PublicRedirectCacheTest {
             assertNull(cache.get(short))
         }
     }
+    @Test fun `pinterest share tracking and host alias use one canonical content key`() {
+        val tracked = ServiceLinks.parse("https://pinterest.com/Parhamofficial/blue?sender=123&invite=abc")!!
+        assertEquals(board, ServiceLinks.extractionUrl(tracked))
+        assertEquals("https://www.pinterest.com/pin/12345/",
+            ServiceLinks.extractionUrl(ServiceLinks.parse("https://www.pinterest.com/pin/12345/?sender=123")!!))
+    }
     @Test fun `cache is bounded and uses access order`() {
         val cache = PublicRedirectCache(capacity = 2)
         val second = ServiceLinks.parse("https://pin.it/second")!!
