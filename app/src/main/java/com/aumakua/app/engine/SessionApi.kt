@@ -361,6 +361,8 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val expiry: Long?,
         /** Local provider identity; never an Instagram media ID. */
         val providerKey: String? = null,
+        /** Text supplied by the provider, never inferred from image pixels. */
+        val caption: String? = null,
     )
 
     private fun anonymousCollections() = publicCollections?.invoke() ?: PublicCollectionRouter(StoryNavigation(profileLookup = {
@@ -456,6 +458,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
                     imageUrl = image, // poster frame for both kinds
                     videoUrl = video,
                     expiry = if (it.has("expiring_at")) it.optLong("expiring_at") * 1000 else null,
+                    caption = StoryText.from(it),
                 ),
             )
         }
@@ -586,7 +589,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
                 "https://www.instagram.com/stories/$username/#aumakua_public_story=${story.providerKey}"
                 else "https://www.instagram.com/stories/$username/${story.mediaId.substringBefore('_')}/",
             type = PostType.STORY,
-            caption = null,
+            caption = story.caption,
             takenAt = story.takenAt,
             receivedAt = System.currentTimeMillis(),
             ownerUsername = username,

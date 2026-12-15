@@ -52,6 +52,8 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
     var searchRetry by remember { mutableIntStateOf(0) }
     var owner by remember { mutableStateOf<InstagramDiscovery.User?>(null) }
     var stories by remember { mutableStateOf<List<SessionApi.StoryItem>?>(null) }
+    var selectedStories by remember(owner?.id) { mutableStateOf(emptySet<String>()) }
+    var detailStory by remember(owner?.id) { mutableStateOf<SessionApi.StoryItem?>(null) }
     var storyError by remember { mutableStateOf<AppError?>(null) }
     var queueBusy by remember { mutableStateOf(false) }
     var autoDownload by remember { mutableStateOf(false) }
@@ -217,29 +219,69 @@ internal fun InstagramDiscoverySection(container: AppContainer, onProfile: (Stri
         }
     }
     owner?.let { user ->
-        AlertDialog(onDismissRequest = { if (!queueBusy) owner = null }, title = { Text("@${user.username}") },
-            text = {
-                Column {
-                    storyError?.let { Text(errorMessage(it), color = MaterialTheme.colorScheme.error) }
-                    if (stories == null && storyError == null) CircularProgressIndicator()
-                    if (stories?.isEmpty() == true) Text(stringResource(R.string.home_no_stories))
-                    stories?.let { list ->
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(list, key = { it.mediaId }) { item ->
-                                Column(Modifier.width(150.dp)) {
-                                    AsyncImage(item.imageUrl, null, Modifier.fillMaxWidth().height(220.dp))
-                                    Text(stringResource(if (item.isVideo) R.string.preview_type_video else R.string.preview_type_image))
+        if (detailStory != null) {
+            com.aumakua.app.ui.components.StoryPreviewDialog(container, user.username, detailStory!!,
+                onDismiss = { detailStory = null }, onProfile = { username -> owner = null; onProfile("https://www.instagram.com/$username/") },
+                onDownload = { detailStory?.let { enqueue(user, listOf(it)) } })
+        } else {
+            androidx.compose.ui.window.Dialog(onDismissRequest = { if (!queueBusy) owner = null },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                val maxHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * .82f
+                Surface(Modifier.widthIn(max = 640.dp).fillMaxWidth(.94f).heightIn(min = 180.dp, max = maxHeight),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), tonalElevation = 6.dp) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        storyError?.let { Text(errorMessage(it), color = MaterialTheme.colorScheme.error) }
+                        if (stories == null && storyError == null) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                        if (stories?.isEmpty() == true) Text(stringResource(R.string.home_no_stories))
+                        stories?.let { list ->
+                            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                                columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),
+                                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(list.size, key = { list[it].mediaId }) { index ->
+                                    val item = list[index]
+                                    val selected = item.mediaId in selectedStories
+                                    fun toggle() { selectedStories = if (selected) selectedStories - item.mediaId else selectedStories + item.mediaId }
+                                    Card(Modifier.fillMaxWidth().aspectRatio(1f).combinedClickable(
+                                        onClick = { detailStory = item },
+                                        onLongClick = { toggle() }),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+                                        Box(Modifier.fillMaxSize()) {
+                                            AsyncImage(item.imageUrl, stringResource(if (item.isVideo) R.string.preview_type_video else R.string.preview_type_image),
+                                                Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                                            if (item.isVideo) Text("▶", Modifier.align(Alignment.Center), color = androidx.compose.ui.graphics.Color.White)
+                                            if (selectedStories.isNotEmpty()) Checkbox(selected, { toggle() },
+                                                Modifier.align(Alignment.TopStart).size(36.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
+                        CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton({ owner = null; onProfile("https://www.instagram.com/${user.username}/") },
+                                    Modifier.weight(1f), enabled = !queueBusy, contentPadding = PaddingValues(horizontal = 2.dp)) {
+                                    Text("@${user.username}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.labelSmall)
+                                }
+                                Button(enabled = !queueBusy && !stories.isNullOrEmpty(), onClick = {
+                                    val list = stories.orEmpty().filter { selectedStories.isEmpty() || it.mediaId in selectedStories }
+                                    if (list.isNotEmpty()) enqueue(user, list)
+                                }, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                                    Text(stringResource(if (selectedStories.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected),
+                                        maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                                }
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                                    IconButton({ owner = null }, enabled = !queueBusy) { Icon(Icons.Default.Close, stringResource(R.string.close)) }
                                 }
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(enabled = !queueBusy && !stories.isNullOrEmpty(), onClick = {
-                    val list = stories ?: return@TextButton
-                    enqueue(user, list)
-                }) { Text(stringResource(R.string.preview_download_all)) }
-            }, dismissButton = { TextButton(onClick = { owner = null }, enabled = !queueBusy) { Text(stringResource(R.string.cancel)) } })
+            }
+        }
     }
 }
