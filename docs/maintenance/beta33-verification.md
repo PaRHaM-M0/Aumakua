@@ -49,10 +49,42 @@ misrepresented as a complete Blue-board download.
 
 ## Stronger follow-up
 
-Source 9c66656 adds a full Blue-board gate: require at least the previously
-observed 47 pins, transfer and decode every image, then write a ZIP and compare
-its media-entry count against the unique SHA-256 file hashes. Run 49459931952
-is the corresponding live run; results must be recorded after completion.
+Source 9c66656 added a stronger full Blue-board gate, but incorrectly assumed
+that every returned attachment was an image. It failed on both APIs. The
+follow-up uses each attachment's served media type: decode photos, validate
+video tracks, and never replace a video with its cover.
+
+Run 49462223205, source 8aa80c3, was inspected via run 49463582174. The full
+Blue-board gate **passed on both API 29 and API 33**: at least the previously
+observed 47 attachments, every returned file transferred and validated, then
+ZIP media-entry count equal to unique SHA-256 hashes. All six Pinterest live
+cases passed on both APIs. This is stronger than the first-image-only result.
+The two YouTube verification failures and Instagram feed denial remained.
+One API 33 standalone JavaScript test failed. Its invocation did not configure
+the production environment; the follow-up initializes wrapper packages and
+uses the same native library path as production. That test failure was not reclassified
+as YouTube success.
+
+Final code source 39c98d6, run 49463625689: unit tests and APK build passed.
+Actual device XML was inspected by run 49464839042. Both API 29 and API 33
+reported 121 tests, 3 failures, 0 errors, 13 skips. All six Pinterest cases,
+including the complete Blue ZIP, passed on both APIs. The modern JavaScript
+runtime test also passed on both APIs with the production environment.
+Remaining failures: both YouTube samples required verification; Instagram
+public posts returned rate limit on API 29 and public-feed HTTP 401 on API 33.
+No test was removed to make this run green: the live run remains FAILED.
+
+Experimental phone APK artifact:
+https://github.com/PaRHaM-M0/Aumakua/actions/runs/49463625689/artifacts/16843671838
+
+- File: `Aumakua-3.1.0-beta.33-arm64-v8a.apk`
+- Application ID: `com.aumakua.app.trial.b35`, code 35
+- APK size (uncompressed): 127,560,435 bytes
+- SHA-256: `873953ec699369f5e47ce38bd69bd08e19c033af3737098a212de4a3b52249e1`
+- Installs beside earlier version-code trials; not an in-place release upgrade.
+
+These results do not authorize a final release or an all-requirements-complete
+claim. Known native compatibility/source-release gates also remain unchanged.
 
 Independent run 49458350424 navigated ordinary Chromium to NASA's official
 Instagram page and reached a login/challenge destination, not usable public post
