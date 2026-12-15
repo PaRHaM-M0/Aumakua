@@ -322,7 +322,7 @@ fun MonitorScreen(
                             Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 AsyncImage(favorite.avatar, null, Modifier.fillMaxWidth().aspectRatio(1f),
                                     contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                                Text(favorite.username, maxLines = 1,
+                                Text("@${favorite.username}", maxLines = 1,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.labelSmall)
                             }

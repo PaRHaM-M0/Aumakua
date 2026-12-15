@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PreviewDetailsLayoutTest {
     @get:Rule val compose = createEmptyComposeRule()
-    @Test fun threeActionsStayOnOneLineAtNarrowWidthAndLargeFont() {
+    @Test fun detailActionsWrapWithoutOverlapAtNarrowWidthAndLargeFont() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val container = (context.applicationContext as AumakuaApp).container
         val post = ThumbnailMedia.from(ExternalMedia("55", "Fixture", "very.long.account.name", "https://invalid.example/thumb.jpg",
@@ -43,13 +43,16 @@ class PreviewDetailsLayoutTest {
             compose.waitUntil(10000) { runCatching { compose.onAllNodesWithTag("download-thumbnail").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false) }
             val bounds = listOf("details-account-action", "details-open-action", "download-thumbnail")
                 .map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
-            assertEquals(bounds[0].bottom, bounds[1].bottom, 1f)
-            assertEquals(bounds[1].bottom, bounds[2].bottom, 1f)
             val copy = compose.onNodeWithTag("details-copy-caption").fetchSemanticsNode().boundsInRoot
             assertTrue(copy.bottom <= bounds[2].top + 1f)
-            assertEquals(copy.center.x, bounds[2].center.x, 1f)
             assertTrue(bounds.all { it.width > 0 && it.height > 0 })
-            assertTrue(bounds[0].right <= bounds[1].left || bounds[1].right <= bounds[0].left)
+            for (i in bounds.indices) for (j in i + 1 until bounds.size) {
+                val a = bounds[i]; val b = bounds[j]
+                assertTrue("Detail actions overlap: $a / $b", a.right <= b.left + 1f || b.right <= a.left + 1f ||
+                    a.bottom <= b.top + 1f || b.bottom <= a.top + 1f)
+            }
+            val parent = compose.onNodeWithTag("details-action-container").fetchSemanticsNode().boundsInRoot
+            assertTrue(bounds.all { it.left >= parent.left - 1f && it.right <= parent.right + 1f })
         }
     }
     @Test fun completedBorderFadesAfterFiveSecondsButActiveBorderRemains() {

@@ -5,6 +5,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LoginIdentityContractTest {
+    @org.junit.Test fun unsupportedViewerEndpointIsNotAMissingSearchTarget() {
+        for (status in listOf(404, 405)) {
+            try { LoginIdentity.parse(status, "", "123"); org.junit.Assert.fail() }
+            catch (error: AppError.PublicAccessBlocked) {
+                // Expected: this is endpoint access failure, not a target lookup.
+                org.junit.Assert.assertNotNull(error)
+            }
+        }
+    }
+
     @Test fun `edit form must supply its own numeric identity`() {
         assertEquals("123", LoginIdentity.parse(200, """{"form_data":{"user_id":"123","username":"sample"}}""", "123").id)
         for (body in listOf("""{"form_data":{"username":"sample"}}""", """{"form_data":{"user_id":"456","username":"sample"}}""",

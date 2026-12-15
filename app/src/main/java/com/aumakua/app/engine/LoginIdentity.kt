@@ -6,6 +6,9 @@ import org.json.JSONObject
 /** Login proves identity, not the privacy/profile schema of a target download. */
 object LoginIdentity {
     fun parse(status: Int, body: String, expectedId: String): SessionApi.Profile {
+        // These are acting-viewer verification endpoints, not the searched
+        // profile. An unsupported endpoint must never become "Content not found".
+        if (status == 404 || status == 405) throw AppError.PublicAccessBlocked("viewer-verification-endpoint-unavailable")
         if (status !in 200..299) throw AppError.fromHttp(status, body)
         val root = runCatching { JSONObject(body) }.getOrElse { throw AppError.LoginRequired }
         val errors = root.optJSONArray("errors")

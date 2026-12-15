@@ -524,17 +524,17 @@ internal fun DetailsContent(
         )
         post.mediaId?.let { DetailRow(stringResource(R.string.preview_post_id, it)) }
 
-        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(),
+        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().testTag("details-action-container"),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (post.ownerUsername.isNotBlank()) OutlinedButton(onClick = { onOpenProfile(post.ownerUsername) },
-                modifier = Modifier.testTag("details-account-action"),
+                modifier = Modifier.heightIn(min = 32.dp).testTag("details-account-action"),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
                 Text("@${post.ownerUsername}", maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall)
             }
             if (post.permalink.isNotBlank()) OutlinedButton(onClick = { onOpenUrl(post.permalink) },
-                modifier = Modifier.testTag("details-open-action"),
+                modifier = Modifier.heightIn(min = 32.dp).testTag("details-open-action"),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
                 Text(stringResource(R.string.preview_open_post), maxLines = 1,
                     overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
