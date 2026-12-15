@@ -1,5 +1,10 @@
 # beta33 verification
 
+Historical results only. See [beta34–35 verification](beta35-verification.md)
+for the subsequently identified BigInt defect in the bundled runtime and its
+source-built replacement. Runtime presence/configuration was verified here;
+that did not prove the old binary was defect-free.
+
 ## Production changes
 
 - Cache only successful, same-provider public short-link resolutions (five-minute,
