@@ -76,7 +76,7 @@ def main():
                 if tag == "script":
                     value = dict(attrs).get("src", "")
                     if value: self.urls.append(urllib.parse.urljoin("https://storynavigation.com/", value))
-        req = urllib.request.Request("https://storynavigation.com/en/user/nasa", headers={"User-Agent": "Mozilla/5.0"})
+        req = urllib.request.Request("https://storynavigation.com/en/user/realrudyreyes", headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=25) as response:
             page = response.read(3_000_001).decode()
         parser = Scripts(); parser.feed(page)

@@ -75,6 +75,8 @@ fun BrowserScreen(
     onPreview: (String) -> Unit,
     onMonitor: (String) -> Unit,
     onDownloads: () -> Unit,
+    api: SessionApi = container.sessionApi,
+    gridImageLoader: coil.ImageLoader? = null,
 ) {
     val retained: BrowserRetainedState = androidx.lifecycle.viewmodel.compose.viewModel()
     val scope = retained.viewModelScope
@@ -134,13 +136,13 @@ fun BrowserScreen(
                 withContext(Dispatchers.IO) {
                     when (kind) {
                         "posts", "profile" -> {
-                            val p = if (kind == "posts") profile ?: container.sessionApi.profileByUsername(username!!)
-                                else container.sessionApi.profileByUsername(username!!)
+                            val p = if (kind == "posts") profile ?: api.profileByUsername(username!!)
+                                else api.profileByUsername(username!!)
                             withContext(Dispatchers.Main) { profile = p }
                             if (kind == "profile" && p.privacyKnown) {
                                 // Enrichment must not discard an already usable header on refusal.
                                 try {
-                                    val enriched = container.sessionApi.enrichProfile(p)
+                                    val enriched = api.enrichProfile(p)
                                     withContext(Dispatchers.Main) { profile = enriched }
                                 } catch (e: AppError) { withContext(Dispatchers.Main) { error = e } }
                             }
@@ -149,7 +151,7 @@ fun BrowserScreen(
                                 val cursor = if (append) id else null
                                 // One visible page per action; do not crawl 100 posts before
                                 // enabling the tiles or issuing another account browser request.
-                                val page = container.sessionApi.profilePostsPage(p, cursor)
+                                val page = api.profilePostsPage(p, cursor)
                                 withContext(Dispatchers.Main) {
                                     if (page.nextCursor != null && !visitedPostCursors.add(page.nextCursor))
                                         throw AppError.PublicAccessBlocked("profile-browser-cursor-repeated")
@@ -159,25 +161,25 @@ fun BrowserScreen(
                             }
                         }
                         "stories" -> {
-                            val media = container.sessionApi.activeStories(username!!).map {
-                                container.sessionApi.storyAsPost(username, it)
+                            val media = api.activeStories(username!!).map {
+                                api.storyAsPost(username, it)
                             }
                             withContext(Dispatchers.Main) { posts = media }
                         }
                         "highlights" -> {
-                            val result = container.sessionApi.highlights(username!!)
+                            val result = api.highlights(username!!)
                             withContext(Dispatchers.Main) { highlights = result }
                         }
                         "highlight" -> {
-                            val media = container.sessionApi.highlightMedia(id!!, usernameHint = username)
+                            val media = api.highlightMedia(id!!, usernameHint = username)
                             withContext(Dispatchers.Main) { posts = media }
                         }
                         "collections" -> {
-                            val result = container.sessionApi.savedCollections()
+                            val result = api.savedCollections()
                             withContext(Dispatchers.Main) { collections = result }
                         }
                         "collection" -> {
-                            val media = container.sessionApi.collectionPosts(id!!)
+                            val media = api.collectionPosts(id!!)
                             withContext(Dispatchers.Main) { posts = media }
                         }
                     }
@@ -198,7 +200,7 @@ fun BrowserScreen(
                 DownloadLauncher.launch(container, DownloadLauncher.Request(
                     posts = withContext(Dispatchers.IO) {
                         media.map { post -> if (post.mediaId?.startsWith("avatar:") == true && profile != null)
-                            container.sessionApi.avatarMedia(profile!!) else post }.map { post -> post.copy(items = post.items.map { item ->
+                            api.avatarMedia(profile!!) else post }.map { post -> post.copy(items = post.items.map { item ->
                             val edge = qualityChoices[key(post, item.index)] ?: 0
                             if (!item.isVideo || edge == 0) item else item.copy(videoVariants = item.videoVariants.filter { v ->
                                 (if (v.width > 0 && v.height > 0) minOf(v.width, v.height) else maxOf(v.width, v.height)) == edge
@@ -239,14 +241,14 @@ fun BrowserScreen(
         downloadContent = {
             profile?.let { p -> com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
                 p.takeIf { it.avatarUrl != null }?.let { com.aumakua.app.engine.ProfileMedia.avatar(it) },
-                label = stringResource(R.string.download_short), prepare = { container.sessionApi.avatarMedia(p) }) }
+                label = stringResource(R.string.download_short), prepare = { api.avatarMedia(p) }) }
         })
 
 
     com.aumakua.app.ui.components.PageReloadEffect(busy) {
         if (!busy) {
             scope.launch {
-                withContext(Dispatchers.IO) { container.sessionApi.invalidateProfile(username) }
+                withContext(Dispatchers.IO) { api.invalidateProfile(username) }
                 fetch(tab, if (retryAppend) retryCursor else collectionId, append = retryAppend)
             }
         }
@@ -273,7 +275,7 @@ fun BrowserScreen(
                 qualityChoices = emptyMap(); collectionId = null; collectionName = ""; avatarOpen = false
             }
             retained.initialized = true; retained.viewerId = viewer; retained.loadedUsername = username
-            fetch(if (username == null) "collections" else "profile")
+            fetch(if (username == null) "collections" else "posts")
         }
     }
     if (qualityOpen) VideoQualityDialog(posts.flatMap { post -> post.items.filter { it.isVideo }.map { item ->
@@ -358,7 +360,7 @@ fun BrowserScreen(
                             com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
                                 p.takeIf { it.avatarUrl != null }?.let { com.aumakua.app.engine.ProfileMedia.avatar(it) },
                                 modifier = Modifier.weight(1f), label = stringResource(R.string.profile_avatar_download_action),
-                                prepare = { container.sessionApi.avatarMedia(p) })
+                                prepare = { api.avatarMedia(p) })
                         }
                     }
                 }
@@ -475,6 +477,7 @@ fun BrowserScreen(
 }
             itemsIndexed(posts, key = { index, post -> "${post.mediaId}:$index" }) { index, post ->
                 com.aumakua.app.ui.components.PostGridTile(post, index in selected,
+                    imageLoader = gridImageLoader,
                     onOpen = { onPreview(post.permalink) },
                     onToggle = { selected = if (index in selected) selected - index else selected + index })
             }

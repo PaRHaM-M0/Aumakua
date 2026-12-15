@@ -10,6 +10,7 @@ if [ "${ISOLATED_TRIAL:-false}" = "true" ]; then
   app_id="com.aumakua.app.trial.b$version_code"
   args+=("-PisolatedTrial=true")
 fi
+if [ "${LIVE_PROFILE_POSTS:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveProfilePosts=true"); fi
 if [ "${LIVE_REPORTED:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveReported=true"); fi
 if [ "${LIVE_ANONYMOUS:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveAnonymous=true"); fi
 if [ "${LIVE_LOGIN_FORM:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveLoginForm=true"); fi
@@ -23,7 +24,7 @@ if [ -n "${PREBUILT_APKS:-}" ]; then
     result=1
   else
     timeout 720s adb shell am instrument -w -r \
-      -e liveReported "${LIVE_REPORTED:-false}" -e liveLoginForm "${LIVE_LOGIN_FORM:-false}" -e liveAnonymous "${LIVE_ANONYMOUS:-false}" -e livePublic "${LIVE_PUBLIC:-false}" -e liveExternal "${LIVE_EXTERNAL:-false}" \
+      -e liveProfilePosts "${LIVE_PROFILE_POSTS:-false}" -e liveReported "${LIVE_REPORTED:-false}" -e liveLoginForm "${LIVE_LOGIN_FORM:-false}" -e liveAnonymous "${LIVE_ANONYMOUS:-false}" -e livePublic "${LIVE_PUBLIC:-false}" -e liveExternal "${LIVE_EXTERNAL:-false}" \
       "$app_id.test/androidx.test.runner.AndroidJUnitRunner" \
       > device-smoke/instrumentation.log 2>&1
     result=$?
@@ -63,6 +64,13 @@ if os.environ.get('LIVE_LOGIN_FORM') == 'true':
         print('::error title=Official Android login form::Required production WebView form test missing, skipped or failed')
         raise SystemExit(1)
     print('::notice title=Official Android login form::Visible official username and password controls in production WebView; this is not account authentication proof')
+if os.environ.get('LIVE_PROFILE_POSTS') == 'true':
+    cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
+             if case.get('classname') == 'com.aumakua.app.PublicProfilePostsLiveTest']
+    if len(cases) != 1 or any(cases[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
+        print('::error title=Live profile posts and covers::Required real post-list and downloaded-cover decode gate missing, skipped or failed')
+        raise SystemExit(1)
+    print('::notice title=Live profile posts and covers::Three real public profiles returned posts and every sampled cover transferred and decoded on Android; guest only, not account proof')
 if os.environ.get('LIVE_REPORTED') == 'true':
     cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
              if case.get('name') == 'newlyReportedNazaninListsExactStoryAndSharedHighlightAndTransfersImage']

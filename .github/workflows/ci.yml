@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      investigate_profile_posts:
+        description: "Credential-free normal Chromium public posts and downloaded-cover inspection"
+        type: boolean
+        default: false
       inspect_device_repeat:
         description: "Inspect the fixed beta29 repeated device-runner failure without network probes"
         type: boolean
@@ -53,6 +57,10 @@ on:
         default: false
       live_login_form:
         description: "Require visible official login controls in the actual Android production WebView; no credentials"
+        type: boolean
+        default: false
+      live_profile_posts:
+        description: "Require real public profile posts and actual downloaded/decoded covers"
         type: boolean
         default: false
       live_reported:
@@ -226,7 +234,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: LIVE_REPORTED=${{ github.event_name == 'workflow_dispatch' && inputs.live_reported && 'true' || 'false' }} LIVE_LOGIN_FORM=${{ github.event_name == 'workflow_dispatch' && inputs.live_login_form && 'true' || 'false' }} ISOLATED_TRIAL=true PREBUILT_APKS=device-apks LIVE_ANONYMOUS=${{ github.event_name == 'workflow_dispatch' && inputs.live_anonymous && 'true' || 'false' }} LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} bash tools/device_smoke.sh
+          script: LIVE_PROFILE_POSTS=${{ github.event_name == 'workflow_dispatch' && inputs.live_profile_posts && 'true' || 'false' }} LIVE_REPORTED=${{ github.event_name == 'workflow_dispatch' && inputs.live_reported && 'true' || 'false' }} LIVE_LOGIN_FORM=${{ github.event_name == 'workflow_dispatch' && inputs.live_login_form && 'true' || 'false' }} ISOLATED_TRIAL=true PREBUILT_APKS=device-apks LIVE_ANONYMOUS=${{ github.event_name == 'workflow_dispatch' && inputs.live_anonymous && 'true' || 'false' }} LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} bash tools/device_smoke.sh
       # GitHub caps notices per step and truncates each message at 4096 characters.
       - name: Dark visual evidence
         if: always() && matrix.api == 33
@@ -297,11 +305,16 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
           ffprobe -version | head -1
+      - name: Prepare normal browser profile probe
+        if: ${{ inputs.investigate_profile_posts }}
+        run: python3 -m pip install -q 'selenium>=4.27,<5' 'pillow>=11,<13'
       - name: Inspect fixed public regression schema
         if: ${{ !inputs.inspect_device_repeat }}
         run: |
           set -o pipefail
-          if [ "${{ inputs.investigate_reported_profile }}" = "true" ]; then
+          if [ "${{ inputs.investigate_profile_posts }}" = "true" ]; then
+            python3 tools/profile_posts_browser_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_reported_profile }}" = "true" ]; then
             python3 tools/collection_matrix_probe.py | tee endpoint-schema.log
             python3 tools/public_feed_contract_probe.py | tee -a endpoint-schema.log
           elif [ "${{ inputs.investigate_archive_page }}" = "true" ]; then
