@@ -605,7 +605,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         )
     }
 
-    data class SavedCollection(val id: String, val name: String, val count: Int)
+    data class SavedCollection(val id: String, val name: String, val count: Int, val cover: String? = null)
 
     fun savedCollections(): List<SavedCollection> {
         val result = mutableListOf(SavedCollection("all", "All saved", 0))
@@ -619,9 +619,13 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             val items = json.optJSONArray("items") ?: throw AppError.Unknown("Missing saved collections")
             for (index in 0 until items.length()) {
                 val item = items.getJSONObject(index)
+                if (item.optString("collection_type") == "ALL_MEDIA_AUTO_COLLECTION") continue
                 val id = item.optString("collection_id")
                 if (id.isNotBlank() && result.none { it.id == id }) result.add(SavedCollection(
-                    id, item.optString("collection_name"), item.optInt("collection_media_count")))
+                    id, item.optString("collection_name").takeUnless { it.isBlank() || it == "null" } ?: id,
+                    item.optInt("collection_media_count"),
+                    item.optJSONArray("cover_media_list")?.optJSONObject(0)?.let { BestImage.from(it) }
+                        ?: item.optJSONObject("cover_media")?.let { BestImage.from(it) }))
             }
             if (!json.optBoolean("more_available")) break
             cursor = nextCursor(json, seen)

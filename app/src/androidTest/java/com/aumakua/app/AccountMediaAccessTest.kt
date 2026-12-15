@@ -290,13 +290,15 @@ class AccountMediaAccessTest {
                 }, accountRead = { path ->
                     reads += path
                     org.json.JSONObject(when {
-                        path.startsWith("/api/v1/collections/list/") -> """{"items":[{"collection_id":"42","collection_name":"Travel","collection_media_count":1}],"more_available":false}"""
+                        path.startsWith("/api/v1/collections/list/") -> """{"items":[{"collection_id":"99","collection_type":"ALL_MEDIA_AUTO_COLLECTION","collection_name":"All posts"},{"collection_id":"42","collection_type":"MEDIA","collection_name":"Travel","collection_media_count":1,"cover_media":{"image_versions2":{"candidates":[{"url":"https://cdn.example/collection.jpg","width":1080,"height":1080}]}}}],"more_available":false}"""
                         path.startsWith("/api/v1/feed/saved/posts/") || path.startsWith("/api/v1/feed/collection/42/posts/") -> """{"items":[{"media":$image}],"more_available":false}"""
                         else -> throw AssertionError("Unexpected read: $path")
                     })
                 }, accountGet = { _, _ -> throw AssertionError("No native read") })
             assertEquals("55", api.followedStories("123", "sample").single().mediaId)
-            assertEquals(listOf("all", "42"), api.savedCollections().map { it.id })
+            val folders = api.savedCollections()
+            assertEquals(listOf("all", "42"), folders.map { it.id })
+            assertEquals("https://cdn.example/collection.jpg", folders.last().cover)
             assertEquals(1, api.collectionPosts("all").size)
             assertEquals(1, api.collectionPosts("42").size)
             assertEquals(3, reads.size)

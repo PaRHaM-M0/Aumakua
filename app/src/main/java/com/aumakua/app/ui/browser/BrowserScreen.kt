@@ -9,6 +9,8 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -461,8 +463,12 @@ fun BrowserScreen(
                     }) {
                         Column(Modifier.fillMaxWidth().padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (collection.id == "all") "▤" else "▱", style = MaterialTheme.typography.headlineLarge,
-                                color = MaterialTheme.colorScheme.primary)
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                                if (collection.cover != null) AsyncImage(collection.cover, null, Modifier.fillMaxSize(),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                                else Icon(if (collection.id == "all") Icons.Default.Bookmarks else Icons.Default.Folder,
+                                    null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+                            }
                             Text(if (collection.id == "all") stringResource(R.string.saved_all) else collection.name,
                                 maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelMedium)
