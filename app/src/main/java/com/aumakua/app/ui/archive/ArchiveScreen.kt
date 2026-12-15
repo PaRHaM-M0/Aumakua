@@ -5,6 +5,11 @@ package com.aumakua.app.ui.archive
 import android.content.ContentValues
 import android.content.Intent
 import android.provider.MediaStore
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -16,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -186,11 +192,33 @@ fun ArchiveScreen(container: AppContainer) {
     var showSortMenu by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<ArchiveEntity?>(null) }
     detail?.let { entry ->
+        var post by remember(entry.id) { mutableStateOf(com.aumakua.app.engine.PostInfo(entry.id, entry.shortcode,
+            entry.url, runCatching { com.aumakua.app.engine.PostType.valueOf(entry.type) }.getOrDefault(com.aumakua.app.engine.PostType.POST),
+            entry.caption, entry.takenAt, entry.receivedAt, entry.pageUsername, entry.pageUrl, entry.likeCount,
+            entry.commentCount, entry.viewCount, entry.location, emptyList(), emptyList(), emptyList(), entry.thumbUrl)) }
+        var loading by remember(entry.id) { mutableStateOf(true) }
+        var loadError by remember(entry.id) { mutableStateOf(false) }
+        LaunchedEffect(entry.id) {
+            try { post = withContext(Dispatchers.IO) { container.sessionApi.resolveBrowserPost(post) } }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { loadError = true }
+            finally { loading = false }
+        }
         AlertDialog(onDismissRequest = { detail = null }, title = { Text("@${entry.pageUsername}") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                entry.thumbUrl?.let { AsyncImage(it, null, Modifier.fillMaxWidth().aspectRatio(1f),
+            text = { Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                val previews = post.items.mapNotNull { it.imageUrl }.ifEmpty { listOfNotNull(post.thumbUrl) }
+                previews.forEach { image -> AsyncImage(image, null, Modifier.fillMaxWidth().aspectRatio(1f),
                     contentScale = androidx.compose.ui.layout.ContentScale.Fit) }
-                entry.caption?.let { Text(it, maxLines = 6, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                if (loadError) Text(stringResource(R.string.error_network), style = MaterialTheme.typography.labelSmall)
+                com.aumakua.app.ui.preview.DetailsContent(post, container.settings, context.resources.configuration.locales[0],
+                    { caption -> (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("caption", caption)) },
+                    { target -> runCatching { com.aumakua.app.ui.components.ExternalLinks.open(context, target) } },
+                    onOpenProfile = { owner -> runCatching { com.aumakua.app.ui.components.ExternalLinks.open(context, "https://www.instagram.com/$owner/") } },
+                    extraActions = { modifier -> com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
+                        com.aumakua.app.engine.ThumbnailMedia.from(post), modifier) })
             } }, confirmButton = { TextButton({ detail = null }) { Text(stringResource(R.string.close)) } })
     }
     var confirmDelete by remember { mutableStateOf(false) }

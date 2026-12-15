@@ -7,8 +7,15 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
@@ -44,6 +51,8 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
     var choices by remember { mutableStateOf(emptyMap<String, Int>()) }
     var qualityOpen by remember { mutableStateOf(false) }
     var zip by rememberSaveable { mutableStateOf(true) }
+    var detail by remember { mutableStateOf<com.aumakua.app.engine.PostInfo?>(null) }
+    var externalDetail by remember { mutableStateOf<com.aumakua.app.engine.ExternalMedia?>(null) }
     val parsed = remember(text) { BatchLinks.parse(text) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -63,14 +72,38 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
         { id, edge -> choices = choices + (id to edge) }, { qualityOpen = false })
     fun toggle(key: String) { selected = if (key in selected) selected - key else selected + key }
 
+    detail?.let { post ->
+        AlertDialog(onDismissRequest = { detail = null }, title = { Text("@${post.ownerUsername}") },
+            text = { Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                post.items.forEach { item -> AsyncImage(item.imageUrl ?: post.thumbUrl, null,
+                    Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Fit) }
+                DetailsContent(post, container.settings, context.resources.configuration.locales[0],
+                    { caption -> (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                        .setPrimaryClip(ClipData.newPlainText("caption", caption)) },
+                    { target -> runCatching { com.aumakua.app.ui.components.ExternalLinks.open(context, target) } },
+                    onOpenProfile = onOpenProfile, extraActions = { modifier ->
+                        com.aumakua.app.ui.components.ThumbnailDownloadButton(container, com.aumakua.app.engine.ThumbnailMedia.from(post), modifier)
+                    })
+            } }, confirmButton = { TextButton({ detail = null }) { Text(stringResource(R.string.close)) } })
+    }
+    externalDetail?.let { item ->
+        AlertDialog(onDismissRequest = { externalDetail = null }, title = { Text(item.title) },
+            text = { Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
+                AsyncImage(item.thumbnail, null, Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Fit)
+                item.caption?.let { Text(it) }
+                if (item.isVideo) TextButton({ externalDetail = null; qualityOpen = true }) { Text(stringResource(R.string.video_quality)) }
+            } }, confirmButton = { TextButton({ externalDetail = null }) { Text(stringResource(R.string.close)) } })
+    }
     com.aumakua.app.ui.theme.GlassPage(stringResource(R.string.batch_title), onBack, "batch-back", actions = {
         IconButton(onClick = { qualityOpen = true }, enabled = qualityEntries.isNotEmpty()) {
             Icon(Icons.Default.Settings, stringResource(R.string.video_quality))
         }
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item {
+            LazyVerticalGrid(GridCells.Fixed(3), Modifier.weight(1f).testTag("batch-post-grid"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     OutlinedTextField(value = text, onValueChange = { text = BatchLinks.separateLinks(it) },
                         modifier = Modifier.fillMaxWidth().testTag("batch-editor"),
                         label = { Text(stringResource(R.string.batch_links)) }, enabled = !state.busy && !queuing,
@@ -92,56 +125,32 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                     if (allKeys.isNotEmpty()) {
                         com.aumakua.app.ui.components.SelectionActions({ selected = allKeys },
                             { selected = emptySet() }, selected.isNotEmpty())
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(zip, { zip = it }); Text(stringResource(R.string.browser_zip))
-                        }
+                        com.aumakua.app.ui.components.DownloadModeControl(zip, { zip = it }, !queuing && !state.busy)
                     }
                 }
                 state.entries.forEachIndexed { ei, entry ->
-                    item(key = "source:$ei") {
-                        Text("${ei + 1} · ${entry.url}", style = MaterialTheme.typography.labelMedium)
-                        entry.error?.let { Text(errorMessage(it), color = MaterialTheme.colorScheme.error) }
+                    if (entry.error != null) item(key = "source:$ei", span = { GridItemSpan(maxLineSpan) }) {
+                        Text("${ei + 1} · ${entry.url}", style = MaterialTheme.typography.labelSmall)
+                        Text(errorMessage(entry.error), color = MaterialTheme.colorScheme.error)
                     }
                     itemsIndexed(entry.posts, key = { pi, _ -> "post:$ei:$pi" }) { pi, post ->
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
-                                    com.aumakua.app.engine.ThumbnailMedia.from(post))
-                                Text("@${post.ownerUsername}", style = MaterialTheme.typography.titleMedium)
-                                post.items.forEach { item ->
-                                    val key = BatchViewModel.key(ei, pi, item.index)
-                                    Box(Modifier.fillMaxWidth().aspectRatio(1f).clickable { toggle(key) }) {
-                                        AsyncImage(item.imageUrl ?: post.thumbUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                                        Checkbox(key in selected, { toggle(key) }, Modifier.align(Alignment.TopEnd))
-                                        if (item.isVideo) Text("▶", Modifier.align(Alignment.Center), style = MaterialTheme.typography.headlineLarge)
-                                    }
-                                }
-                                var details by remember { mutableStateOf(false) }
-                                TextButton(onClick = { details = !details }) { Text(stringResource(R.string.preview_details) + if (details) " ▲" else " ▼") }
-                                if (details) DetailsContent(post, container.settings, context.resources.configuration.locales[0],
-                                    { caption -> (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                                        .setPrimaryClip(ClipData.newPlainText("caption", caption)) },
-                                    { url -> runCatching { com.aumakua.app.ui.components.ExternalLinks.open(context, url) } }, onOpenProfile = onOpenProfile)
-                            }
+                        val keys = post.items.map { BatchViewModel.key(ei, pi, it.index) }.toSet()
+                        BatchPostTile(post.thumbUrl ?: post.items.firstOrNull()?.imageUrl, post.ownerUsername, ei + 1,
+                            maxOf(post.sourceItemCount, post.items.size) > 1, post.items.any { it.isVideo },
+                            keys.isNotEmpty() && selected.containsAll(keys),
+                            { selected = if (selected.containsAll(keys)) selected - keys else selected + keys },
+                            { detail = post }) {
+                            com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
+                                com.aumakua.app.engine.ThumbnailMedia.from(post), Modifier.fillMaxWidth(), stringResource(R.string.thumbnail_short))
                         }
                     }
                     itemsIndexed(entry.external, key = { index, _ -> "external:$ei:$index" }) { index, item ->
                         val key = BatchViewModel.key(ei, -1, index)
-                        Card(Modifier.fillMaxWidth().clickable { toggle(key) }) {
-                            Column(Modifier.padding(12.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(key in selected, { toggle(key) })
-                                    Text(item.title, Modifier.weight(1f))
-                                }
-                                com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
-                                    com.aumakua.app.engine.ThumbnailMedia.from(item, item.sourceUrl ?: entry.url))
-                                AsyncImage(item.thumbnail, null, Modifier.fillMaxWidth().aspectRatio(1f), contentScale = ContentScale.Fit)
-                                var captionOpen by remember { mutableStateOf(false) }
-                                if (!item.caption.isNullOrBlank()) {
-                                    TextButton(onClick = { captionOpen = !captionOpen }) { Text(stringResource(R.string.preview_caption_toggle)) }
-                                    if (captionOpen) Text(item.caption)
-                                }
-                            }
+                        BatchPostTile(item.thumbnail, item.owner, ei + 1, false, item.isVideo, key in selected,
+                            { toggle(key) }, { externalDetail = item }) {
+                            com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
+                                com.aumakua.app.engine.ThumbnailMedia.from(item, item.sourceUrl ?: entry.url),
+                                Modifier.fillMaxWidth(), stringResource(R.string.thumbnail_short))
                         }
                     }
                 }
@@ -157,5 +166,30 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                 }
             }) { Text(stringResource(if (selected.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected)) }
         }
+    }
+}
+
+/** One tile is one post, never one full-width row per carousel slide. */
+@Composable
+internal fun BatchPostTile(image: String?, owner: String, ordinal: Int, carousel: Boolean, video: Boolean,
+    selected: Boolean, onToggle: () -> Unit, onOpen: () -> Unit, thumbnailAction: @Composable () -> Unit) {
+    Card(Modifier.fillMaxWidth().testTag("batch-post-tile").clickable(onClick = onOpen),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+            AsyncImage(image, owner, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Checkbox(selected, { onToggle() }, Modifier.align(Alignment.TopStart).size(36.dp).testTag("batch-post-select"))
+            if (carousel || video) Surface(Modifier.align(Alignment.BottomEnd).padding(4.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(5.dp)) {
+                Icon(if (carousel) Icons.Default.Collections else Icons.Default.PlayArrow,
+                    if (carousel) "Carousel" else "Video", Modifier.padding(3.dp).size(18.dp))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("@$owner", Modifier.weight(1f).testTag("batch-post-owner"), style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("$ordinal", Modifier.padding(start = 3.dp).testTag("batch-post-ordinal"), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary)
+        }
+        Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) { thumbnailAction() }
     }
 }

@@ -69,20 +69,8 @@ object ProfileArchiveTransfer {
         }
         com.aumakua.app.engine.ProfileArchiveParts.validateCount(profile.mediaCount, posts.size)
         if (posts.isEmpty()) throw AppError.NotFound
-        for ((index, part) in com.aumakua.app.engine.ProfileArchiveParts.split(posts).withIndex()) {
-            check()
-            val source = "https://www.instagram.com/$username/#archive=$taskId:${index + 1}"
-            // Recover insert-before-enqueue process death without creating another ZIP task.
-            val existing = dao.allTasks().firstOrNull { it.source == source }
-            if (existing == null) {
-                DownloadLauncher.launch(container, DownloadLauncher.Request(part,
-                    "${username}_${index + 1}", source, "ZIP", DownloadWorker.MODE_ZIP, quality, true))
-            } else if (existing.state == "QUEUED") {
-                DownloadLauncher.enqueue(container.appContext, existing.id, existing.mode, quality, true)
-            }
-        }
-        dao.updateTotal(taskId, posts.size)
-        dao.updateProgress(taskId, "RUNNING", 100, posts.size)
-        dao.finishActive(taskId, "DONE", System.currentTimeMillis(), null, null, null)
+        // One complete profile request is one ZIP, never silently split into parts.
+        check()
+        InstagramTransfer.run(worker, container, taskId, posts, DownloadWorker.MODE_ZIP, quality, currentAttempt)
     }
 }

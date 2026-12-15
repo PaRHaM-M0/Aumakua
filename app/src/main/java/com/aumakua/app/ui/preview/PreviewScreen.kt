@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,6 +35,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -292,12 +295,15 @@ private fun LoadedContent(
         ) {
             if (requestedItemUnavailable) Text(stringResource(R.string.preview_linked_item_unavailable), color = MaterialTheme.colorScheme.error)
             com.aumakua.app.ui.components.SelectionActions(onSelectAll, onClearSelection, selected.isNotEmpty())
+            BoxWithConstraints(Modifier.fillMaxWidth().testTag("preview-media-grid-container")) {
+            val rows = (post.items.size + 2) / 3
+            val tileSide = (maxWidth - 12.dp) / 3
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(
-                        ((post.items.size + 2) / 3 * 130).dp,
+                        tileSide * rows + 6.dp * (rows - 1).coerceAtLeast(0),
                     ),
                 userScrollEnabled = false,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -386,11 +392,8 @@ private fun LoadedContent(
                 }
             }
 
-            if (post.ownerUsername.isNotBlank()) TextButton(
-                onClick = { onOpenUrl("https://www.instagram.com/${post.ownerUsername}/") },
-                modifier = Modifier.align(Alignment.CenterHorizontally).testTag("preview-instagram-owner")) {
-                Text("@${post.ownerUsername}")
             }
+            PostEngagementRow(post, settings.showStats, onOpenUrl)
 
             // ---- Details (expandable) ----
             Surface(
@@ -425,6 +428,7 @@ private fun LoadedContent(
                             onOpenUrl = onOpenUrl,
                             onOpenProfile = onOpenProfile,
                             showHeading = false,
+                            showEngagement = false,
                             extraActions = { actionModifier -> com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
                                 com.aumakua.app.engine.ThumbnailMedia.from(post), modifier = actionModifier) },
                         )
@@ -480,28 +484,12 @@ internal fun DetailsContent(
     onOpenUrl: (String) -> Unit,
     onOpenProfile: (String) -> Unit = {},
     showHeading: Boolean = true,
+    showEngagement: Boolean = true,
     extraActions: @Composable (Modifier) -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (showHeading) Text(
-                stringResource(R.string.preview_details),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.weight(1f),
-            )
-            if (!post.caption.isNullOrBlank()) {
-                IconButton(onClick = { onCopyCaption(post.caption) }) {
-                    Icon(
-                        Icons.Default.ContentCopy,
-                        contentDescription = stringResource(R.string.preview_copy_caption),
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-        }
+        if (showHeading) Text(stringResource(R.string.preview_details), style = MaterialTheme.typography.labelLarge)
+        if (showEngagement) PostEngagementRow(post, settings.showStats, onOpenUrl)
         if (!post.caption.isNullOrBlank()) {
             Text(post.caption, style = MaterialTheme.typography.bodyMedium)
         }
@@ -523,7 +511,7 @@ internal fun DetailsContent(
         post.mediaId?.let { DetailRow(stringResource(R.string.preview_post_id, it)) }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
+            verticalAlignment = Alignment.Bottom) {
                 if (post.ownerUsername.isNotBlank()) OutlinedButton(onClick = { onOpenProfile(post.ownerUsername) }, modifier = Modifier.weight(1f).testTag("details-account-action"),
                     contentPadding = PaddingValues(horizontal = 4.dp)) {
                     Text("@${post.ownerUsername}", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -536,24 +524,13 @@ internal fun DetailsContent(
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                extraActions(Modifier.weight(1f))
-        }
-
-        if (settings.showStats) {
-            val stats = buildList {
-                post.likeCount?.let { add(stringResource(R.string.preview_likes, it.toString())) }
-                post.commentCount?.let {
-                    add(stringResource(R.string.preview_comments, it.toString()))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (!post.caption.isNullOrBlank()) IconButton(onClick = { onCopyCaption(post.caption) },
+                        modifier = Modifier.testTag("details-copy-caption")) {
+                        Icon(Icons.Default.ContentCopy, stringResource(R.string.preview_copy_caption), Modifier.size(20.dp))
+                    }
+                    extraActions(Modifier.fillMaxWidth())
                 }
-                post.viewCount?.let {
-                    add(stringResource(R.string.preview_views, it.toString()))
-                }
-            }
-            if (stats.isNotEmpty()) {
-                DetailRow(stats.joinToString(" · "))
-            } else {
-                DetailRow(stringResource(R.string.preview_no_stats))
-            }
         }
 
         post.location?.takeIf { it.isNotBlank() }?.let {
@@ -590,4 +567,21 @@ internal fun DetailsContent(
 @Composable
 private fun DetailRow(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+internal fun PostEngagementRow(post: PostInfo, showStats: Boolean, onOpenUrl: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().testTag("post-engagement-row"), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (showStats) {
+            Icon(Icons.Outlined.FavoriteBorder, stringResource(R.string.preview_likes, post.likeCount?.toString() ?: "—"), Modifier.size(20.dp))
+            Text(post.likeCount?.toString() ?: "—", style = MaterialTheme.typography.labelMedium)
+            Icon(Icons.Outlined.ChatBubbleOutline, stringResource(R.string.preview_comments, post.commentCount?.toString() ?: "—"), Modifier.size(20.dp))
+            Text(post.commentCount?.toString() ?: "—", style = MaterialTheme.typography.labelMedium)
+        }
+        if (post.ownerUsername.isNotBlank()) TextButton(onClick = { onOpenUrl("https://www.instagram.com/${post.ownerUsername}/") },
+            modifier = Modifier.weight(1f).testTag("preview-instagram-owner"), contentPadding = PaddingValues(horizontal = 2.dp)) {
+            Text("@${post.ownerUsername}", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+        }
+    }
 }

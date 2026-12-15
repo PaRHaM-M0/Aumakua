@@ -22,7 +22,8 @@ object InstagramTransfer {
     }
 
     suspend fun run(worker: CoroutineWorker, container: AppContainer, taskId: Long, posts: List<PostInfo>,
-                    mode: String, quality: SettingsRepository.Quality, currentAttempt: () -> Boolean) {
+                    mode: String, quality: SettingsRepository.Quality, currentAttempt: () -> Boolean,
+                    external: org.json.JSONArray = org.json.JSONArray()) {
         val dao = container.db.downloadDao()
         val task = dao.getById(taskId) ?: return
         val staging = File(container.appContext.filesDir, "transfer_staging/$taskId/instagram")
@@ -109,6 +110,46 @@ object InstagramTransfer {
                     postNames.add(name)
                 }
                 files.add(paths); names.add(postNames)
+            }
+            // All providers stage into this job; publish exactly once after every
+            // selected member succeeds. A retry reuses verified files, not another ZIP.
+            val seenExternal = mutableSetOf<String>()
+            for (sourceIndex in 0 until external.length()) {
+                check()
+                val source = external.getJSONObject(sourceIndex)
+                val link = ServiceLinks.parse(source.getString("external_url")) ?: throw AppError.InvalidLink("bundle-source")
+                val ids = source.getJSONArray("selected_ids").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+                val media = ExternalEngine.metadata(context, link).filter { ids.isEmpty() || it.id in ids }
+                if (media.isEmpty() || ids.isNotEmpty() && media.map { it.id }.toSet() != ids)
+                    throw AppError.ExternalAccessBlocked("selected-media-changed")
+                for (item in media) {
+                    check()
+                    if (!seenExternal.add("${link.service}:${item.sourceUrl ?: link.url}:${item.id}")) continue
+                    totalItems++; dao.updateTotal(taskId, totalItems)
+                    val dir = File(staging, "external_${sourceIndex}_${done}").apply { mkdirs() }
+                    val marker = File(dir, "complete.json")
+                    val saved = runCatching { org.json.JSONObject(marker.readText()) }.getOrNull()
+                    val cached = saved?.optString("name")?.takeIf { it.matches(Regex("media\\.[A-Za-z0-9]+")) }
+                        ?.let { File(dir, it) }?.takeIf { it.length() > 0 && it.length() == saved.optLong("size") }
+                    val edge = source.optJSONObject("choices")?.optInt(item.id)?.takeIf { it > 0 }
+                    val file = cached ?: ExternalEngine.download(context, link, item, edge, dir) { fraction ->
+                        check()
+                        runBlocking { dao.updateProgress(taskId, "RUNNING", ((done + fraction) / totalItems * 90).toInt(), done) }
+                    }
+                    if (item.isVideo) ExternalTransfer.validateTracks(file, item.hasAudio || link.service == ServiceLinks.Service.YOUTUBE)
+                    else {
+                        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw AppError.Unknown("Invalid image response")
+                    }
+                    marker.writeText(org.json.JSONObject().put("name", file.name).put("size", file.length()).toString())
+                    resolvedPosts += PostInfo("${link.service}:${item.id}", null, item.sourceUrl ?: link.url, PostType.POST,
+                        item.caption, null, task.createdAt, item.owner, link.url, null, null, null, null, emptyList(), emptyList(),
+                        listOf(MediaItem(1, item.isVideo, null, emptyList(), item.id)), item.thumbnail)
+                    files += listOf(file.absolutePath)
+                    names += listOf(DownloadNames.media(link.service.name.lowercase(), item.owner, item.id, task.createdAt, 1, file.extension))
+                    completedBytes += file.length(); done++
+                }
             }
             check()
             dao.telemetry(taskId, 0, -1, completedBytes, completedBytes)

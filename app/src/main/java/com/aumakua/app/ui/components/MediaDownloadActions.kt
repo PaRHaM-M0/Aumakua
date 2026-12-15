@@ -16,21 +16,19 @@ import com.aumakua.app.R
 @Composable
 fun MediaDownloadActions(onZip: () -> Unit, onFiles: () -> Unit, onSelectAll: () -> Unit,
                          onClear: () -> Unit, hasSelection: Boolean, enabled: Boolean = true) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(Modifier.fillMaxWidth().testTag("media-download-actions"),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Button(onZip, enabled = enabled, modifier = Modifier.weight(1f).testTag("media-download-zip"),
-                contentPadding = PaddingValues(horizontal = 4.dp)) {
-                Text(stringResource(R.string.browser_zip), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelSmall)
+    var zip by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DownloadModeControl(zip, { zip = it }, enabled)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(Modifier.fillMaxWidth().testTag("media-download-actions"), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Button(onClick = { if (zip) onZip() else onFiles() }, enabled = enabled,
+                    modifier = Modifier.weight(1f).testTag("media-download-start"), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Text(stringResource(if (hasSelection) R.string.preview_download_selected else R.string.preview_download_all),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                }
+                SelectionActions(onSelectAll, onClear, hasSelection, Modifier.width(80.dp), enabled)
             }
-            OutlinedButton(onFiles, enabled = enabled, modifier = Modifier.weight(1f).testTag("media-download-files"),
-                contentPadding = PaddingValues(horizontal = 4.dp)) {
-                Text(stringResource(R.string.browser_files), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelSmall)
-            }
-            SelectionActions(onSelectAll, onClear, hasSelection, Modifier.width(80.dp), enabled)
         }
     }
 }

@@ -201,10 +201,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                 }
             }
             if (media.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Row {
-                    Checkbox(zip, { zip = it }, enabled = !busy && media.firstOrNull()?.collectionId == null)
-                    Text(stringResource(R.string.preview_mode_zip), Modifier.padding(top = 12.dp))
-                }
+                com.aumakua.app.ui.components.DownloadModeControl(zip, { zip = it }, !busy)
                 Button(enabled = !busy && error == null, modifier = Modifier.fillMaxWidth(), onClick = {
                     busy = true; error = null
                     scope.launch {

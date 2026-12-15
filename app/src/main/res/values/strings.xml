@@ -292,7 +292,7 @@
     <string name="back">Back</string>
     <string name="profile_public_metadata_only">Public profile information only. Privacy could not be confirmed, so media browsing is disabled.</string>
     <string name="profile_browse_hint">Profile is ready. Choose Posts, Stories or Highlights above to browse.</string>
-    <string name="batch_title">Batch download</string>
+    <string name="batch_title">Batch</string>
     <string name="batch_hint">Paste one or more Instagram links per line. Supports 200 links and more, without a count cap. Links run in sequence; each has its own status, cancel and retry in Downloads. Profile links save the available profile photo only.</string>
     <string name="batch_links">Instagram links</string>
     <string name="batch_count">%1$d unique links · %2$d duplicates removed</string>
@@ -421,4 +421,5 @@
     <string name="analytics_comments">Most commented</string>
     <string name="analytics_complete">%1$d posts · %2$d pages · Scan complete</string>
     <string name="analytics_partial">%1$d posts · %2$d pages · Partial results</string>
+    <string name="thumbnail_short">Thumbnail</string>
 </resources>

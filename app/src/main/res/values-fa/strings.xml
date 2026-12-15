@@ -292,7 +292,7 @@
     <string name="back">بازگشت</string>
     <string name="profile_public_metadata_only">فقط اطلاعات عمومی پروفایل دریافت شد. وضعیت دسترسی تأیید نشد؛ مرور مدیا غیرفعال است.</string>
     <string name="profile_browse_hint">پروفایل آماده است. برای مرور، پست، استوری یا هایلایت را از بالا انتخاب کنید.</string>
-    <string name="batch_title">دانلود گروهی</string>
+    <string name="batch_title">دریافت گروهی</string>
     <string name="batch_hint">در هر خط یک یا چند لینک اینستاگرام وارد کنید؛ ۲۰۰ لینک و بیشتر، بدون سقف تعداد. لینک‌ها به‌ترتیب پردازش می‌شوند و هرکدام وضعیت، لغو و تلاش مجدد مستقل دارند. لینک پروفایل فقط عکس پروفایلِ قابل‌دسترسی را ذخیره می‌کند.</string>
     <string name="batch_links">لینک‌های اینستاگرام</string>
     <string name="batch_count">%1$d لینک یکتا · %2$d تکراری حذف شد</string>
@@ -421,4 +421,5 @@
     <string name="analytics_comments">بیشترین نظر</string>
     <string name="analytics_complete">%1$d پست · %2$d صفحه · بررسی کامل شد</string>
     <string name="analytics_partial">%1$d پست · %2$d صفحه · نتایج جزئی</string>
+    <string name="thumbnail_short">تامبنیل</string>
 </resources>

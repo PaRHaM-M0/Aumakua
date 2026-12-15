@@ -29,7 +29,7 @@ class PreviewDetailsLayoutTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val container = (context.applicationContext as AumakuaApp).container
         val post = ThumbnailMedia.from(ExternalMedia("55", "Fixture", "very.long.account.name", "https://invalid.example/thumb.jpg",
-            emptyList(), false), "https://www.instagram.com/p/fixture/")!!.copy(ownerUsername = "very.long.account.name", ownerUrl = "https://www.instagram.com/very.long.account.name/")
+            emptyList(), false), "https://www.instagram.com/p/fixture/")!!.copy(caption = "Caption fixture", ownerUsername = "very.long.account.name", ownerUrl = "https://www.instagram.com/very.long.account.name/")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { it.setContent { MaterialTheme {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.5f)) {
@@ -43,8 +43,11 @@ class PreviewDetailsLayoutTest {
             compose.waitUntil(10000) { runCatching { compose.onAllNodesWithTag("download-thumbnail").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false) }
             val bounds = listOf("details-account-action", "details-open-action", "download-thumbnail")
                 .map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
-            assertEquals(bounds[0].top, bounds[1].top, 1f)
-            assertEquals(bounds[1].top, bounds[2].top, 1f)
+            assertEquals(bounds[0].bottom, bounds[1].bottom, 1f)
+            assertEquals(bounds[1].bottom, bounds[2].bottom, 1f)
+            val copy = compose.onNodeWithTag("details-copy-caption").fetchSemanticsNode().boundsInRoot
+            assertTrue(copy.bottom <= bounds[2].top + 1f)
+            assertEquals(copy.center.x, bounds[2].center.x, 1f)
             assertTrue(bounds.all { it.width > 0 && it.height > 0 })
             assertTrue(bounds[0].right <= bounds[1].left || bounds[1].right <= bounds[0].left)
         }

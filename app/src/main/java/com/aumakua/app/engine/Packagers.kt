@@ -216,15 +216,29 @@ object Packagers {
         checkActive: () -> Unit = {},
     ) {
         require(posts.size == files.size && posts.size == fileNames.size)
+        // Deduplicate actual media bytes, not filenames or signed CDN addresses.
+        // Every manifest item still references the canonical entry, so no slide's
+        // provenance is lost when two sources contain identical content.
+        val canonical = mutableMapOf<String, String>()
         val numberedNames = fileNames.mapIndexed { pi, names ->
             require(names.size == files[pi].size)
-            names.mapIndexed { ii, name -> zipMediaFileName(pi, ii, names.size, name) }
+            names.mapIndexed { ii, name ->
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                java.io.File(files[pi][ii]).inputStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) { checkActive(); val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+                }
+                val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                canonical.getOrPut(hash) { zipMediaFileName(pi, ii, names.size, name) }
+            }
         }
         ZipOutputStream(out.buffered()).use { zip ->
             // Media files
+            val written = mutableSetOf<String>()
             files.forEachIndexed { pi, paths ->
                 paths.forEachIndexed { fi, path ->
                     val name = numberedNames[pi][fi]
+                    if (!written.add(name)) return@forEachIndexed
                     zip.putNextEntry(ZipEntry("$rootName/$name"))
                     java.io.File(path).inputStream().use { input ->
                         val buffer = ByteArray(64 * 1024)

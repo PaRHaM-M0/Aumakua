@@ -163,12 +163,12 @@ class PackagersTest {
     }
     @Test
     fun `zip has numbered media and caption even when empty beyond twelve posts`() {
-        val media = java.io.File.createTempFile("aumakua", ".jpg")
+        val directory = java.nio.file.Files.createTempDirectory("zip-numbering").toFile()
         try {
-            media.writeText("image")
+            val media = (1..25).map { number -> java.io.File(directory, "$number.jpg").apply { writeText("image $number") } }
             val posts = (1..25).map { post(code = "Code$it", caption = if (it == 25) null else "caption $it") }
             val bytes = java.io.ByteArrayOutputStream()
-            Packagers.writeZip(bytes, posts, posts.map { listOf(media.absolutePath) },
+            Packagers.writeZip(bytes, posts, media.map { listOf(it.absolutePath) },
                 posts.map { listOf("original.jpg") }, "root")
             val entries = mutableMapOf<String, String>()
             java.util.zip.ZipInputStream(bytes.toByteArray().inputStream()).use { zip ->
@@ -184,7 +184,7 @@ class PackagersTest {
             assertEquals("", entries["root/25.txt"])
             assertEquals("caption 13", entries["root/13.txt"])
             assertTrue(entries.getValue("root/manifest.csv").contains("25.txt"))
-        } finally { media.delete() }
+        } finally { directory.deleteRecursively() }
     }
 
     @Test
@@ -193,6 +193,27 @@ class PackagersTest {
         assertEquals("3_2.mp4", Packagers.zipMediaFileName(2, 1, 2, "old.mp4"))
         assertEquals("1001.jpg", Packagers.zipMediaFileName(1000, 0, 1, "old.jpg"))
     }
+    @Test fun `zip contains one copy of equal media bytes across different posts and providers`() {
+        val directory = java.nio.file.Files.createTempDirectory("zip-dedup").toFile()
+        try {
+            val first = java.io.File(directory, "instagram.jpg").apply { writeText("same photo bytes") }
+            val duplicate = java.io.File(directory, "pinterest.jpg").apply { writeBytes(first.readBytes()) }
+            val different = java.io.File(directory, "other.jpg").apply { writeText("different photo bytes") }
+            val out = java.io.ByteArrayOutputStream()
+            Packagers.writeZip(out, listOf(post(), post(code = "Other9", username = "another")),
+                listOf(listOf(first.path), listOf(duplicate.path, different.path)),
+                listOf(listOf("a.jpg"), listOf("b.jpg", "c.jpg")), "root")
+            val entries = mutableMapOf<String, ByteArray>()
+            java.util.zip.ZipInputStream(out.toByteArray().inputStream()).use { zip ->
+                while (true) { val entry = zip.nextEntry ?: break; entries[entry.name] = zip.readBytes() }
+            }
+            assertEquals(2, entries.keys.count { it.endsWith(".jpg") })
+            val manifest = org.json.JSONObject(entries.getValue("root/manifest.json").toString(Charsets.UTF_8)).getJSONArray("posts")
+            assertEquals(manifest.getJSONObject(0).getJSONArray("files").getString(0),
+                manifest.getJSONObject(1).getJSONArray("files").getString(0))
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun `packing a large file checks cancellation within bounded chunks`() {
         val media = java.io.File.createTempFile("zip-cancel", ".jpg")
         try {

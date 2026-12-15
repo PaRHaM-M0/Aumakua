@@ -56,6 +56,12 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             dao.updateProgress(taskId, "RUNNING", task.progress, task.doneItems)
             val value = JSONTokener(DownloadPayloads.read(File(applicationContext.filesDir, "download_payloads"), raw)).nextValue()
             when {
+                value is JSONObject && value.has("bundle_posts") -> {
+                    val array = value.getJSONArray("bundle_posts")
+                    val posts = (0 until array.length()).map { PostInfo.fromJson(array.getJSONObject(it)) }
+                    InstagramTransfer.run(this@DownloadWorker, container, taskId, posts, MODE_ZIP, quality,
+                        ::currentAttempt, value.getJSONArray("bundle_external"))
+                }
                 value is JSONObject && value.has("profile_archive") ->
                     ProfileArchiveTransfer.run(this@DownloadWorker, container, taskId,
                         value.getString("profile_archive"), quality, ::currentAttempt)

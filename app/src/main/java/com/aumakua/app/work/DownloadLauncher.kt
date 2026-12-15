@@ -56,15 +56,6 @@ object DownloadLauncher {
                 return firstId
             }
         }
-        val owners = request.posts.groupBy { com.aumakua.app.engine.StoragePaths.owner(it.ownerUsername) }
-        if (request.mode == DownloadWorker.MODE_ZIP && owners.size > 1) {
-            var firstId = -1L
-            for ((owner, posts) in owners) {
-                val id = launch(container, request.copy(posts = posts, title = "${request.title} · $owner"))
-                if (firstId == -1L) firstId = id
-            }
-            return firstId
-        }
         val payload = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             com.aumakua.app.engine.DownloadPayloads.save(
                 java.io.File(container.appContext.filesDir, "download_payloads"),
@@ -96,6 +87,22 @@ object DownloadLauncher {
             notify = request.notify,
         )
         return taskId
+    }
+
+    /** A single user ZIP action owns one durable task, across accounts/providers. */
+    suspend fun launchBundle(container: AppContainer, posts: List<PostInfo>, external: List<org.json.JSONObject>, title: String): Long {
+        require(posts.isNotEmpty() || external.isNotEmpty())
+        val body = org.json.JSONObject().put("bundle_posts", JSONArray(posts.map { it.toJson() }))
+            .put("bundle_external", JSONArray(external))
+        val payload = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.aumakua.app.engine.DownloadPayloads.save(java.io.File(container.appContext.filesDir, "download_payloads"), body.toString())
+        }
+        val id = container.db.downloadDao().insert(DownloadTaskEntity(title = title, source = "batch-preview", kind = "ZIP",
+            state = "QUEUED", progress = 0, totalItems = posts.sumOf { it.items.size }, doneItems = 0,
+            errorKey = null, errorDetail = null, outputPath = null, createdAt = System.currentTimeMillis(),
+            finishedAt = null, payload = payload, mode = DownloadWorker.MODE_ZIP))
+        enqueue(container.appContext, id, DownloadWorker.MODE_ZIP, SettingsRepository.Quality.HIGHEST, true)
+        return id
     }
 
     suspend fun launchExternal(container: AppContainer, url: String, title: String, selected: Set<String>,

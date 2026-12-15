@@ -35,7 +35,7 @@ class CompactMediaControlsTest {
                         }
                     }
                 } } }
-                val nodes = listOf("media-download-zip", "media-download-files", "selection-all", "selection-clear")
+                val nodes = listOf("media-download-start", "selection-all", "selection-clear")
                     .map { compose.onNodeWithTag(it) }
                 val bounds = nodes.map { it.fetchSemanticsNode().boundsInRoot }
                 val row = compose.onNodeWithTag("media-download-actions").fetchSemanticsNode().boundsInRoot
@@ -43,7 +43,11 @@ class CompactMediaControlsTest {
                 bounds.zipWithNext().forEach { (a, b) -> assertTrue("Actions overlap", a.right <= b.left + 1) }
                 assertTrue(bounds.last().right <= row.right + 1)
                 if (width == 360 && direction == LayoutDirection.Ltr) screenshot("media-actions")
-                nodes.forEach { it.performClick() }
+                compose.onNodeWithTag("download-mode-zip").performClick()
+                nodes[0].performClick()
+                compose.onNodeWithTag("download-mode-files").performClick()
+                nodes[0].performClick()
+                nodes.drop(1).forEach { it.performClick() }
             }
             compose.runOnIdle { assertEquals(List(4) { listOf("zip", "files", "all", "clear") }.flatten(), calls) }
         }

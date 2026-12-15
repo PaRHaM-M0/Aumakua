@@ -55,6 +55,18 @@ class BatchViewModel(private val container: AppContainer) : ViewModel() {
             }
             post.copy(items = items).takeIf { items.isNotEmpty() }
         } }
+        if (zip) {
+            val sources = entries.mapIndexedNotNull { ei, entry ->
+                val media = entry.external.filterIndexed { index, _ -> selected.isEmpty() || key(ei, -1, index) in selected }
+                if (media.isEmpty()) null else org.json.JSONObject().put("external_url", entry.url)
+                    .put("selected_ids", org.json.JSONArray(media.map { it.id }))
+                    .put("choices", org.json.JSONObject(entry.external.mapIndexedNotNull { index, item ->
+                        choices[key(ei, -1, index)]?.let { item.id to it }
+                    }.toMap()))
+            }
+            DownloadLauncher.launchBundle(container, posts, sources, "Batch · ${entries.size}")
+            return
+        }
         if (posts.isNotEmpty()) DownloadLauncher.launch(container, DownloadLauncher.Request(posts,
             "Batch · ${posts.size}", "batch-preview", if (zip) "ZIP" else "GROUP",
             if (zip) DownloadWorker.MODE_ZIP else DownloadWorker.MODE_FILES,
