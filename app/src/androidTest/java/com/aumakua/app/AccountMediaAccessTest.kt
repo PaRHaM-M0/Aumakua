@@ -250,4 +250,32 @@ class AccountMediaAccessTest {
         } finally { if (previous == null) store.clear() else store.save(previous) }
     }
 
+    @Test fun homeEntryAndCacheReadsNeverWaitForBrowserNetworkLock() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val cache = com.aumakua.app.engine.HomeStories(context, preferenceName = "home-cache-test")
+        val store = store()
+        val previous = store.get()
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(2)
+        try {
+            store.save(fixture)
+            val api = SessionApi(store, accountRead = {
+                started.countDown()
+                assertTrue(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                org.json.JSONObject("""{"tray":[]}""")
+            })
+            val loading = executor.submit { cache.refresh("123", api, force = true) }
+            assertTrue(started.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            executor.submit { cache.onEntry(); cache.cached("123"); cache.due("123") }
+                .get(1, java.util.concurrent.TimeUnit.SECONDS)
+            release.countDown()
+            loading.get(3, java.util.concurrent.TimeUnit.SECONDS)
+        } finally {
+            release.countDown(); executor.shutdownNow()
+            context.getSharedPreferences("home-cache-test", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+            if (previous == null) store.clear() else store.save(previous)
+        }
+    }
+
 }

@@ -5,8 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Home-only cache, separate from Monitor. Successful refresh time survives process death. */
-class HomeStories(context: Context, private val clock: () -> Long = { System.currentTimeMillis() }) {
-    private val prefs = context.getSharedPreferences("home_story_cache", Context.MODE_PRIVATE)
+class HomeStories(context: Context, private val clock: () -> Long = { System.currentTimeMillis() }, preferenceName: String = "home_story_cache") {
+    private val prefs = context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
     private var account: String? = prefs.getString("account", null)
     private var refreshedAt = prefs.getLong("refreshedAt", 0)
     private var attemptedAt = 0L
