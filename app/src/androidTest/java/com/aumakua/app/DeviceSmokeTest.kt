@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsEnabled
@@ -79,6 +80,12 @@ class DeviceSmokeTest {
                 compose.onNodeWithTag("home-batch").performScrollTo().performClick()
                 compose.onNodeWithTag("batch-editor").performTextInput((1..200).joinToString("\n") { "https://www.instagram.com/p/Test$it/" })
                 compose.onNodeWithTag("batch-start").performScrollTo().assertIsEnabled()
+                val editorBounds = compose.onNodeWithTag("batch-editor").getUnclippedBoundsInRoot()
+                val scanBounds = compose.onNodeWithTag("batch-start").getUnclippedBoundsInRoot()
+                assertTrue("Batch scan controls must be below, not overlaid on the editor", scanBounds.top >= editorBounds.bottom)
+                compose.onNodeWithTag("batch-editor").performTextClearance()
+                compose.onNodeWithTag("batch-editor").performTextInput("https://www.instagram.com/p/Fixture/")
+                androidx.test.espresso.Espresso.closeSoftKeyboard()
                 compose.waitForIdle()
                 saveScreenshot(instrumentation, context, "batch-${Build.VERSION.SDK_INT}-$mode")
                 compose.onNodeWithTag("batch-back").performClick()

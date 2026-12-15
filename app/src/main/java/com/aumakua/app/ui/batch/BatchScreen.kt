@@ -104,6 +104,7 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
             LazyVerticalGrid(GridCells.Fixed(3), Modifier.weight(1f).testTag("batch-post-grid"),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = text, onValueChange = { text = BatchLinks.separateLinks(it) },
                         modifier = Modifier.fillMaxWidth().testTag("batch-editor"),
                         label = { Text(stringResource(R.string.batch_links)) }, enabled = !state.busy && !queuing,
@@ -126,12 +127,15 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                         com.aumakua.app.ui.components.SelectionActions({ selected = allKeys },
                             { selected = emptySet() }, selected.isNotEmpty())
                         com.aumakua.app.ui.components.DownloadModeControl(zip, { zip = it }, !queuing && !state.busy)
-                    }
+                        }
+                }
                 }
                 state.entries.forEachIndexed { ei, entry ->
                     if (entry.error != null) item(key = "source:$ei", span = { GridItemSpan(maxLineSpan) }) {
-                        Text("${ei + 1} · ${entry.url}", style = MaterialTheme.typography.labelSmall)
-                        Text(errorMessage(entry.error), color = MaterialTheme.colorScheme.error)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("${ei + 1} · ${entry.url}", style = MaterialTheme.typography.labelSmall)
+                            Text(errorMessage(entry.error), color = MaterialTheme.colorScheme.error)
+                        }
                     }
                     itemsIndexed(entry.posts, key = { pi, _ -> "post:$ei:$pi" }) { pi, post ->
                         val keys = post.items.map { BatchViewModel.key(ei, pi, it.index) }.toSet()
