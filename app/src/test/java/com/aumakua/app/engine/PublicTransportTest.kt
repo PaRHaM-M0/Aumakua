@@ -130,6 +130,37 @@ class PublicTransportTest {
             } catch (e: AppError.PublicAccessBlocked) { assertEquals("public-profile-media-http-403", e.stage) }
         }
     }
+    @Test fun `server date cooldown persists across recreated clients and refresh sends no request`() {
+        MockWebServer().use { server ->
+            val now = 1_700_000_000_000L
+            var saved = 0L
+            server.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", "Tue, 14 Nov 2023 22:15:00 GMT"))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            fun client() = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base,
+                cooldown = RequestCooldown({ now }, { saved }, { saved = it }))
+            try { client().publicJson("/api/v1/test/"); fail() } catch (_: AppError.RateLimited) { }
+            val restarted = client()
+            restarted.invalidateProfile(null)
+            try { restarted.publicJson("/api/v1/test/"); fail() } catch (_: AppError.RateLimited) { }
+            assertEquals(1_700_000_100_000L, saved)
+            assertEquals("No second network request during server cooldown", 1, server.requestCount)
+        }
+    }
+    @Test fun `successful feed page is shared until explicit refresh`() {
+        MockWebServer().use { server ->
+            val body = """{"data":{"user":{"edge_owner_to_timeline_media":{"edges":[],"page_info":{"has_next_page":false}}}}}"""
+            server.enqueue(MockResponse().setBody(body)); server.enqueue(MockResponse().setBody(body)); server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
+            client.feed("123", null).put("mutated", true)
+            assertFalse(client.feed("123", null).has("mutated"))
+            assertEquals(1, server.requestCount)
+            client.invalidateProfile("sample")
+            client.feed("123", null)
+            assertEquals(2, server.requestCount)
+        }
+    }
     @Test fun `HTTP 429 remains rate limited rather than triggering more retries`() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(429)); server.start()

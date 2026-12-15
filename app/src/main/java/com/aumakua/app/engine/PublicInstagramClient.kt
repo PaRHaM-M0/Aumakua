@@ -22,6 +22,7 @@ class PublicInstagramClient(
     private val accountRequest: (Request) -> okhttp3.Response = Http::execute,
     private val accountGraph: ((String, String?, JSONObject, String) -> JSONObject)? = null,
     private val accountRead: ((String) -> JSONObject)? = null,
+    private val cooldown: RequestCooldown = RequestCooldown(),
 ) {
     companion object {
         fun guestClient(): OkHttpClient = Http.client.newBuilder().cookieJar(object : CookieJar {
@@ -62,8 +63,6 @@ class PublicInstagramClient(
     private val refused = mutableMapOf<String, Long>()
     private fun requestKey(path: String, stage: String, values: Map<String, String>?): String =
         "$stage:$path:${values?.toSortedMap()}"
-    private var blockedUntil = 0L
-    private var blockIsRateLimit = false
     private var context = ""
     private var operationsScanned = false
     private val operations = mutableMapOf<String, String>()
@@ -120,10 +119,7 @@ class PublicInstagramClient(
         if (account == null) csrf?.takeIf { it.isNotBlank() }?.let { put("X-CSRFToken", it) }
     }
     private fun request(path: String, stage: String, values: Map<String, String>? = null, isMobile: Boolean = false): String {
-        if (System.currentTimeMillis() < blockedUntil) {
-            if (blockIsRateLimit) throw AppError.RateLimited
-            throw AppError.PublicAccessBlocked("guest-local-cooldown")
-        }
+        if (cooldown.remainingMillis() > 0) throw AppError.RateLimited
         val key = requestKey(path, stage, values)
         if (System.currentTimeMillis() < (refused[key] ?: 0L))
             throw AppError.PublicAccessBlocked("$stage-endpoint-cooldown")
@@ -147,10 +143,8 @@ class PublicInstagramClient(
                 throw AppError.LoginRequired
             }
             if (response.code == 429) {
-                account?.recordRefusal(AppError.RateLimited, response.header("Retry-After")?.toLongOrNull())
-                blockIsRateLimit = true
-                blockedUntil = System.currentTimeMillis() + (response.header("Retry-After")?.toLongOrNull()
-                    ?.coerceIn(60, 3600) ?: 60) * 1000
+                cooldown.record(response.header("Retry-After"))
+                account?.recordRefusal(AppError.RateLimited, cooldown.remainingMillis() / 1000 + 1)
                 throw AppError.RateLimited
             }
             if (response.code == 401 || response.code == 403 || response.request.url.encodedPath.startsWith("/accounts/login")) {
@@ -198,13 +192,9 @@ class PublicInstagramClient(
         val body = request(path, stage, values, isMobile).removePrefix("for (;;);")
         val root = runCatching { JSONObject(body) }.getOrElse { throw AppError.PublicAccessBlocked(stage) }
         val errors = root.optJSONArray("errors")
-        if (errors != null && (0 until errors.length()).any { i ->
-            val error = errors.optJSONObject(i)
-            error?.optInt("code") == 1675004 || error?.optJSONObject("extensions")?.optInt("code") == 1675004
-        }) {
+        if (InstagramRefusal.isRateLimited(root)) {
             account?.recordRefusal(AppError.RateLimited)
-            blockIsRateLimit = true
-            blockedUntil = System.currentTimeMillis() + 60_000
+            cooldown.record(null)
             throw AppError.RateLimited
         }
         if (root.optString("status") == "fail" || errors != null && errors.length() > 0 && !InstagramProfileFeed.onlyOptionalLocationErrors(root)) {
@@ -253,7 +243,9 @@ class PublicInstagramClient(
     private val pageFeeds = object : LinkedHashMap<String, PageFeed>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PageFeed>): Boolean = size > 32
     }
+    private val recentPages = RecentJsonPages()
     @Synchronized fun invalidateProfile(username: String?) {
+        recentPages.clear()
         refused.clear()
         if (username == null) { profileCache.clear(); pageFeeds.clear() }
         else { profileCache.remove(username.lowercase()); pageFeeds.clear() }
@@ -392,6 +384,11 @@ class PublicInstagramClient(
         throw AppError.PublicAccessBlocked("public-media-strategies")
     }
     @Synchronized fun feed(userId: String, cursor: String?): JSONObject {
+        val key = "guest:$userId:${cursor.orEmpty()}"
+        recentPages.get(key)?.let { return it }
+        return loadFeed(userId, cursor).also { recentPages.put(key, it) }
+    }
+    private fun loadFeed(userId: String, cursor: String?): JSONObject {
         val page = pageFeeds[userId]
         if (page != null) {
             val timeline = if (cursor == null && page.timeline != null) page.timeline else {
@@ -416,6 +413,13 @@ class PublicInstagramClient(
 
     /** Current signed-in posts-tab query; private permission is checked by SessionApi first. */
     @Synchronized fun accountFeed(username: String, cursor: String?, ownerId: String? = null): JSONObject {
+        if (account == null || !account.isLoggedIn()) throw AppError.LoginRequired
+        account.assertRequestsAllowed()
+        val key = "account:${username.lowercase(java.util.Locale.ROOT)}:${cursor.orEmpty()}"
+        recentPages.get(key)?.let { return it }
+        return loadAccountFeed(username, cursor, ownerId).also { recentPages.put(key, it) }
+    }
+    private fun loadAccountFeed(username: String, cursor: String?, ownerId: String?): JSONObject {
         if (account == null) throw AppError.LoginRequired
         require(LinkParser.looksLikeUsername(username) == username)
         referer = "$web/$username/"

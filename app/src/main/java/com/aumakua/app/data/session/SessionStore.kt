@@ -89,8 +89,9 @@ class SessionStore(context: Context) {
             com.aumakua.app.core.AppError.RateLimited -> "rate"
             else -> return
         }
-        val until = if (reason == "rate") System.currentTimeMillis() +
-            (retryAfter ?: 900).coerceIn(60, 86400) * 1000 else Long.MAX_VALUE
+        val until = if (reason == "rate") maxOf(prefs?.getLong("request_pause_until", 0L) ?: 0L,
+            com.aumakua.app.engine.RetryAfter.deadline(retryAfter?.toString(), System.currentTimeMillis(), 900_000))
+            else Long.MAX_VALUE
         prefs?.edit()?.putLong("request_pause_until", until)?.putString("request_pause_reason", reason)?.commit()
     }
 

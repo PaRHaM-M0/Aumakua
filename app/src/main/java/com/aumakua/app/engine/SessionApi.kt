@@ -81,7 +81,9 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             val body = it.body?.string() ?: ""
             if (!it.isSuccessful) {
                 val error = AppError.fromHttp(it.code, body)
-                session.recordRefusal(error, it.header("Retry-After")?.toLongOrNull())
+                session.recordRefusal(error, it.header("Retry-After")?.let { header ->
+                    (RetryAfter.deadline(header, System.currentTimeMillis()) - System.currentTimeMillis()).coerceAtLeast(0) / 1000 + 1
+                })
                 throw error
             }
             val json = try { JSONObject(body) } catch (e: Exception) {
@@ -92,7 +94,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
                 val error = when {
                     message.contains("challenge_required") || json.has("challenge") -> AppError.Challenge
                     message.contains("login_required") -> AppError.LoginRequired
-                    message.contains("Please wait", true) || message.contains("rate", true) -> AppError.RateLimited
+                    InstagramRefusal.isRateLimited(json) -> AppError.RateLimited
                     else -> AppError.Unknown("Instagram rejected the request")
                 }
                 session.recordRefusal(error)

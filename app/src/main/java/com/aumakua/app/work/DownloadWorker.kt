@@ -55,6 +55,13 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         try {
             dao.updateProgress(taskId, "RUNNING", task.progress, task.doneItems)
             val value = JSONTokener(DownloadPayloads.read(File(applicationContext.filesDir, "download_payloads"), raw)).nextValue()
+            val instagramWork = value is JSONArray || value is JSONObject &&
+                (value.has("profile_archive") || value.optJSONArray("bundle_posts")?.length()?.let { it > 0 } == true ||
+                    value.has("batch_url") && ServiceLinks.parse(value.getString("batch_url")) == null)
+            if (instagramWork && !container.publicAccountMode() && container.instagramGuestCooldown.remainingMillis() > 0) {
+                dao.updateProgress(taskId, "QUEUED", task.progress, task.doneItems)
+                return@coroutineScope Result.retry()
+            }
             when {
                 value is JSONObject && value.has("bundle_posts") -> {
                     val array = value.getJSONArray("bundle_posts")
@@ -96,9 +103,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             // preserve PAUSED/CANCELED as set by the user; never turn pause into failure.
             throw e
         } catch (e: Exception) {
-            if (transientConnectionFailure(e) && currentAttempt() && dao.getById(taskId)?.state !in setOf("PAUSED", "CANCELED", "DONE")) {
-                // Keep this item's durable payload/partial bytes. Connection loss is
-                // waiting work, not a failed download or a failed whole group.
+            if ((transientConnectionFailure(e) || retryThrottled(e, runAttemptCount)) && currentAttempt() && dao.getById(taskId)?.state !in setOf("PAUSED", "CANCELED", "DONE")) {
+                // Keep durable payload/staging while waiting for a connection or a
+                // bounded throttling retry. Never retry login/challenge/verification here.
                 val latest = dao.getById(taskId) ?: task
                 dao.updateProgress(taskId, "QUEUED", latest.progress, latest.doneItems)
                 return@coroutineScope Result.retry()

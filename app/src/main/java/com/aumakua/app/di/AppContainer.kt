@@ -20,7 +20,9 @@ class AppContainer(context: Context) {
     val settings = SettingsRepository(appContext)
     val favorites = com.aumakua.app.data.FavoritesRepository(appContext)
     val session = SessionStore(appContext)
-    val publicClient = com.aumakua.app.engine.PublicInstagramClient()
+    val instagramGuestCooldown = com.aumakua.app.engine.RequestCooldown(
+        read = { settings.instagramGuestRetryAfterAt }, write = { settings.instagramGuestRetryAfterAt = it })
+    val publicClient = com.aumakua.app.engine.PublicInstagramClient(cooldown = instagramGuestCooldown)
     fun publicAccountMode(): Boolean = settings.publicAccountUserId != null &&
         settings.publicAccountUserId == session.userId() && session.isLoggedIn()
     private val instagramBrowser = com.aumakua.app.ui.browser.InstagramBrowserGateway(appContext, session)
