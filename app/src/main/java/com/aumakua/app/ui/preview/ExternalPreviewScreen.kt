@@ -177,6 +177,32 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                         com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
                             com.aumakua.app.engine.ThumbnailMedia.from(item, item.sourceUrl ?: url))
                         item.thumbnail?.let { AsyncImage(it, null, Modifier.fillMaxWidth().height(180.dp)) }
+                        item.audio?.let { audio ->
+                            var audioExpanded by remember(item.id) { mutableStateOf(false) }
+                            Text(audio.artist, style = MaterialTheme.typography.titleSmall)
+                            audio.album?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            Text(stringResource(R.string.soundcloud_source_quality), style = MaterialTheme.typography.bodySmall)
+                            Box {
+                                OutlinedButton({ audioExpanded = true }, enabled = !busy) {
+                                    Text(choices[item.id]?.takeIf { it > 0 }?.let { "$it kbps" }
+                                        ?: stringResource(R.string.soundcloud_original_best))
+                                }
+                                DropdownMenu(audioExpanded, { audioExpanded = false }) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.soundcloud_original_best)) },
+                                        onClick = { choices = choices + (item.id to 0); audioExpanded = false })
+                                    audio.formats.mapNotNull { it.kbps }.filter { it >= 320 }.distinct().sortedDescending().forEach { bitrate ->
+                                        DropdownMenuItem(text = { Text("$bitrate kbps") },
+                                            onClick = { choices = choices + (item.id to bitrate); audioExpanded = false })
+                                    }
+                                }
+                            }
+                            Text(stringResource(if (audio.artworkOriginal) R.string.soundcloud_original_artwork
+                                else R.string.soundcloud_available_artwork), style = MaterialTheme.typography.bodySmall)
+                            audio.lyrics?.let { lyrics ->
+                                Text(stringResource(R.string.soundcloud_lyrics), style = MaterialTheme.typography.labelLarge)
+                                Text(lyrics, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                         if (item.isVideo) {
                             var expanded by remember(item.id) { mutableStateOf(false) }
                             val minimum = if (link?.service == ServiceLinks.Service.YOUTUBE) 360 else 1

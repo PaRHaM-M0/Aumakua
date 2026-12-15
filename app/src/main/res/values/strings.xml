@@ -425,4 +425,9 @@
     <string name="profile_reels">Reels</string>
     <string name="analytics_results">Show results (%1$d)</string>
     <string name="analytics_no_results">No posts were returned. No ranking results are available.</string>
+    <string name="soundcloud_source_quality">Only original or verified sources of at least 320 kbps. No upscaling or lower-quality fallback.</string>
+    <string name="soundcloud_original_best">Original / best ≥320 kbps</string>
+    <string name="soundcloud_original_artwork">Original-size artwork requested</string>
+    <string name="soundcloud_available_artwork">Original artwork unavailable; using the available image</string>
+    <string name="soundcloud_lyrics">Lyrics — explicitly marked in source description</string>
 </resources>

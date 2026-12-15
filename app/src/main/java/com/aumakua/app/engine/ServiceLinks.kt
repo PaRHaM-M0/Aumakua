@@ -4,10 +4,11 @@ import java.net.URI
 
 /** Only explicit supported content pages enter the external extractor; no arbitrary URLs. */
 object ServiceLinks {
-    enum class Service { YOUTUBE, X, PINTEREST, TIKTOK, THREADS }
+    enum class Service { YOUTUBE, X, PINTEREST, TIKTOK, THREADS, SOUNDCLOUD }
     data class Link(val service: Service, val url: String)
     private val pattern = Regex("https?://[^\\s<>\"']+", RegexOption.IGNORE_CASE)
     val hosts = mapOf(
+        Service.SOUNDCLOUD to setOf("soundcloud.com", "www.soundcloud.com", "m.soundcloud.com"),
         Service.YOUTUBE to setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "youtube-nocookie.com", "www.youtube-nocookie.com"),
         Service.X to setOf("x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"),
         Service.PINTEREST to setOf("pinterest.com", "www.pinterest.com", "pin.it"),
@@ -29,6 +30,9 @@ object ServiceLinks {
             ?: if (isPinterest(host)) Service.PINTEREST else return null
         val path = uri.path.orEmpty()
         val content = when (service) {
+            Service.SOUNDCLOUD -> path.matches(Regex("/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/?")) &&
+                path.trim('/').substringBefore('/') !in setOf("discover", "search", "you", "settings", "stream") &&
+                path.trim('/').substringAfter('/') !in setOf("sets", "tracks", "likes", "reposts", "albums", "popular-tracks"),
             Service.YOUTUBE -> if (host == "youtu.be") path.matches(Regex("/[A-Za-z0-9_-]{11}/?"))
                 else path.matches(Regex("/(shorts|live|embed|v)/[A-Za-z0-9_-]{11}/?")) ||
                     (path.trimEnd('/') == "/watch" && uri.rawQuery.orEmpty().split('&').any { it.matches(Regex("v=[A-Za-z0-9_-]{11}")) })

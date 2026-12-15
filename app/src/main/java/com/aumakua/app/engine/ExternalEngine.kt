@@ -51,7 +51,7 @@ object ExternalEngine {
         .addOption("--ignore-config").addOption("--no-plugin-dirs").addOption("--no-playlist")
         .addOption("--no-update").addOption("--no-cache-dir").addOption("--socket-timeout", 25)
         .addOption("--retries", 2).addOption("--fragment-retries", 2)
-        .addOption("--use-extractors", if (directPinterest) "generic" else "youtube.*,twitter.*,pinterest.*,tiktok.*")
+        .addOption("--use-extractors", if (directPinterest) "generic" else "youtube.*,twitter.*,pinterest.*,tiktok.*,soundcloud")
 
     private suspend fun execute(request: YoutubeDLRequest, progress: (Float) -> Unit = {}, transfer: Boolean = false, stats: (NativeProgress) -> Unit = {}, activity: () -> Long = { 0L }): String = coroutineScope {
         val id = UUID.randomUUID().toString() // internal only; never a URL, username or shell fragment
@@ -207,7 +207,8 @@ object ExternalEngine {
                 throw AppError.ExternalAccessBlocked("metadata-timeout")
             }
             val root = runCatching { JSONObject(text) }.getOrElse { throw AppError.ExternalAccessBlocked("invalid-extractor-json") }
-            return ExternalMetadata.parse(root).also { items ->
+            return (if (link.service == ServiceLinks.Service.SOUNDCLOUD) listOf(SoundCloudAudio.parse(root))
+                else ExternalMetadata.parse(root)).also { items ->
                 if (items.isEmpty()) throw AppError.NotFound
                 if (link.service == ServiceLinks.Service.YOUTUBE && items.any { !it.hasAudio })
                     throw AppError.ExternalAccessBlocked("no-audio-format-returned")
@@ -246,7 +247,12 @@ object ExternalEngine {
                 .addOption("--no-write-subs").addOption("--no-write-auto-subs")
                 .addOption("--output", File(directory, "media.%(ext)s").absolutePath)
             if (!directHls) req.addOption("--match-filter", "id = ${safeId(item.embeddedId ?: item.id)}")
-            if (item.isVideo) {
+            if (item.audio != null) {
+                val format = item.audio.select(edge)
+                req.addOption("--format", format.id).addOption("--embed-metadata")
+                if (item.thumbnail != null) req.addOption("--embed-thumbnail")
+                if (item.audio.lyrics != null) req.addOption("--parse-metadata", "description:" + SoundCloudAudio.LYRICS_PATTERN)
+            } else if (item.isVideo) {
                 req.addOption("--format", if (directHls) "bestvideo*+bestaudio/best" else ExternalMetadata.selector(edge, item.hasAudio))
                     .addOption("--merge-output-format", "mkv")
             }
@@ -254,7 +260,8 @@ object ExternalEngine {
                 directory.listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() + it.lastModified() }
             })
             val files = directory.listFiles().orEmpty().filter { it.isFile && it.name.startsWith("media.") &&
-                it.extension in setOf("mp4", "mkv", "webm", "mov", "jpg", "jpeg", "png", "webp", "gif") }
+                it.extension in (if (item.audio != null) setOf("mp3", "m4a", "aac", "opus", "ogg", "flac", "wav", "aiff", "aif")
+                else setOf("mp4", "mkv", "webm", "mov", "jpg", "jpeg", "png", "webp", "gif")) }
             if (files.size != 1 || files.single().length() == 0L) throw AppError.ExternalAccessBlocked("incomplete-media-output")
             files.single()
         } }

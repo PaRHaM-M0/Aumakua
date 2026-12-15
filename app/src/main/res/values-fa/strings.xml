@@ -425,4 +425,9 @@
     <string name="profile_reels">ریلز</string>
     <string name="analytics_results">نمایش نتایج (%1$d)</string>
     <string name="analytics_no_results">هیچ پستی برنگشت؛ نتیجه‌ای برای رتبه‌بندی موجود نیست.</string>
+    <string name="soundcloud_source_quality">فقط منبع اصلی یا کیفیت تأییدشدهٔ حداقل ۳۲۰ کیلوبیت؛ بدون تبدیل صوری یا جایگزین کم‌کیفیت.</string>
+    <string name="soundcloud_original_best">اصلی / بهترین کیفیت حداقل ۳۲۰</string>
+    <string name="soundcloud_original_artwork">کاور با اندازهٔ اصلی درخواست می‌شود</string>
+    <string name="soundcloud_available_artwork">کاور اصلی در دسترس نیست؛ تصویر موجود استفاده می‌شود</string>
+    <string name="soundcloud_lyrics">متن آهنگ — مشخص‌شده در توضیحات منبع</string>
 </resources>

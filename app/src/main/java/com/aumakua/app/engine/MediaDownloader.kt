@@ -146,6 +146,14 @@ class MediaDownloader(private val context: Context) {
     }
 
     fun mimeFor(name: String): String = when {
+        name.endsWith(".mp3", true) -> "audio/mpeg"
+        name.endsWith(".flac", true) -> "audio/flac"
+        name.endsWith(".wav", true) -> "audio/wav"
+        name.endsWith(".m4a", true) -> "audio/mp4"
+        name.endsWith(".opus", true) || name.endsWith(".ogg", true) -> "audio/ogg"
+        name.endsWith(".aac", true) -> "audio/aac"
+        name.endsWith(".aiff", true) || name.endsWith(".aif", true) -> "audio/aiff"
+
         name.endsWith(".jpg", true) || name.endsWith(".jpeg", true) -> "image/jpeg"
         name.endsWith(".png", true) -> "image/png"
         name.endsWith(".webp", true) -> "image/webp"

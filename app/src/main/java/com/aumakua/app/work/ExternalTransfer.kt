@@ -107,6 +107,7 @@ object ExternalTransfer {
                     }
                     try { transfer.await() } finally { sampler.cancelAndJoin() }
                 }
+                if (item.audio != null) validateAudio(file, item.audio.select(choice(item)))
                 if (item.isVideo) validateTracks(file, requireAudio = item.hasAudio || link.service == ServiceLinks.Service.YOUTUBE)
                 marker.writeText(JSONObject().put("name", file.name).put("size", file.length()).toString())
                 completedBytes += file.length()
@@ -188,6 +189,25 @@ object ExternalTransfer {
                 if (success || currentAttempt() && dao.getById(taskId)?.state == "CANCELED") staging.parentFile?.deleteRecursively()
             }
         }
+    }
+
+    /** Validate delivered audio before publication; no 128→320 re-encoding option exists. */
+    fun validateAudio(file: File, selected: SoundCloudFormat) {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.absolutePath)
+            val tracks = (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }
+            val audio = tracks.filter { it.getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/") }
+            if (audio.size != 1 || tracks.any {
+                    val type = it.getString(MediaFormat.KEY_MIME).orEmpty()
+                    !type.startsWith("audio/") && type !in setOf("video/jpeg", "image/jpeg", "image/png")
+                }) throw AppError.ExternalAccessBlocked("soundcloud-invalid-audio-output")
+            val format = audio.single()
+            val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
+            val lossless = selected.original && selected.lossless && mime in setOf("audio/flac", "audio/raw")
+            val bitrate = if (format.containsKey(MediaFormat.KEY_BIT_RATE)) format.getInteger(MediaFormat.KEY_BIT_RATE) else 0
+            if (!lossless && bitrate < 319_000) throw AppError.ExternalAccessBlocked("soundcloud-output-bitrate-not-verified-320")
+        } finally { extractor.release() }
     }
 
     /** Inspect actual output tracks, not just extension or a successful subprocess exit. */
