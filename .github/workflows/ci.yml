@@ -330,6 +330,12 @@ jobs:
               allowed = [line.strip()[:500] for line in path.read_text(errors='replace').splitlines()
                          if any(token in line for token in ('All seven observed pins', 'Story pin ', 'RSS output is not an image', 'Blue board must', 'Every Blue board attachment', 'No repeated image bytes'))]
               if allowed: print('::notice title=Beta31 image-board assertion::'+json.dumps({'suite':path.parts[1],'assertions':allowed[:4]}))
+              text = path.read_text(errors='replace')
+              for marker in ('Error in serverWaitQueuesInstagramWorkWithoutTouchingItsStagedFiles', 'Error in installedQuickJsExecutesModernJavaScript'):
+                  offset = text.find(marker)
+                  if offset >= 0:
+                      excerpt = re.sub(r'https?://\S+', '[URL]', text[offset:offset + 2400])
+                      print('::notice title=Offline device failure::'+json.dumps({'suite':path.parts[1],'detail':excerpt}))
           PYBETA31
       - name: Inspect bounded repeat progress
         if: ${{ inputs.inspect_device_repeat }}
