@@ -85,6 +85,7 @@ fun BrowserScreen(
     LaunchedEffect(profile?.username, profile?.followerCount) {
         profile?.let { container.favorites.updateMetadata(it.username, it.followerCount) }
     }
+    var groupZip by androidx.compose.runtime.saveable.rememberSaveable(username) { mutableStateOf(true) }
     var posts by retained::posts
     var highlights by retained::highlights
     var collections by retained::collections
@@ -388,7 +389,7 @@ fun BrowserScreen(
                 Button(onClick = {
                     scope.launch {
                         busy = true
-                        try { DownloadLauncher.launchProfileArchive(container, username); onDownloads() }
+                        try { DownloadLauncher.launchProfileArchive(container, username, groupZip); onDownloads() }
                         catch (e: Exception) { error = AppError.fromThrowable(e) }
                         finally { busy = false }
                     }
@@ -469,7 +470,8 @@ fun BrowserScreen(
                     onZip = { download(posts.filterIndexed { i, _ -> selected.isEmpty() || i in selected }, true) },
                     onFiles = { download(posts.filterIndexed { i, _ -> selected.isEmpty() || i in selected }, false) },
                     onSelectAll = { selected = posts.indices.toSet() }, onClear = { selected = emptySet() },
-                    hasSelection = selected.isNotEmpty(), enabled = posts.isNotEmpty() && !busy)
+                    hasSelection = selected.isNotEmpty(), enabled = posts.isNotEmpty() && !busy,
+                    zipMode = groupZip, onModeChange = { groupZip = it })
 
                 }
 

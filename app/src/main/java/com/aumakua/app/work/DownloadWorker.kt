@@ -64,7 +64,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 }
                 value is JSONObject && value.has("profile_archive") ->
                     ProfileArchiveTransfer.run(this@DownloadWorker, container, taskId,
-                        value.getString("profile_archive"), quality, ::currentAttempt)
+                        value.getString("profile_archive"), quality, ::currentAttempt, value.optBoolean("zip", true))
                 value is JSONObject && value.has("external_url") ->
                     ExternalTransfer.run(this@DownloadWorker, container, taskId, value, ::currentAttempt)
                 value is JSONObject && value.has("batch_url") && ServiceLinks.parse(value.getString("batch_url")) != null ->

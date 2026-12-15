@@ -19,7 +19,7 @@ import java.io.File
  * The scan is complete only after a real terminal cursor, never after an arbitrary page cap. */
 object ProfileArchiveTransfer {
     suspend fun run(worker: CoroutineWorker, container: AppContainer, taskId: Long, username: String,
-                    quality: SettingsRepository.Quality, currentAttempt: () -> Boolean) {
+                    quality: SettingsRepository.Quality, currentAttempt: () -> Boolean, zip: Boolean = true) {
         val dao = container.db.downloadDao()
         val task = dao.getById(taskId) ?: return
         val nid = (taskId % 1_000_000).toInt() + 1_000_000
@@ -71,6 +71,12 @@ object ProfileArchiveTransfer {
         if (posts.isEmpty()) throw AppError.NotFound
         // One complete profile request is one ZIP, never silently split into parts.
         check()
-        InstagramTransfer.run(worker, container, taskId, posts, DownloadWorker.MODE_ZIP, quality, currentAttempt)
+        if (zip) InstagramTransfer.run(worker, container, taskId, posts, DownloadWorker.MODE_ZIP, quality, currentAttempt)
+        else {
+            var units = DownloadLauncher.isolateFiles(container, taskId, posts, quality, true)
+            units = units.map { if (it.items.isEmpty()) container.sessionApi.resolveBrowserPost(it) else it }
+            units = DownloadLauncher.isolateFiles(container, taskId, units, quality, true)
+            InstagramTransfer.run(worker, container, taskId, units, DownloadWorker.MODE_FILES, quality, currentAttempt)
+        }
     }
 }

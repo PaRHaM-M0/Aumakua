@@ -15,10 +15,12 @@ import com.aumakua.app.R
 /** One measured row: download actions share remaining width; selection never overlays them. */
 @Composable
 fun MediaDownloadActions(onZip: () -> Unit, onFiles: () -> Unit, onSelectAll: () -> Unit,
-                         onClear: () -> Unit, hasSelection: Boolean, enabled: Boolean = true) {
-    var zip by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+                         onClear: () -> Unit, hasSelection: Boolean, enabled: Boolean = true,
+                         zipMode: Boolean? = null, onModeChange: ((Boolean) -> Unit)? = null) {
+    var localZip by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        DownloadModeControl(zip, { zip = it }, enabled)
+        val zip = zipMode ?: localZip
+        DownloadModeControl(zip, { localZip = it; onModeChange?.invoke(it) }, enabled)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(Modifier.fillMaxWidth().testTag("media-download-actions"), horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

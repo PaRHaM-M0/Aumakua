@@ -28,19 +28,19 @@ object DownloadLauncher {
         val notify: Boolean,
     )
 
-    suspend fun launchProfileArchive(container: AppContainer, username: String): Long {
+    suspend fun launchProfileArchive(container: AppContainer, username: String, zip: Boolean = true): Long {
         require(com.aumakua.app.engine.LinkParser.looksLikeUsername(username) == username)
         val payload = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             com.aumakua.app.engine.DownloadPayloads.save(java.io.File(container.appContext.filesDir, "download_payloads"),
-                org.json.JSONObject().put("profile_archive", username).toString())
+                org.json.JSONObject().put("profile_archive", username).put("zip", zip).toString())
         }
         val id = container.db.downloadDao().insert(DownloadTaskEntity(
             title = container.appContext.getString(com.aumakua.app.R.string.profile_archive_scan, username),
             source = "https://www.instagram.com/$username/", kind = "PROFILE_SCAN", state = "QUEUED",
             progress = 0, totalItems = 0, doneItems = 0, errorKey = null, errorDetail = null,
             outputPath = null, createdAt = System.currentTimeMillis(), finishedAt = null,
-            payload = payload, mode = DownloadWorker.MODE_ZIP))
-        enqueue(container.appContext, id, DownloadWorker.MODE_ZIP, container.settings.defaultQuality, true)
+            payload = payload, mode = if (zip) DownloadWorker.MODE_ZIP else DownloadWorker.MODE_FILES))
+        enqueue(container.appContext, id, if (zip) DownloadWorker.MODE_ZIP else DownloadWorker.MODE_FILES, container.settings.defaultQuality, true)
         return id
     }
 
