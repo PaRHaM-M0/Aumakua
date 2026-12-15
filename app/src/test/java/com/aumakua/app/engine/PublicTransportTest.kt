@@ -192,4 +192,20 @@ class PublicTransportTest {
             assertNull(request.getHeader("Cookie"))
         }
     }
+    @Test fun `deferred guest first page uses retained opaque identity without legacy hash`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""<script>{"xig_user_by_username":{"pk":"123","id":"opaque-deferred","username":"sample","is_private":false}}</script>"""))
+            server.enqueue(MockResponse().setBody("""{"data":{"node":{"polaris_ordered_timeline_connection":{"edges":[{"node":{"code":"ABC","display_url":"https://cdn.example/cover.jpg"}}],"page_info":{"has_next_page":false}}}}}"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
+            assertEquals("123", client.profileMetadata("sample").id)
+            assertEquals("ABC", client.feed("123", null).getJSONArray("items").getJSONObject(0).getString("code"))
+            server.takeRequest()
+            val request = server.takeRequest()
+            assertEquals("/api/graphql", request.path)
+            assertTrue(java.net.URLDecoder.decode(request.body.readUtf8(), "UTF-8").contains("opaque-deferred"))
+        }
+    }
+
 }

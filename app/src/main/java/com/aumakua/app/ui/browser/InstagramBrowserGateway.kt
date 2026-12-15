@@ -18,7 +18,8 @@ import kotlin.coroutines.resumeWithException
 
 /** Account GraphQL stays in Chromium, the same cookie store/UA used for official login.
  * No JS bridge, cookie/token export, story-viewer navigation, or fallback after a refusal.
- * All calls are serialized. A transient browser is destroyed even on timeout/logout/cancel.
+ * All calls are serialized. A verified same-account/same-surface browser may be reused
+ * for two minutes; refusals/timeouts/cancellation and logout discard it.
  */
 class InstagramBrowserGateway(private val context: Context, private val session: SessionStore,
     private val createView: (Context) -> WebView = { WebView(it) },

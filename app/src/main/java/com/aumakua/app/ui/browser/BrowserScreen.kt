@@ -147,22 +147,9 @@ fun BrowserScreen(
                             if (kind == "posts" && !p.privacyKnown) throw AppError.PublicAccessBlocked("privacy-not-confirmed")
                             if (kind == "posts") {
                                 val cursor = if (append) id else null
-                                val gathered = mutableListOf<PostInfo>()
-                                val cursors = mutableSetOf<String>()
-                                var next = cursor
-                                do {
-                                    val chunk = container.sessionApi.profilePostsPage(p, next)
-                                    gathered += chunk.posts
-                                    withContext(Dispatchers.Main) {
-                                        posts = (if (append) posts + chunk.posts else gathered.toList())
-                                            .distinctBy { it.mediaId ?: it.permalink }
-                                        nextPostsCursor = chunk.nextCursor
-                                    }
-                                    next = chunk.nextCursor
-                                    if (next != null && (!cursors.add(next) || chunk.posts.isEmpty()))
-                                        throw AppError.PublicAccessBlocked("profile-browser-pagination-stalled")
-                                } while (next != null && gathered.size < 100)
-                                val page = SessionApi.ProfilePostsPage(gathered, next)
+                                // One visible page per action; do not crawl 100 posts before
+                                // enabling the tiles or issuing another account browser request.
+                                val page = container.sessionApi.profilePostsPage(p, cursor)
                                 withContext(Dispatchers.Main) {
                                     if (page.nextCursor != null && !visitedPostCursors.add(page.nextCursor))
                                         throw AppError.PublicAccessBlocked("profile-browser-cursor-repeated")

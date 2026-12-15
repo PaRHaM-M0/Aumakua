@@ -342,7 +342,6 @@ fun SettingsScreen(
                 .padding(bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            HiddenProfilesCard(container)
             // ---------- Appearance ----------
             SectionCard(stringResource(R.string.settings_section_appearance)) {
                 SettingChoice(
@@ -534,6 +533,8 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            HiddenProfilesCard(container)
 
             // ---------- Updates ----------
             SectionCard(stringResource(R.string.settings_update)) {
