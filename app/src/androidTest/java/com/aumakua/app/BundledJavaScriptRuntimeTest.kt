@@ -15,7 +15,7 @@ class BundledJavaScriptRuntimeTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         // Match production initialization and the wrapper's native library environment.
         // Running the binary before package extraction can fail for reasons unrelated to JS.
-        com.aumakua.app.engine.ExternalEngine.engineVersion(context)
+        com.aumakua.app.engine.ExternalEngine.runtimeVersion(context)
         val runtime = File(context.applicationInfo.nativeLibraryDir, "libqjs.so")
         assertTrue("QuickJS must be APK-installed and executable", runtime.canExecute())
         val script = File.createTempFile("runtime-", ".js", context.cacheDir)
