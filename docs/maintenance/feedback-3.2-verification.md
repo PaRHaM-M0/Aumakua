@@ -28,7 +28,8 @@ Run `49681743301`, public-diagnostics job `153032598955`:
 - Both normal landing pages returned 200; both BoardResource calls returned 403 in the first probe. That first probe did not yet match app cookie/bootstrap headers. The updated probe does and needs separate evaluation.
 - The Persian slug was a definite app-side redirect-validation defect, not an invalid user link.
 - Updated bootstrap-matching probe run `49684541636` successfully identified both exact boards. Persian board: id 753579018839395846, 10 pins, zero sections. Second board: id 753579018837966521, 500 pins, five sections: boots 16, henna 6, face 14, hair 21, nails 64. Normal public cookies and the actual served app version were sufficient for metadata/section listing; no login or challenge workaround was used.
-- Full board/section pagination and media quality on those live targets remain unproven; the next diagnostic counts each feed and checks served image dimensions without printing CDN URLs.
+- Full-pagination probe run `49684740609` enumerated all 10 unique pins of the Persian board in one BoardFeed page; six entries had a served image rendition of at least one megapixel. This is enumeration/dimension evidence, not transferred-file validation.
+- The 500-pin board still returned HTTP 403 at BoardFeed. Its metadata and five section identities are verified, but full collection enumeration, section pin pagination and media quality remain unproven. The probe stops on refusal; diagnostic job success is not provider acceptance.
 
 ## Verification performed
 
@@ -37,7 +38,7 @@ Run `49681743301`, public-diagnostics job `153032598955`:
 - Source `3cce14d`, run `49682849260`: unit-test job, arm64 debug APK build, native audit step, and instrumented APK build succeeded. Native audit step success alone is NOT proof that all third-party libraries support 16 KB pages.
 - Both API 29 and API 33 strict device jobs FAILED. Annotations show live YouTube failures (verification on API 29, rate limit on API 33) and the required real post-list/cover-decode gate failed or was missing. These are not waived or replaced with fixture success.
 - Artifact retrieval through `gh run download` failed with network EOF; no downloaded visual screenshot validation is claimed.
-- Source `a54ea5a` adds independent section-cursor and missing-advertised-section regression coverage. Run `49684545782` is the follow-up ordinary CI; run `49684541636` is the updated exact-link diagnostic. Their results must be checked before claiming they passed. Ordinary CI is NOT equivalent to strict external/profile live acceptance.
+- Source `a54ea5a` adds independent section-cursor and missing-advertised-section regression coverage. Run `49684545782` is the follow-up ordinary CI; run `49684541636` is the updated exact-link diagnostic. Both `a54ea5a` run `49684545782` and `b58ceee` PR run `49684756083` subsequently passed the unit/build jobs. Their device jobs were still in progress at this documentation checkpoint. Ordinary CI is NOT equivalent to strict external/profile live acceptance.
 
 ## Still unfinished
 
