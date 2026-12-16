@@ -44,8 +44,16 @@ object ServiceLinks {
             Service.THREADS -> path.matches(Regex("/(?:@[^/]+/post|t)/[A-Za-z0-9_-]+/?"))
         }
         if (!content) return null
+        // Keep only parameters that select content or grant explicit track access.
+        // Share/analytics parameters never survive normalization or deduplication.
+        val keep = when (service) {
+            Service.YOUTUBE -> setOf("v")
+            Service.SOUNDCLOUD -> setOf("secret_token")
+            else -> emptySet()
+        }
+        val query = uri.rawQuery.orEmpty().split('&').filter { it.substringBefore('=') in keep }.joinToString("&")
         return Link(service, URI("https", null, host, -1, uri.path, null, null).toASCIIString() +
-            (uri.rawQuery?.let { "?$it" } ?: ""))
+            if (query.isNotEmpty()) "?$query" else "")
     }
     private fun pinterestBoardPath(path: String): Boolean {
         val parts = path.trim('/').split('/')

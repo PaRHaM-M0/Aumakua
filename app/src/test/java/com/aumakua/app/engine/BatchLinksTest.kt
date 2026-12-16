@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BatchLinksTest {
+    @Test fun `extract three reels from named multiline share text`() {
+        val parsed = BatchLinks.parse("""Steve 🫧
+https://www.instagram.com/reel/Dfz1UrMCwbd/?utm_source=ig_web_copy_link&avpt=NTc4MTIwNjQ2YQ==
+https://www.instagram.com/reel/DghqQFxNE7q/?utm_source=ig_web_copy_link&cnvx=NTc4MTIwNjQ2YQ==
+https://www.instagram.com/reel/Dd9gW5EwSN0/?jplx=MWRtaXFicGlxZmJxMQ==""")
+        assertEquals(3, parsed.urls.size)
+        assertTrue(parsed.invalid.isEmpty())
+        assertTrue(parsed.urls.all { '?' !in it })
+    }
+    @Test fun `external share tracking is not part of media identity`() {
+        assertEquals(ServiceLinks.parse("https://pin.it/66SqBdVxY"), ServiceLinks.parse("https://pin.it/66SqBdVxY?utm_source=share"))
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", ServiceLinks.parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=tracker&utm_source=share")!!.url)
+    }
+
     @Test fun `200 and more links are preserved without truncation`() {
         val urls = (1..240).map { "https://www.instagram.com/p/Test$it/" }
         val input = BatchLinks.parse(urls.joinToString("\n"))

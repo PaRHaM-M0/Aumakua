@@ -1,6 +1,7 @@
 package com.aumakua.app.ui.monitor
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -83,22 +84,36 @@ class AnalyticsViewModel : ViewModel() {
 }
 
 @Composable
-internal fun AnalyticsCard(onPreview: (String) -> Unit = {}) {
+internal fun AnalyticsCard(container: com.aumakua.app.di.AppContainer, onPreview: (String) -> Unit = {}) {
     val vm: AnalyticsViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     var input by remember { mutableStateOf(state.username) }
+    var chooseFavorite by remember { mutableStateOf(false) }
+    if (chooseFavorite) com.aumakua.app.ui.components.FavoriteProfilePicker(container.favorites,
+        { chooseFavorite = false }, { input = it.username; chooseFavorite = false })
+    val ranked = remember(state.results) { state.results.sortedByDescending { it.likeCount ?: -1L } }
     var showResults by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (showResults) AlertDialog(onDismissRequest = { showResults = false },
         title = { Text(stringResource(R.string.analytics_results, state.results.size)) },
         text = {
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(state.results.size, key = { state.results[it].permalink }) { index ->
-                    val post = state.results[index]
-                    OutlinedButton(onClick = { showResults = false; onPreview(post.permalink) }, Modifier.fillMaxWidth()) {
-                        AsyncImage(post.thumbUrl, null, Modifier.size(48.dp))
-                        Text(post.caption?.take(100) ?: post.shortcode.orEmpty(), Modifier.weight(1f).padding(start = 8.dp),
-                            maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(ranked.size, key = { ranked[it].permalink }) { index ->
+                    val post = ranked[index]
+                    Card(onClick = { showResults = false; onPreview(post.permalink) }) {
+                        Column {
+                            Box {
+                                AsyncImage(post.thumbUrl, null, Modifier.fillMaxWidth().aspectRatio(1f),
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                                Surface(Modifier.padding(4.dp), shape = androidx.compose.foundation.shape.CircleShape) {
+                                    Text("#${index + 1}", Modifier.padding(horizontal = 5.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            Text("♥ " + (post.likeCount?.let { java.text.NumberFormat.getIntegerInstance().format(it) } ?: "—"),
+                                Modifier.padding(6.dp), style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
@@ -108,7 +123,10 @@ internal fun AnalyticsCard(onPreview: (String) -> Unit = {}) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.analytics_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.analytics_note), style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(input, { input = it }, enabled = !state.busy, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(input, { input = it }, enabled = !state.busy, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                trailingIcon = { IconButton({ chooseFavorite = true }, enabled = !state.busy) {
+                    Icon(androidx.compose.material.icons.Icons.Default.Star, stringResource(R.string.favorites_title))
+                } })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ vm.start(input) }, enabled = !state.busy && LinkParser.profileUsername(input) != null) { Text(stringResource(R.string.analytics_start)) }
                 if (state.busy) TextButton({ vm.stop() }) { Text(stringResource(R.string.analytics_stop)) }

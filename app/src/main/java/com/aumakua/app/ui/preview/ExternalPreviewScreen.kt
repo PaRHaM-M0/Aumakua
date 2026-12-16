@@ -111,6 +111,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
             modifier = Modifier.fillMaxSize().testTag("external-media-grid"), contentPadding = padding,
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (activeLink?.let(ServiceLinks::isPinterestBoard) == true) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = rssPhotos, onClick = { rssPhotos = true }, enabled = !busy,
                         label = { Text(stringResource(R.string.pinterest_rss_mode)) })
@@ -118,6 +119,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                         label = { Text(stringResource(R.string.pinterest_full_mode)) })
                 }
                 if (rssPhotos) Text(stringResource(R.string.pinterest_rss_warning), style = MaterialTheme.typography.bodySmall)
+                }
             }
             if (media.firstOrNull()?.unavailableSources?.isNotEmpty() == true) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(stringResource(R.string.pinterest_unavailable_references,
@@ -133,6 +135,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                 }
             }
             error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(when (e) {
                     is AppError.ExternalAccessBlocked -> (if (e.stage.startsWith("pinterest-board-item-unavailable") ||
                         e.stage.startsWith("pinterest-board-incomplete")) stringResource(R.string.pinterest_board_not_complete)
@@ -142,6 +145,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
                     else -> errorMessage(e)
                 }, color = MaterialTheme.colorScheme.error)
                 com.aumakua.app.ui.components.ReloadButton(busy, { ExternalEngine.invalidateMetadata(); retry++ })
+                }
             } }
             if (media.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {

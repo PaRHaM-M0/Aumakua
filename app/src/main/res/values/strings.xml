@@ -187,7 +187,7 @@
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_calendar">Calendar</string>
-    <string name="settings_calendar_jalali">Jalali (Solar Hijri)</string>
+    <string name="settings_calendar_jalali">Jalali</string>
     <string name="settings_calendar_gregorian">Gregorian</string>
     <string name="settings_timezone">Time zone</string>
     <string name="settings_timezone_system">Device time zone (%1$s)</string>
@@ -261,7 +261,7 @@
     <string name="watch_username">Username changes</string>
     <string name="watch_privacy">Public / private changes</string>
     <string name="watch_stories">Stories</string>
-    <string name="watch_posts">Posts &amp; reels</string>
+    <string name="watch_posts">Posts</string>
     <string name="watch_highlights">Highlights</string>
     <string name="watch_notes_explanation">Only Notes visible to your signed-in account in Direct can be checked. This cannot reveal Notes outside their permitted audience.</string>
     <string name="saved_collections">Saved collections</string>

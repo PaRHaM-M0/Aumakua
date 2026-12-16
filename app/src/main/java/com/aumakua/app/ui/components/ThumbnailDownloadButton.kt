@@ -47,7 +47,7 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
     val brush = androidx.compose.ui.graphics.Brush.sweepGradient(
         *capsuleProgressStops(start, progress, outline, color).toTypedArray())
     OutlinedButton(shape = CircleShape, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, brush),
+        border = androidx.compose.foundation.BorderStroke(if (borderAlpha > .01f) 2.dp else 1.dp, brush),
         modifier = modifier.heightIn(min = 32.dp).testTag("download-thumbnail")
         .semantics {
             if (active) progressBarRangeInfo = if (indeterminate) ProgressBarRangeInfo.Indeterminate
@@ -84,7 +84,7 @@ internal fun downloadBorderAlpha(active: Boolean, completed: Boolean, token: Any
         completedBorder = completed
         if (completed) { kotlinx.coroutines.delay(5_000); completedBorder = false }
     }
-    return animateFloatAsState(if (active || completedBorder) 1f else 0f, tween(350), label = "thumbnail-completion-fade")
+    return animateFloatAsState(if (active || completedBorder) 1f else 0f, tween(if (active || completedBorder) 180 else 1500), label = "thumbnail-completion-fade")
 }
 
 /** Hard gradient boundaries preserve the normal outline outside the progress arc. */

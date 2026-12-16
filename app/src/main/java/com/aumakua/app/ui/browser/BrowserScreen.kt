@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.aumakua.app.R
 import com.aumakua.app.core.AppError
@@ -398,12 +399,13 @@ fun BrowserScreen(
             if (username != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("posts" to R.string.watch_posts, "reels" to R.string.profile_reels, "stories" to R.string.watch_stories,
                         "highlights" to R.string.watch_highlights).forEach { (key, label) ->
                         FilterChip(modifier = Modifier.weight(1f).testTag("profile-category-$key"), selected = tab == key, onClick = { fetch(key) }, enabled = !busy,
                             label = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Text(stringResource(label), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(stringResource(label), maxLines = 1, style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Clip)
                             } })
                     }
                 }

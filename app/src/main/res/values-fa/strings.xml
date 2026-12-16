@@ -187,7 +187,7 @@
     <string name="settings_theme_light">روشن</string>
     <string name="settings_theme_dark">تیره</string>
     <string name="settings_calendar">تقویم</string>
-    <string name="settings_calendar_jalali">شمسی</string>
+    <string name="settings_calendar_jalali">جلالی</string>
     <string name="settings_calendar_gregorian">میلادی</string>
     <string name="settings_timezone">منطقهٔ زمانی</string>
     <string name="settings_timezone_system">منطقهٔ زمانی دستگاه (%1$s)</string>
@@ -261,7 +261,7 @@
     <string name="watch_username">تغییرات یوزرنیم</string>
     <string name="watch_privacy">تغییر وضعیت عمومی / خصوصی</string>
     <string name="watch_stories">استوری‌ها</string>
-    <string name="watch_posts">پست و ریل</string>
+    <string name="watch_posts">پست‌ها</string>
     <string name="watch_highlights">هایلایت</string>
     <string name="watch_notes_explanation">فقط نوت‌هایی پایش می‌شوند که حساب واردشدهٔ شما اجازهٔ دیدن آن‌ها را در دایرکت دارد؛ نوت خارج از مخاطبان مجاز قابل کشف نیست.</string>
     <string name="saved_collections">کالکشن‌های ذخیره‌شده</string>

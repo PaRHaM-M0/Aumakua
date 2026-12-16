@@ -303,34 +303,10 @@ fun MonitorScreen(
         }
     }
 
-    if (chooseFavorite) {
-        AlertDialog(onDismissRequest = { chooseFavorite = false }, title = { Text(stringResource(R.string.favorites_title)) },
-            text = {
-                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (favorites.isEmpty()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-                        Text(stringResource(R.string.favorites_empty))
-                    }
-                    items(favorites.size, key = { favorites[it].username }) { index ->
-                        val favorite = favorites[index]
-                        Card(onClick = {
-                            addText = favorite.username; configuring = false; chooseFavorite = false
-                            vm.searchResult.value = null
-                        }) {
-                            Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                AsyncImage(favorite.avatar, null, Modifier.fillMaxWidth().aspectRatio(1f),
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                                Text("@${favorite.username}", maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    }
-                }
-            }, confirmButton = { TextButton(onClick = { chooseFavorite = false }) { Text(stringResource(R.string.close)) } })
-    }
+    if (chooseFavorite) com.aumakua.app.ui.components.FavoriteProfilePicker(container.favorites,
+        onDismiss = { chooseFavorite = false }, onPick = { favorite ->
+            addText = favorite.username; configuring = false; chooseFavorite = false; vm.searchResult.value = null
+        })
     if (showAdd) {
         AlertDialog(
             onDismissRequest = { showAdd = false },
@@ -473,7 +449,7 @@ fun MonitorScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { AnalyticsCard(onPreview) }
+            item { AnalyticsCard(container, onPreview) }
             item {
                 OutlinedButton(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Add, null)

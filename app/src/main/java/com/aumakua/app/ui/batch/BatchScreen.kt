@@ -105,11 +105,18 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = text, onValueChange = { text = BatchLinks.separateLinks(it) },
+                    OutlinedTextField(value = text, onValueChange = { text = it },
                         modifier = Modifier.fillMaxWidth().testTag("batch-editor"),
                         label = { Text(stringResource(R.string.batch_links)) }, enabled = !state.busy && !queuing,
                         minLines = 4, maxLines = 10)
                     Text(stringResource(R.string.batch_count, parsed.urls.size, parsed.duplicates))
+                    parsed.urls.forEachIndexed { index, link ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("${index + 1}.", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium)
+                            Text(link, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if (parsed.invalid.isNotEmpty()) Text(stringResource(R.string.batch_invalid, parsed.invalid.size),
                         color = MaterialTheme.colorScheme.error)
                     Button(modifier = Modifier.fillMaxWidth().testTag("batch-start"),

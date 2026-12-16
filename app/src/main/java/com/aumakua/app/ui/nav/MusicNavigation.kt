@@ -43,11 +43,9 @@ internal fun MusicNavigation(tabs: List<Tab>, current: String?, backdrop: Graphi
                 Row(Modifier.fillMaxWidth().selectableGroup().padding(4.dp)) {
                     tabs.filter { it.route != "settings" }.forEach { tab ->
                         val selected = tab.route == current
-                        val fill by animateColorAsState(if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.58f)
-                            else Color.Transparent, tween(180), label = "tab selection")
                         val ink by animateColorAsState(if (selected) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant, tween(180), label = "tab ink")
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(32.dp)).background(fill)
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(32.dp))
                             .selectable(selected, role = Role.Tab, onClick = { onSelect(tab) })
                             .testTag("tab-${tab.route}").heightIn(min = 56.dp).padding(horizontal = 2.dp, vertical = 7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {

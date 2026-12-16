@@ -451,8 +451,14 @@ fun SettingsScreen(
                         }
                     }
                 }
-                Text(stringResource(R.string.storage_explanation), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                var storageDetails by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                TextButton({ storageDetails = !storageDetails }, Modifier.align(Alignment.End)) {
+                    Text(if (storageDetails) "⌃" else "⌄", style = MaterialTheme.typography.titleMedium)
+                }
+                androidx.compose.animation.AnimatedVisibility(storageDetails) {
+                    Text(stringResource(R.string.storage_explanation), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 TextButton(enabled = !storageBusy, onClick = {
                     storageBusy = true
                     scope.launch {
@@ -536,8 +542,38 @@ fun SettingsScreen(
 
             HiddenProfilesCard(container)
 
+            // ---------- Privacy ----------
+            SectionCard(stringResource(R.string.settings_privacy)) {
+                Text(
+                    stringResource(R.string.settings_privacy_text),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = { confirmClearArchive = true }) {
+                    Text(
+                        stringResource(R.string.settings_clear_archive),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+
             // ---------- Updates ----------
-            SectionCard(stringResource(R.string.settings_update)) {
+            SectionCard(stringResource(R.string.settings_about)) {
+                Text(
+                    "Aumakua · com.aumakua.app · GPL-3.0-only",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    stringResource(
+                        R.string.settings_version,
+                        BuildConfig.VERSION_NAME,
+                        BuildConfig.VERSION_CODE,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                com.aumakua.app.ui.components.LegalNotices()
+
                 Text(
                     stringResource(
                         R.string.settings_version,
@@ -631,38 +667,6 @@ fun SettingsScreen(
                 }
             }
 
-            // ---------- Privacy ----------
-            SectionCard(stringResource(R.string.settings_privacy)) {
-                Text(
-                    stringResource(R.string.settings_privacy_text),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { confirmClearArchive = true }) {
-                    Text(
-                        stringResource(R.string.settings_clear_archive),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-
-            // ---------- About ----------
-            SectionCard(stringResource(R.string.settings_about)) {
-                Text(
-                    "Aumakua · com.aumakua.app · GPL-3.0-only",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    stringResource(
-                        R.string.settings_version,
-                        BuildConfig.VERSION_NAME,
-                        BuildConfig.VERSION_CODE,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                com.aumakua.app.ui.components.LegalNotices()
-            }
 
             Spacer(Modifier.height(32.dp))
         }
