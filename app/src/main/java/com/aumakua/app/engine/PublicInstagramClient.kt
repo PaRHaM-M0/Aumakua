@@ -443,10 +443,14 @@ class PublicInstagramClient(
         require(userId.matches(Regex("[0-9]+")))
         require(LinkParser.looksLikeUsername(username) == username)
         referer = "$web/$username/"
+        if (account == null && context.isBlank()) prepare("/$username/")
         val variables = JSONObject().put("data", JSONObject().put("target_user_id", userId)
-            .put("include_feed_video", true).put("page_size", 100))
-            .put("after", cursor ?: JSONObject.NULL).put("first", 100)
-        val root = graph("7845543455542541", "PolarisProfileReelsTabContentQuery_connection", variables, webApi = true)
+            .put("include_feed_video", true).put("page_size", 12))
+        if (cursor != null) variables.put("after", cursor).put("before", JSONObject.NULL)
+            .put("first", 12).put("last", JSONObject.NULL)
+        // Instaloader's Reels NodeIterator uses doc_id_graphql_query web_api=False:
+        // /graphql/query, not the profile-feed /api/graphql transport.
+        val root = graph("7845543455542541", "PolarisProfileReelsTabContentQuery_connection", variables, webApi = false)
         val connection = root.optJSONObject("data")?.optJSONObject("xdt_api__v1__clips__user__connection_v2")
             ?: throw AppError.PublicAccessBlocked("reels-connection-missing")
         val edges = connection.optJSONArray("edges") ?: throw AppError.PublicAccessBlocked("reels-edges-missing")

@@ -34,7 +34,8 @@ fun GlassBackdrop(
     var origin by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current.density
-    val effect = remember(size, density) { glassEffect(size, density) }
+    val liquid = LocalLiquidGlass.current
+    val effect = remember(size, density, liquid) { if (liquid) glassEffect(size, density) else null }
     val shape = RoundedCornerShape(40.dp)
     Box(modifier.clip(shape).onGloballyPositioned { origin = it.positionInRoot(); size = it.size }) {
         Box(Modifier.matchParentSize()
@@ -45,7 +46,9 @@ fun GlassBackdrop(
             })
         val dark = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() < 0.2f
         val tint = androidx.compose.material3.MaterialTheme.colorScheme.surface
-        Box(Modifier.matchParentSize().background(tint.copy(alpha = if (dark) 0.42f else 0.32f))
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(if (dark) listOf(
+            Color(0xFF15202E).copy(alpha = .48f), tint.copy(alpha = .38f), Color.Black.copy(alpha = .42f))
+            else listOf(Color.White.copy(alpha = .48f), Color(0xFFE5F2FF).copy(alpha = .18f), Color.White.copy(alpha = .30f))))
             .border(0.5.dp, Brush.verticalGradient(listOf(
                 Color.White.copy(alpha = if (dark) 0.30f else 0.86f),
                 if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f),
@@ -63,7 +66,7 @@ fun GlassBackdrop(
 
 private fun glassEffect(size: IntSize, density: Float): RenderEffect? {
     if (Build.VERSION.SDK_INT < 31 || size.width == 0 || size.height == 0) return null
-    val blur = android.graphics.RenderEffect.createBlurEffect(8f * density, 8f * density, android.graphics.Shader.TileMode.CLAMP)
+    val blur = android.graphics.RenderEffect.createBlurEffect(4f * density, 4f * density, android.graphics.Shader.TileMode.CLAMP)
     if (Build.VERSION.SDK_INT < 33) return blur.asComposeRenderEffect()
     val shader = android.graphics.RuntimeShader("""
         uniform shader image;
@@ -81,11 +84,18 @@ private fun glassEffect(size: IntSize, density: Float): RenderEffect? {
             float2 bend = direction * edge * strength;
             // One sample instead of three RGB-split samples: no rainbow fringes,
             // less GPU texture work, and foreground glyphs remain outside the effect.
-            return image.eval(p - bend);
+            half4 sampled = image.eval(p - bend);
+            // A restrained directional highlight follows the capsule surface normal.
+            // This is optical rim lighting, not an opaque selected-tab halo.
+            float light = pow(max(dot(direction, normalize(float2(-0.45, -0.9))), 0.0), 5.0);
+            float rim = smoothstep(-strength * 0.6, 0.0, distance);
+            half3 ice = half3(0.86, 0.94, 1.0);
+            sampled.rgb = mix(sampled.rgb, ice, half(rim * (0.08 + light * 0.4)));
+            return sampled;
         }
     """.trimIndent())
     shader.setFloatUniform("extent", size.width.toFloat(), size.height.toFloat())
-    shader.setFloatUniform("strength", 4f * density)
+    shader.setFloatUniform("strength", 5f * density)
     val refraction = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "image")
     return android.graphics.RenderEffect.createChainEffect(refraction, blur).asComposeRenderEffect()
 }

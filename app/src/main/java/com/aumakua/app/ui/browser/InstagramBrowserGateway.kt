@@ -204,7 +204,8 @@ class InstagramBrowserGateway(private val context: Context, private val session:
                     if(input.name) form.set('fb_api_req_friendly_name',input.name);
                     const controller=new AbortController();
                     try {
-                        const response=await fetch('/api/graphql',{method:'POST',headers,body:form.toString(),
+                        const endpoint=input.name==='PolarisProfileReelsTabContentQuery_connection'?'/graphql/query':'/api/graphql';
+                        const response=await fetch(endpoint,{method:'POST',headers,body:form.toString(),
                             credentials:'same-origin',redirect:'error',signal:controller.signal});
                         const text=await response.text();
                         window[key]=JSON.stringify({status:response.status,body:text.length<=4194304?text:''});

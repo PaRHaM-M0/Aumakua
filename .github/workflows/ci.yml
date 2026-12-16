@@ -377,7 +377,8 @@ jobs:
             python3 tools/youtube_browser_public_probe.py | tee -a endpoint-schema.log
           elif [ "${{ inputs.investigate_external_links }}" = "true" ]; then
             python3 -m pip install -q 'yt-dlp==2026.12.12' 'pillow>=11,<13'
-            python3 tools/reported_external_links_probe.py | tee endpoint-schema.log
+            python3 tools/phone_feedback_probe.py | tee endpoint-schema.log
+            python3 tools/reported_external_links_probe.py | tee -a endpoint-schema.log
           elif [ "${{ inputs.investigate_profile_posts }}" = "true" ]; then
             python3 tools/profile_posts_browser_probe.py | tee endpoint-schema.log
           elif [ "${{ inputs.investigate_reported_profile }}" = "true" ]; then

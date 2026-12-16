@@ -1,0 +1,72 @@
+"""Fixed user-reported public Pinterest redirect/section contracts. No account,
+credential capture, arbitrary targets, proxies or challenge retries. Only structural
+fields are emitted; no CDN URLs, cookie values or redirect query values.
+"""
+import json
+import urllib.request
+import urllib.parse
+import urllib.error
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+opener = urllib.request.build_opener(NoRedirect())
+UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+
+def get(url):
+    req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept': 'application/json,text/html', 'Referer': 'https://www.pinterest.com/'})
+    try:
+        response = opener.open(req, timeout=30)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        body = response.read(8_000_001)
+        if len(body) > 8_000_000:
+            raise ValueError('response-size')
+        return response.code, response.headers, body
+
+def main():
+    for short in ('66SqBdVxY', '35bsZ6sJQ'):
+        result = {'sample': short, 'authenticated': False, 'redirects': []}
+        url = 'https://pin.it/' + short
+        try:
+            for _ in range(6):
+                status, headers, body = get(url)
+                if status not in (301,302,303,307,308): break
+                target = urllib.parse.urljoin(url, headers.get('Location', ''))
+                parts = urllib.parse.urlsplit(target)
+                result['redirects'].append({'status':status, 'host':parts.hostname,'path':parts.path,
+                    'query_keys': sorted(urllib.parse.parse_qs(parts.query))})
+                if parts.scheme != 'https' or parts.hostname not in ('pin.it','www.pinterest.com','pinterest.com','api.pinterest.com'):
+                    raise ValueError('unreviewed-redirect')
+                url = target
+            result['status'] = status
+            if status == 429 or status >= 400:
+                raise ValueError('http-refusal-stopped')
+            parts = urllib.parse.urlsplit(url)
+            path = parts.path.strip('/')
+            result['resolved_path'] = path
+            bits = path.split('/')
+            if len(bits) < 2: raise ValueError('not-board')
+            def resource(name, opts):
+                query = urllib.parse.urlencode({'source_url':'/'+path+'/', 'data':json.dumps({'options':opts,'context':{}})})
+                status, _, data = get('https://www.pinterest.com/resource/'+name+'Resource/get/?'+query)
+                if status >= 400: raise ValueError('resource-http-'+str(status))
+                root = json.loads(data)
+                response = root.get('resource_response') or {}
+                if response.get('error'): raise ValueError('resource-refusal')
+                return response.get('data'), (root.get('resource') or {}).get('options') or {}
+            board, _ = resource('Board', {'username':bits[0],'slug':bits[1],'field_set_key':'detailed'})
+            result['board'] = {k:board.get(k) for k in ('id','pin_count','section_count','url')}
+            if board.get('section_count',0):
+                sections, _ = resource('BoardSections', {'board_id':board['id'],'page_size':100,'isPrefetch':False,'redux_normalize_feed':True})
+                result['sections'] = [{k:s.get(k) for k in ('id','slug','pin_count')} for s in sections]
+            result['result'] = 'inspected'
+        except Exception as error:
+            result['result'] = 'stopped'
+            result['error_type'] = type(error).__name__
+            if isinstance(error,ValueError): result['stage'] = str(error)[:100]
+        print('::notice title=Phone Pinterest feedback::'+json.dumps(result), flush=True)
+
+if __name__ == '__main__': main()

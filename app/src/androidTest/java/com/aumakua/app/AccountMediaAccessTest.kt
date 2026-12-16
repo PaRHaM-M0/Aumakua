@@ -225,7 +225,8 @@ class AccountMediaAccessTest {
                         "PolarisProfilePageContentQuery" -> """{"data":{"user":{"pk":"123","username":"sample","is_private":false}}}"""
                         "PolarisProfileReelsTabContentQuery_connection" -> {
                             assertEquals("123", variables.getJSONObject("data").getString("target_user_id"))
-                            assertEquals(100, variables.getJSONObject("data").getInt("page_size"))
+                            assertEquals(12, variables.getJSONObject("data").getInt("page_size"))
+                            assertFalse(variables.has("after"))
                             """{"data":{"xdt_api__v1__clips__user__connection_v2":{"edges":[{"node":{"media":$image}}],"page_info":{"has_next_page":false}}}}"""
                         }
                         "PolarisProfilePostsTabContentQuery_connection" -> """{"data":{"xdt_api__v1__feed__user_timeline_graphql_connection":{"edges":[{"node":$image}],"page_info":{"has_next_page":false}}}}"""
