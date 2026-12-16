@@ -26,6 +26,14 @@ class ExternalFeedbackTest {
         assertTrue(name.contains("عنوان")); assertTrue(name.contains("owner")); assertTrue(name.endsWith("abc123.mkv"))
         assertFalse(name.contains('/')); assertFalse(name.contains(':')); assertFalse(name.contains('?'))
     }
+    @Test fun `Pinterest resource refusals surface safe provider stage codes`() {
+        val forbidden = PinterestPublic.resourceHttpFailure(403) as com.aumakua.app.core.AppError.ExternalAccessBlocked
+        assertEquals("pinterest-resource-http-403", forbidden.stage)
+        assertEquals("err_external_access_blocked", forbidden.messageKey)
+        assertSame(com.aumakua.app.core.AppError.RateLimited, PinterestPublic.resourceHttpFailure(429))
+        assertSame(com.aumakua.app.core.AppError.NotFound, PinterestPublic.resourceHttpFailure(404))
+    }
+
     @Test fun `diagnostic classification does not return upstream URL or token`() {
         assertEquals("youtube-verification", ExternalFailure.classify("Sign in to confirm you're not a bot https://secret.test?token=secret"))
         assertEquals("youtube-token", ExternalFailure.classify("Missing PO Token https://example.test?token=secret"))

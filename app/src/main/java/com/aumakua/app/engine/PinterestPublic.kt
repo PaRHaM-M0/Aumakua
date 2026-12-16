@@ -96,7 +96,7 @@ object PinterestPublic {
             .header("Sec-Fetch-Dest", "empty").header("Sec-Fetch-Mode", "cors").header("Sec-Fetch-Site", "same-origin")
             .header("X-Pinterest-PWS-Handler", if (name == "Pin") "www/pin/[id].js" else "www/[username]/[slug].js").build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw AppError.fromHttp(response.code, null)
+            if (!response.isSuccessful) throw resourceHttpFailure(response.code)
             val body = response.body ?: throw AppError.Network
             val text = body.byteStream().use { it.readBytesBounded(16 * 1024 * 1024) }.toString(Charsets.UTF_8)
             return parseResourceEnvelope(JSONObject(text))
@@ -138,6 +138,13 @@ object PinterestPublic {
             pin.optString("id").takeIf { it.matches(Regex("[0-9]+")) }
                 ?: throw AppError.ExternalAccessBlocked("pinterest-widget-id")
         }.distinct()
+    }
+
+    internal fun resourceHttpFailure(status: Int): AppError = when (status) {
+        404 -> AppError.NotFound
+        429 -> AppError.RateLimited
+        in 400..599 -> AppError.ExternalAccessBlocked("pinterest-resource-http-$status")
+        else -> AppError.ExternalAccessBlocked("pinterest-resource-http-unexpected")
     }
 
     internal fun parseResourceEnvelope(envelope: JSONObject): JSONObject {

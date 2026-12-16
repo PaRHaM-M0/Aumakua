@@ -18,23 +18,38 @@ class MusicSearchLiveTest {
         val tracks = MusicSearch.search(context, "Daft Punk").single { it.service == MusicSearch.Service.SOUNDCLOUD }
         assertNull("SoundCloud discovery unavailable", tracks.issue)
         var selected: Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>? = null
+        var metadataUnavailable = 0
+        var qualityUnavailable = 0
+        var missingMedia = 0
         for (track in tracks.tracks) {
             val link = ServiceLinks.parse(track.url) ?: continue
             val media = try { ExternalEngine.metadata(context, link).singleOrNull() }
                 catch (e: com.aumakua.app.core.AppError.ExternalAccessBlocked) {
-                    if (e.stage == "soundcloud-320-source-unavailable") continue else throw e
+                    // Search can return legal/public metadata for tracks whose owner
+                    // has disabled downloads or whose stream endpoint refuses access.
+                    // Check the other bounded candidates; never mask a rate limit or
+                    // a verification/challenge as an ordinary per-track refusal.
+                    if (e.stage == "external-extractor-or-access" ||
+                        e.stage == "soundcloud-320-source-unavailable" || e.stage == "soundcloud-formats-missing") {
+                        metadataUnavailable++
+                        continue
+                    } else throw e
                 }
-                catch (e: com.aumakua.app.core.AppError.NotFound) { continue }
-                ?: continue
-            val audio = media.audio ?: continue
+                catch (e: com.aumakua.app.core.AppError.NotFound) { missingMedia++; continue }
+            if (media == null) { missingMedia++; continue }
+            val audio = media.audio
+            if (audio == null) { missingMedia++; continue }
             val format = try { audio.select(null) }
                 catch (e: com.aumakua.app.core.AppError.ExternalAccessBlocked) {
-                    if (e.stage == "soundcloud-320-source-unavailable") continue else throw e
+                    if (e.stage == "soundcloud-320-source-unavailable") { qualityUnavailable++; continue } else throw e
                 }
             selected = Triple(link, media, format)
             break
         }
-        val candidate = selected ?: throw AssertionError("No live SoundCloud track exposed an original/lossless or >=320 kbps source")
+        val candidate = selected ?: throw AssertionError(
+            "No eligible SoundCloud candidate: searched=${tracks.tracks.size}; metadata_refused=$metadataUnavailable; " +
+                "quality_unavailable=$qualityUnavailable; missing_media=$missingMedia; " +
+                "required=original/lossless-or-320kbps")
         val directory = java.io.File(context.cacheDir, "live-soundcloud-${java.util.UUID.randomUUID()}").apply { mkdirs() }
         try {
             val (link, media, format) = candidate
