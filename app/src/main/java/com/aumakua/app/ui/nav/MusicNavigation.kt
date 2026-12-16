@@ -50,8 +50,8 @@ internal fun MusicNavigation(tabs: List<Tab>, current: String?, backdrop: Graphi
                             .testTag("tab-${tab.route}").heightIn(min = 56.dp).padding(horizontal = 2.dp, vertical = 7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Icon(if (selected) tab.selectedIcon else tab.unselectedIcon, null, Modifier.size(23.dp), tint = ink)
-                            Text(stringResource(tab.labelRes), color = ink, fontSize = 10.sp, lineHeight = 12.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            Text(stringResource(tab.labelRes), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 12.sp,
+                                fontWeight = FontWeight.Medium,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }

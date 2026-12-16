@@ -157,10 +157,12 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
             }
             if (sharedCaption != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 var captionOpen by remember(url, sharedCaption) { mutableStateOf(true) }
-                TextButton(onClick = { captionOpen = !captionOpen }) {
-                    Text(stringResource(R.string.preview_caption_toggle) + if (captionOpen) " ▲" else " ▼")
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { captionOpen = !captionOpen }) {
+                        Text(stringResource(R.string.preview_caption_toggle) + if (captionOpen) " ▲" else " ▼")
+                    }
+                    if (captionOpen) Text(sharedCaption, style = MaterialTheme.typography.bodyMedium)
                 }
-                if (captionOpen) Text(sharedCaption, style = MaterialTheme.typography.bodyMedium)
             }
             items(media, key = { it.id }) { item ->
                 if (media.size > 1) ExternalMediaGridTile(item, item.id in selected,
@@ -284,6 +286,11 @@ internal fun ExternalMediaGridTile(item: ExternalMedia, selected: Boolean, onTog
             if (item.isVideo) Surface(Modifier.align(Alignment.BottomEnd).padding(4.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp)) {
                 Text("▶", Modifier.padding(horizontal = 5.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
             }
+        }
+        item.collectionSection?.takeIf { it.isNotBlank() }?.let { section ->
+            Text(section, Modifier.padding(horizontal = 6.dp, vertical = 3.dp), maxLines = 1,
+                overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall)
         }
         Text(item.title, Modifier.padding(6.dp).heightIn(min = 32.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelSmall)
