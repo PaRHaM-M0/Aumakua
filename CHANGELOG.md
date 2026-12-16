@@ -1,3 +1,10 @@
+# 3.2.0-beta.2 (code 40) — feedback candidate, isolated install
+
+- Preserve story coauthor details and exact dotted-handle public search fallback; improve the localized collaborator detail row and narrow-width layout coverage.
+- Add bounded SoundCloud/Deezer music discovery without presenting a Deezer preview as a full-track download; keep SoundCloud transfer/source-quality checks strict.
+- Expand opt-in Android acceptance probes for real public profile posts and covers, independent Reels, reported stories/highlights, external downloads and full-track music. The diagnostic run `49792068655` did **not** pass all live gates: SoundCloud full-track transfer and YouTube samples were blocked, and profile-post/cover, Apple search, Reels and reported-Nazanin acceptance were not established. Ordinary CI is green, but is not live acceptance.
+- APK uses isolated package `com.aumakua.app.trial.b40`, version `3.2.0-beta.2-debug`, code 40; it can coexist with earlier builds. This is an experimental phone-feedback beta, not a production/signed release. Native 16 KB compatibility remains unproven (five ELF alignment failures in the static audit).
+
 # 3.1.0-beta.31 (code 33) — Pinterest public-board recovery and compact media grids
 
 - Compare beta25 profile/feed/cover code instead of assuming every failure is upstream. Fix the stale signed-in post-detail operation: current shortcode web-info query and its items envelope, with an Android contract regression. This does not establish successful real-account profile timelines.

@@ -2,9 +2,9 @@
 
 ## Source and version
 
-- Version: `3.2.0-beta.1`, version code 39.
-- Runtime source `75be715` is the branch tip for the cited verification runs; later local changes are under verification.
-- This is not a release-completion report. APK build success is not acceptance; no APK is presented as accepted.
+- Candidate: `3.2.0-beta.2`, version code 40, isolated package `com.aumakua.app.trial.b40`.
+- Source is the active `arena/a4c69d87-aumakua` branch. Ordinary CI passed on the preceding code commit; beta.2 itself is awaiting its versioned build and device run.
+- This is not a release-completion report. The prior strict live run failed on provider blocks, and native 16 KB readiness remains unproven. Any beta.2 APK will be labeled experimental, not as accepted or production-ready.
 
 ## Implemented so far
 
