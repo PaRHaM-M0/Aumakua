@@ -45,7 +45,8 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
     val progress = if (indeterminate) .24f else fraction.coerceIn(0f, 1f)
     val start = if (indeterminate) phase else 0f
     val brush = androidx.compose.ui.graphics.Brush.sweepGradient(
-        *capsuleProgressStops(start, progress, outline, color).toTypedArray())
+        *(if (active) capsuleMeteorStops(start, progress, outline, color)
+            else capsuleProgressStops(start, progress, outline, color)).toTypedArray())
     OutlinedButton(shape = CircleShape, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         border = androidx.compose.foundation.BorderStroke(if (borderAlpha > .01f) 2.dp else 1.dp, brush),
         modifier = modifier.heightIn(min = 32.dp).testTag("download-thumbnail")
@@ -99,4 +100,29 @@ internal fun capsuleProgressStops(start: Float, fraction: Float,
     val end = from + length
     return if (end <= 1f) listOf(0f to base, from to base, from to ink, end to ink, end to base, 1f to base)
     else listOf(0f to ink, end - 1f to ink, end - 1f to base, from to base, from to ink, 1f to ink)
+}
+
+/** A luminous head stays inside Material's own border shader, so there is no
+ * second estimated capsule whose shape or touch-target insets can drift. */
+internal fun capsuleMeteorStops(start: Float, fraction: Float,
+    base: androidx.compose.ui.graphics.Color, progress: androidx.compose.ui.graphics.Color
+): List<Pair<Float, androidx.compose.ui.graphics.Color>> {
+    val length = fraction.coerceIn(0f, 1f)
+    if (length <= 0f || length >= 1f || progress.alpha <= 0f)
+        return capsuleProgressStops(start, fraction, base, progress)
+    val from = ((start % 1f) + 1f) % 1f
+    val end = (from + length) % 1f
+    val tail = minOf(.045f, length / 2f)
+    val ink = androidx.compose.ui.graphics.lerp(base, progress.copy(alpha = 1f), progress.alpha)
+    val bright = androidx.compose.ui.graphics.lerp(ink, androidx.compose.ui.graphics.Color.White, .72f)
+    val stops = capsuleProgressStops(start, fraction, base, progress).toMutableList()
+    // Insert a tapered highlight just BEFORE the hard progress boundary.
+    // Preserve the boundary's existing order at equal offsets.
+    for (i in 0..12) {
+        val t = i / 12f
+        val position = ((end - tail + tail * t) % 1f + 1f) % 1f
+        if (i == 12) continue
+        stops += position to androidx.compose.ui.graphics.lerp(ink, bright, t * t)
+    }
+    return stops.sortedBy { it.first }
 }

@@ -74,12 +74,10 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
                                     try {
                                         val link = ServiceLinks.parse(track.url) ?: error("Invalid music link")
                                         val media = ExternalEngine.metadata(container.appContext, link)
-                                        if (media.any { it.audio?.lyricsInferred == true }) onPreview(track.url)
-                                        else {
-                                            com.aumakua.app.work.DownloadLauncher.launchExternal(container, track.url,
-                                                track.title, media.map { it.id }.toSet(), emptyMap(), false)
-                                            onDownloads()
-                                        }
+                                        require(media.isNotEmpty()) { "No downloadable media was listed" }
+                                        com.aumakua.app.work.DownloadLauncher.launchExternal(container, track.url,
+                                            track.title, media.map { it.id }.toSet(), emptyMap(), false)
+                                        onDownloads()
                                     } catch (e: CancellationException) { throw e }
                                     catch (_: Exception) { message = providerError }
                                     finally { busyId = null }

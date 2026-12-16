@@ -264,14 +264,26 @@ class PublicInstagramClient(
         val clean = AccountSearch.normalize(query)
         if (clean.length < 2) return emptyList()
         check(account == null) { "Guest discovery must not receive account credentials" }
-        if (context.isBlank()) prepare("/explore/")
-        referer = "$web/explore/"
-        // Same reviewed web contract as signed-in search, not the retired REST route.
-        val variables = JSONObject().put("data", JSONObject().put("context", "blended")
-            .put("include_reel", "true").put("query", clean).put("rank_token", "")
-            .put("search_session_id", java.util.UUID.randomUUID().toString())
-            .put("search_surface", "web_top_search")).put("hasQuery", true)
-        return InstagramDiscovery.search(graph("27706427925724183", "PolarisSearchBoxRefetchableQuery", variables, webApi = true))
+        try {
+            if (context.isBlank()) prepare("/explore/")
+            referer = "$web/explore/"
+            // Same reviewed web contract as signed-in search, not the retired REST route.
+            val variables = JSONObject().put("data", JSONObject().put("context", "blended")
+                .put("include_reel", "true").put("query", clean).put("rank_token", "")
+                .put("search_session_id", java.util.UUID.randomUUID().toString())
+                .put("search_surface", "web_top_search")).put("hasQuery", true)
+            return InstagramDiscovery.search(graph("27706427925724183", "PolarisSearchBoxRefetchableQuery", variables, webApi = true))
+        } catch (e: AppError.PublicAccessBlocked) {
+            // Search-index availability and public profile HTML availability differ.
+            // A verified exact-username result is useful; never invent fuzzy matches,
+            // borrow account cookies, or retry a rate-limit/challenge as another request.
+            val username = LinkParser.looksLikeUsername(clean) ?: throw e
+            val profile = try { profileMetadata(username) }
+                catch (rate: AppError.RateLimited) { throw rate }
+                catch (_: AppError) { throw e }
+            return listOf(InstagramDiscovery.User(profile.id, profile.username, profile.fullName.orEmpty(),
+                profile.avatarUrl, profile.followerCount))
+        }
     }
 
     @Synchronized fun profileMetadata(username: String): SessionApi.Profile {

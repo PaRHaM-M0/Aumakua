@@ -53,12 +53,13 @@ object PinterestBoards {
         var totalPages = 0
         for (section in feeds) {
             val seenCursors = mutableSetOf<String>()
+            val feedPins = mutableSetOf<String>()
             var cursor: String? = null
             var emptyPages = 0
             while (true) {
                 currentCoroutineContext().ensureActive()
                 val options = JSONObject().put("board_id", id).put("board_url", "/${parts[0]}/${parts[1]}/")
-                    .put("page_size", 250).put("field_set_key", "react_grid_pin").put("gated", false).put("filter_section_pins", false).put("prepend", false)
+                    .put("field_set_key", "react_grid_pin").put("prepend", false)
                 cursor?.let { options.put("bookmarks", JSONArray(listOf(it))) }
                 if (section != null) options.put("section_id", section.getString("id"))
                     .put("currentFilter", -1).put("redux_normalize_feed", true)
@@ -76,6 +77,7 @@ object PinterestBoards {
                     // numeric PinResource addresses; consume their served media in-place.
                     if (!pinId.matches(Regex("[0-9]+|e1_[A-Za-z0-9_-]{16,256}")))
                         throw AppError.ExternalAccessBlocked("pinterest-board-pin-id")
+                    if (feedPins.add(pinId)) added++
                     if (!seenPins.add(pinId)) {
                         // Feed may contain section pins already: retain identity once and annotate it.
                         if (section != null) {
@@ -85,7 +87,6 @@ object PinterestBoards {
                         }
                         continue
                     }
-                    added++
                     val numeric = pinId.all { it.isDigit() }
                     val source = if (numeric) "https://www.pinterest.com/pin/$pinId/" else "${link.url}#pin=$pinId"
                     val embedded = PinterestPublic.embeddedLink(pin)
@@ -107,6 +108,8 @@ object PinterestBoards {
                     throw AppError.ExternalAccessBlocked("pinterest-board-pagination-stalled")
                 cursor = next
             }
+            if (section != null && section.optLong("pin_count", -1) > feedPins.size)
+                throw AppError.ExternalAccessBlocked("pinterest-section-incomplete")
         }
         if (expected >= 0 && seenPins.size.toLong() < expected) {
             // A widget remains an explicitly count-checked supplement, never section enumeration.

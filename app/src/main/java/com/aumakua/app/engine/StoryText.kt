@@ -10,7 +10,7 @@ object StoryText {
         val caption = node.opt("caption")
         if (caption is String) add(caption)
         if (caption is JSONObject) add(caption.optString("text"))
-        for (key in listOf("story_text", "text_stickers")) {
+        for (key in listOf("story_text", "text_stickers", "story_text_stickers")) {
             val stickers = node.optJSONArray(key) ?: continue
             for (index in 0 until stickers.length()) {
                 val sticker = stickers.optJSONObject(index) ?: continue

@@ -8,6 +8,8 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.net.URI
 import java.util.concurrent.TimeUnit
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 /** Discovery is never evidence of permission, full-track availability or bitrate. */
 object MusicSearch {
@@ -81,9 +83,22 @@ object MusicSearch {
             val url = sequenceOf("webpage_url", "original_url", "url").mapNotNull { key ->
                 ServiceLinks.parse(row.optString(key))?.takeIf { it.service == ServiceLinks.Service.SOUNDCLOUD }?.url
             }.firstOrNull() ?: return@mapNotNull null
-            Track(Service.SOUNDCLOUD, row.optString("id"), row.optString("title"),
-                row.optString("artist").ifBlank { row.optString("uploader") },
+            val id = row.optString("id").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+            val title = row.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+            Track(Service.SOUNDCLOUD, id, title,
+                row.optString("artist").ifBlank { row.optString("uploader") }.take(240),
                 row.optString("thumbnail").takeIf { it.startsWith("https://") }, url)
         }.distinctBy { it.url }
+    }
+}
+
+private fun InputStream.readBytesBounded(maximum: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (true) {
+        val count = read(buffer)
+        if (count < 0) return out.toByteArray()
+        require(out.size() + count <= maximum) { "Music metadata response exceeded size limit" }
+        out.write(buffer, 0, count)
     }
 }

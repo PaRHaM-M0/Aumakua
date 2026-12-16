@@ -81,11 +81,11 @@ def main():
                 sections, _ = resource('BoardSections', {'board_id':board['id'],'page_size':100,'isPrefetch':False,'redux_normalize_feed':True})
                 result['sections'] = [{k:s.get(k) for k in ('id','slug','pin_count')} for s in sections]
             identities = set()
-            feeds = [('BoardFeed', {'board_id':board['id']})] + [('BoardSectionPins', {'board_id':board['id'],'section_id':s['id']}) for s in sections]
+            feeds = [('BoardFeed', {'board_id':board['id']})] + [('BoardSectionPins', {'section_id':s['id']}) for s in sections]
             result['feeds'] = []
             for name, identity in feeds:
                 seen_cursors, pins, dimensions, videos, pages = set(), set(), [], 0, 0
-                opts = dict(identity, page_size=250, field_set_key='react_grid_pin', filter_section_pins=False)
+                opts = dict(identity, field_set_key='react_grid_pin', prepend=False)
                 while True:
                     rows, paging = resource(name, opts)
                     pages += 1

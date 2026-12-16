@@ -7,6 +7,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PublicTransportTest {
+    @Test fun `unavailable guest search index can use verified exact public profile without touching feed`() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("<html>Explore</html>"))
+            server.enqueue(MockResponse().setResponseCode(403))
+            server.enqueue(MockResponse().setBody("""<script>{"user":{"pk":"123","username":"sample","is_private":false,"full_name":"Sample","profile_pic_url":"https://cdn.example/avatar.jpg"}}</script>"""))
+            server.start()
+            val base = server.url("/").toString().trimEnd('/')
+            val client = PublicInstagramClient(PublicInstagramClient.guestClient(), base, base)
+            assertEquals("sample", client.searchUsers("sample").single().username)
+            assertEquals(3, server.requestCount)
+            assertEquals("/explore/", server.takeRequest().path)
+            assertEquals("/api/graphql", server.takeRequest().path)
+            assertEquals("/sample/", server.takeRequest().path)
+        }
+    }
     @Test fun `a later enrichment cannot downgrade known 1080 avatar to 150`() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("""{"data":{"user":{"pk":"123","username":"sample","is_private":false,"profile_pic_url":"https://cdn.example/s150x150/a.jpg"}}}"""))
