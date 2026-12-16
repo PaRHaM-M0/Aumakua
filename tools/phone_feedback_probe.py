@@ -70,13 +70,44 @@ def main():
                 root = json.loads(data)
                 response = root.get('resource_response') or {}
                 if response.get('error'): raise ValueError('resource-refusal')
-                return response.get('data'), (root.get('resource') or {}).get('options') or {}
+                paging = (root.get('resource') or {}).get('options') or {}
+                paging = dict(paging)
+                paging['bookmark'] = response.get('bookmark') or next(iter(response.get('bookmarks') or paging.get('bookmarks') or []), None)
+                return response.get('data'), paging
             board, _ = resource('Board', {'username':bits[0],'slug':bits[1],'field_set_key':'detailed'})
             result['board'] = {k:board.get(k) for k in ('id','pin_count','section_count','url')}
+            sections = []
             if board.get('section_count',0):
                 sections, _ = resource('BoardSections', {'board_id':board['id'],'page_size':100,'isPrefetch':False,'redux_normalize_feed':True})
                 result['sections'] = [{k:s.get(k) for k in ('id','slug','pin_count')} for s in sections]
-            result['result'] = 'inspected'
+            identities = set()
+            feeds = [('BoardFeed', {'board_id':board['id']})] + [('BoardSectionPins', {'board_id':board['id'],'section_id':s['id']}) for s in sections]
+            result['feeds'] = []
+            for name, identity in feeds:
+                seen_cursors, pins, dimensions, videos, pages = set(), set(), [], 0, 0
+                opts = dict(identity, page_size=250, field_set_key='react_grid_pin', filter_section_pins=False)
+                while True:
+                    rows, paging = resource(name, opts)
+                    pages += 1
+                    if not isinstance(rows, list): raise ValueError('feed-shape')
+                    for pin in rows:
+                        if pin.get('type') != 'pin': continue
+                        key = pin.get('id')
+                        if not key: raise ValueError('pin-id')
+                        pins.add(key)
+                        identities.add(key)
+                        variants = [v for v in (pin.get('images') or {}).values() if isinstance(v,dict)]
+                        dimensions.append(max((int(v.get('width') or 0)*int(v.get('height') or 0) for v in variants),default=0))
+                        videos += bool(pin.get('videos') or pin.get('is_video'))
+                    cursor = paging.get('bookmark')
+                    if not cursor or cursor == '-end-' or cursor.startswith('Y2JOb25lO'): break
+                    if cursor in seen_cursors or pages >= 20: raise ValueError('pagination-stalled-or-bound')
+                    seen_cursors.add(cursor)
+                    opts['bookmarks'] = [cursor]
+                result['feeds'].append({'resource':name,'section_id':identity.get('section_id'),'pages':pages,'pins':len(pins),
+                    'video_entries':videos,'images_at_least_1mp':sum(d >= 1000000 for d in dimensions)})
+            result['unique_pins'] = len(identities)
+            result['result'] = 'enumerated' if len(identities) >= board.get('pin_count',0) else 'incomplete'
         except Exception as error:
             result['result'] = 'stopped'
             result['error_type'] = type(error).__name__
