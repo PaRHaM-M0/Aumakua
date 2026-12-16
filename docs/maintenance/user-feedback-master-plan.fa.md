@@ -79,7 +79,8 @@
 
 ## وضعیت شروع
 
-- مرحلهٔ 1: `HomeInputRouter` اکنون به دکمه و IME Go متصل است؛ URLهای شناسایی‌شده مستقل از Music mode مسیر خود را دارند و متن ساده فقط با Music mode جست‌وجو می‌شود. تست واحد برای لینک‌های رسانه، لینک موسیقی، متن، ورودی نامعتبر و نام کاربری Instagram افزوده شد.
-- اجرای محلی Gradle ممکن نبود (`JAVA_HOME` و `java` در workspace موجود نیست). CI روی commit نهایی `2db04b7` اجرا شد: `testDebugUnitTest` و debug APK موفق، 340 تست و 0 شکست؛ Device smoke API29 موفق؛ API33 شکست با `No compose hierarchies found` در UI test؛ public provider diagnostics skipped. بنابراین منطق واحد/build تأیید است اما پذیرش کامل device و provider زنده هنوز نیست.
-- CI روی commit قبلی تست Spotify را شکست داد؛ علت، regex استخراج URL با escape اشتباه بود. regex اصلاح شد و اجرای CI بعدی تست‌ها را پاس کرد.
-- مرحلهٔ 1 از دید unit/build تکمیل است، ولی بررسی/رفع شکست مستقل API33 هنوز لازم است. هیچ‌یک از مراحل 2 به بعد شروع یا تأیید نشده‌اند. این سند اجازهٔ اعلام رفع موارد خارج از مرحلهٔ 1 را نمی‌دهد.
+- مرحلهٔ 1 تکمیل شد: `HomeInputRouter` به دکمه و IME Go متصل است؛ URLهای شناسایی‌شده مستقل از Music mode مسیر خود را دارند و متن ساده فقط با Music mode جست‌وجو می‌شود. برچسب دکمه هم بر اساس action واقعی تعیین می‌شود، نه صرفاً وضعیت toggle. تست واحد لینک‌های رسانه، Deezer/Spotify، متن، ورودی نامعتبر و نام کاربری Instagram را پوشش می‌دهد.
+- اجرای محلی Gradle ممکن نبود (`JAVA_HOME` و `java` در workspace موجود نیست). CI نهایی روی commit `e8988e3` موفق بود: تست‌های واحد، debug APK و Device smoke در API29 و API33 پاس شدند. `public-diagnostics` عمداً skipped بود؛ بنابراین این نتیجه پذیرش provider زنده را ثابت نمی‌کند.
+- یک اجرای زودتر API33 به‌طور گذرا با `No compose hierarchies found` شکست خورد؛ اجرای کامل بعدی روی همان کد در API29 و API33 پاس شد، پس مانع باز فعلی برای مرحلهٔ 1 نیست.
+- CI اولیه روی commit قبلی تست Spotify را شکست داد؛ علت regex استخراج URL با escape اشتباه بود. regex اصلاح شد و CI بعدی و نهایی تست‌ها را پاس کردند.
+- معیارهای مرحلهٔ 1 (مسیریابی یکسان دکمه/IME، تفکیک لینک از query، unit/build و device smoke) برآورده شده‌اند. فاز 2 هنوز شروع نشده و پذیرش providerهای زنده همچنان کار جداگانهٔ فاز 2 است.
