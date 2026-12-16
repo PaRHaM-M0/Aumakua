@@ -61,12 +61,21 @@ cases_all = [case for report in reports for case in ET.parse(report).getroot().i
 issues = []
 def require_pass(classname, name, title, success):
     matches = [case for case in cases_all if case.get('classname') == classname and case.get('name') == name]
+    label = title + ': ' + name
     passed = len(matches) == 1 and not any(matches[0].find(tag) is not None for tag in ('failure', 'error', 'skipped'))
     if passed:
-        print('::notice title=' + title + '::' + success)
+        print('::notice title=' + label + '::' + success)
     else:
-        print('::error title=' + title + '::Required test missing, skipped or failed')
-        issues.append(title)
+        if not matches:
+            detail = 'Required test case missing from XML report'
+        elif len(matches) != 1:
+            detail = 'Expected one XML testcase; found ' + str(len(matches))
+        else:
+            problem = next((matches[0].find(tag) for tag in ('failure', 'error', 'skipped')
+                            if matches[0].find(tag) is not None), None)
+            detail = 'Required test was skipped' if problem.tag == 'skipped' else (problem.get('message') or 'Required test failed')
+        print('::error title=' + label + '::' + detail.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
+        issues.append(label)
 
 if os.environ.get('LIVE_LOGIN_FORM') == 'true':
     require_pass('com.aumakua.app.OfficialLoginFormLiveTest',
