@@ -2,9 +2,9 @@
 
 ## Source and version
 
-- Candidate: `3.2.0-beta.2`, version code 40, isolated package `com.aumakua.app.trial.b40`.
-- Source is the active `arena/a4c69d87-aumakua` branch. Ordinary CI passed on the preceding code commit; beta.2 itself is awaiting its versioned build and device run.
-- This is not a release-completion report. The prior strict live run failed on provider blocks, and native 16 KB readiness remains unproven. Any beta.2 APK will be labeled experimental, not as accepted or production-ready.
+- Candidate: `3.2.0-beta.2`, version code 40, isolated package `com.aumakua.app.trial.b40`, branch commit `cda7a3f`.
+- Beta APK: [CI run 49801343428 artifact 17000787611](https://github.com/PaRHaM-M0/Aumakua/actions/runs/49801343428/artifacts/17000787611), `Aumakua-3.2.0-beta.2-arm64-v8a.apk` (129,773,791 bytes; SHA-256 `a294add28f7032a18cbd1988dcb2d241647f6873f4473354187a705da18828c5`). APK identity reports `3.2.0-beta.2-debug`, code 40, ARM64, package `com.aumakua.app.trial.b40`.
+- Run `49801343428` passed unit/build and ordinary API 29/API 33 device smoke. Live flags were disabled; this verifies install/build and offline/device regressions, not external provider acceptance. The prior strict live probe `49792068655` failed on upstream provider blocks and is recorded below; it was not rerun on beta.2. Native 16 KB readiness remains unproven. This is an experimental feedback beta, not an accepted or production-ready release.
 
 ## Implemented so far
 
