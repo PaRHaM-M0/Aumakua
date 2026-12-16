@@ -442,4 +442,5 @@
     <string name="music_spotify_auth">جست‌وجوی اسپاتیفای به دسترسی مجاز API نیاز دارد و در این نسخه فعال نیست.</string>
     <string name="music_check_full">برای بررسی منبع واقعی آهنگ کامل با کیفیت ۳۲۰ یا اصلی بزنید</string>
     <string name="music_metadata_only">فقط اطلاعات آهنگ · بدون منبع دانلود کامل</string>
+    <string name="preview_collaborators">همکاران: %1$s</string>
 </resources>

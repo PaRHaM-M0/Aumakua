@@ -442,4 +442,5 @@
     <string name="music_spotify_auth">Spotify search requires authorized API access; it is not available in this build.</string>
     <string name="music_check_full">Tap to verify a genuine full-track 320 kbps/original source</string>
     <string name="music_metadata_only">Metadata only · no full-track download source</string>
+    <string name="preview_collaborators">Collaborators: %1$s</string>
 </resources>

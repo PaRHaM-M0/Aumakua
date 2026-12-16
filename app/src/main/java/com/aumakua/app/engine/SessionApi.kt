@@ -363,6 +363,8 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         val providerKey: String? = null,
         /** Text supplied by the provider, never inferred from image pixels. */
         val caption: String? = null,
+        /** Native coauthor identities supplied by Instagram, separate from text/tag stickers. */
+        val collaborators: List<String> = emptyList(),
     )
 
     private fun anonymousCollections() = publicCollections?.invoke() ?: PublicCollectionRouter(StoryNavigation(profileLookup = {
@@ -459,6 +461,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
                     videoUrl = video,
                     expiry = if (it.has("expiring_at")) it.optLong("expiring_at") * 1000 else null,
                     caption = StoryText.from(it),
+                    collaborators = StoryText.collaborators(it),
                 ),
             )
         }
@@ -601,6 +604,7 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
             taggedUsers = emptyList(),
             hashtags = emptyList(),
             items = listOf(item),
+            collaborators = story.collaborators,
             thumbUrl = story.imageUrl,
         )
     }

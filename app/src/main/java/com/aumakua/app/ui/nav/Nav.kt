@@ -181,8 +181,7 @@ fun AumakuaAppUi(
             composable("music/{query}", arguments = listOf(navArgument("query") { type = NavType.StringType })) { entry ->
                 com.aumakua.app.ui.music.MusicSearchScreen(container, entry.arguments?.getString("query").orEmpty(),
                     onBack = { navController.popBackStack() },
-                    onDownloads = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } },
-                    onPreview = { navController.navigate(Routes.preview(it)) })
+                    onDownloads = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } })
             }
             composable(
                 route = Routes.PREVIEW,

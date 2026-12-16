@@ -207,7 +207,10 @@ object ExternalEngine {
                 .addOption("--retries", 1).addOption("--use-extractors", "soundcloud.*")
                 .addOption("--dump-single-json").addOption("--skip-download").addOption("--flat-playlist")
                 .addOption("--playlist-end", 5)
-            val root = JSONObject(withTimeout(90_000) { execute(req) })
+            val payload = withTimeout(90_000) { execute(req) }
+            if (payload.length > 4 * 1024 * 1024)
+                throw AppError.ExternalAccessBlocked("soundcloud-search-response-size")
+            val root = JSONObject(payload)
             MusicSearch.parseSoundCloud(if (root.has("entries")) root else
                 JSONObject().put("entries", org.json.JSONArray().put(root)))
         }

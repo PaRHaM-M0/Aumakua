@@ -246,7 +246,8 @@ class StoryNavigation(private val base: String = "https://storynavigation.com",
                 // content key. Neither chronology nor a hash can match a requested ID.
                 val numericTime = item.optString("createdTime").toLongOrNull()
                 val takenAt = numericTime?.let { if (it > 1_000_000_000_000) it / 1000 else it }?.takeIf { it > 0 }
-                SessionApi.StoryItem(identity, takenAt, video, image, url.takeIf { video }, null, key.takeIf { originalId == null }, caption = StoryText.from(item))
+                SessionApi.StoryItem(identity, takenAt, video, image, url.takeIf { video }, null, key.takeIf { originalId == null },
+                    caption = StoryText.from(item), collaborators = StoryText.collaborators(item))
             }
         }
     }

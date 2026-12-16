@@ -76,7 +76,8 @@ class AnonymousStories(
                 val rendition = mediaUrl(reel.optString("video_url"))
                 if ((video && rendition == null) || (!video && image == null)) throw AppError.PublicAccessBlocked("viewer-rendition")
                 SessionApi.StoryItem(id, reel.optLong("taken_at").takeIf { it > 0 }, video, image,
-                    rendition.takeIf { video }, reel.optLong("expiring_at").takeIf { it > 0 }, providerKey, StoryText.from(reel))
+                    rendition.takeIf { video }, reel.optLong("expiring_at").takeIf { it > 0 }, providerKey, StoryText.from(reel),
+                    StoryText.collaborators(reel))
             }.distinctBy { it.mediaId }
         }
     }

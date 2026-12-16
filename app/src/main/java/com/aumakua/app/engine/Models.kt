@@ -50,6 +50,8 @@ data class PostInfo(
     val previewUrls: List<String> = emptyList(),
     /** Original resolved collection size, retained when an independent task owns one item. */
     val sourceItemCount: Int = 0,
+    /** Explicit platform coauthors, distinct from tagged users and caption text. */
+    val collaborators: List<String> = emptyList(),
 ) {
     fun toJson(): org.json.JSONObject = org.json.JSONObject().apply {
         putOpt("mediaId", mediaId)
@@ -73,6 +75,7 @@ data class PostInfo(
         putOpt("thumbUrl", thumbUrl)
         put("sourceItemCount", sourceItemCount)
         put("previewUrls", org.json.JSONArray(previewUrls))
+        put("collaborators", org.json.JSONArray(collaborators))
         put(
             "items",
             org.json.JSONArray(items.map { item ->
@@ -157,6 +160,7 @@ data class PostInfo(
                 sourceItemCount = o.optInt("sourceItemCount", 0),
                 thumbUrl = str("thumbUrl"),
                 previewUrls = o.optJSONArray("previewUrls")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+                collaborators = o.optJSONArray("collaborators")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
             )
         }
     }

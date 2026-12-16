@@ -1,0 +1,52 @@
+package com.aumakua.app
+
+import android.graphics.BitmapFactory
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.aumakua.app.engine.*
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/** Real, anonymous Reels connection check; does not substitute a filtered Posts page. */
+@RunWith(AndroidJUnit4::class)
+class PublicReelsLiveTest {
+    @Test fun publicReelsUseIndependentConnectionAndReturnDecodableCover() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveProfilePosts") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        assertFalse("Guest Reels gate must not borrow an attached account", container.session.isLoggedIn())
+        val profile = container.sessionApi.profileByUsername("instagram")
+        assertTrue(profile.privacyKnown && !profile.isPrivate)
+        val page = container.sessionApi.profilePostsPage(profile, reels = true)
+        assertTrue("Anonymous Reels connection returned no real media", page.posts.isNotEmpty())
+        assertTrue(page.posts.all { it.type == PostType.REEL && !it.shortcode.isNullOrBlank() })
+        val post = page.posts.first()
+        val candidates = (listOfNotNull(post.thumbUrl) + post.previewUrls).distinct().take(3)
+        assertTrue("Reel cover candidates missing", candidates.isNotEmpty())
+        val file = File.createTempFile("public-reel-cover-", ".img", context.cacheDir)
+        try {
+            var decoded = false
+            for (url in candidates) {
+                try {
+                    ResumableFile.download(Http.client.newBuilder().followRedirects(false).followSslRedirects(false).build(),
+                        url, file, headers = mapOf("User-Agent" to Http.WEB_USER_AGENT,
+                            "Referer" to "https://www.instagram.com/"),
+                        acceptContentType = { it?.startsWith("image/") == true },
+                        progress = { bytes, _ -> assertTrue(bytes <= 20_000_000) })
+                    BitmapFactory.decodeFile(file.path)?.let { bitmap ->
+                        decoded = bitmap.width > 0 && bitmap.height > 0
+                        bitmap.recycle()
+                    }
+                    if (decoded) break
+                } catch (e: com.aumakua.app.core.AppError.RateLimited) { throw e }
+                catch (_: com.aumakua.app.core.AppError) { }
+                catch (_: java.io.IOException) { }
+                finally { file.delete() }
+            }
+            assertTrue("Real anonymous Reels cover did not transfer and decode", decoded)
+        } finally { file.delete() }
+    }
+}

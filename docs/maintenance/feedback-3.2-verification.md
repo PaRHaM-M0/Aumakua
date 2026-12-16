@@ -3,8 +3,8 @@
 ## Source and version
 
 - Version: `3.2.0-beta.1`, version code 39.
-- Runtime changes verified at source `3cce14d`; subsequent source `a54ea5a` adds one section-pagination unit test and improves the diagnostic probe, not runtime behavior.
-- This is not a release-completion report. No new APK is presented as accepted.
+- Runtime source `75be715` is the branch tip for the cited verification runs; later local changes are under verification.
+- This is not a release-completion report. APK build success is not acceptance; no APK is presented as accepted.
 
 ## Implemented so far
 
@@ -13,10 +13,10 @@
 - Posts label is literal Posts; Reels remains separate. Bottom navigation has no selected capsule/halo; labels remain neutral and the icon gets active tint.
 - External preview error/reload, RSS controls and shared-caption content are each wrapped in a single layout root to prevent LazyGrid sibling overlap.
 - Storage explanation collapses. About and Updates are combined at the end of Settings. Calendar labels are Jalali / جلالی.
-- Thumbnail progress border is thicker, with five-second completion hold and 1.5-second fade. A new meteor/glow implementation is NOT complete.
+- Thumbnail progress border is thicker, with five-second completion hold and 1.5-second fade. A moving meteor highlight is now integrated into the real capsule-border shader and covered by gradient-stop unit tests; a physical-device screenshot review is still outstanding.
 - Glass shader uses restrained normal-based rim lighting and cooler, less opaque tint; physical-device visual acceptance is still outstanding.
 - Reels uses the reviewed independent `/graphql/query` contract, initial `data.page_size=12`, and continuation pagination. Browser account transport is adjusted for this Reels operation only. Posts transport is unchanged. Live Cadillac Reels success has NOT been demonstrated.
-- Native StoryNavigation structured text now passes through `StoryText.from` instead of being discarded. This does NOT establish recovery of all text/collaboration metadata in the exact reported story.
+- Native StoryNavigation structured text now passes through `StoryText.from`; the parser recognizes `story_text_stickers`, and story details can display native `coauthor_producers` separately from text/tag stickers. This does NOT establish recovery of all authored text/collaboration metadata in the exact reported story; both fields still need confirmation on the exact live object.
 - Pinterest recognizes Unicode board slugs, bootstraps normal public board cookies/frontend version, enumerates BoardSections and BoardSectionPins with independent cursors, annotates sections, and deduplicates shared pin identities. RSS remains explicitly partial.
 
 ## Exact Pinterest diagnostic evidence
@@ -38,14 +38,16 @@ Run `49681743301`, public-diagnostics job `153032598955`:
 - Source `3cce14d`, run `49682849260`: unit-test job, arm64 debug APK build, native audit step, and instrumented APK build succeeded. Native audit step success alone is NOT proof that all third-party libraries support 16 KB pages.
 - Both API 29 and API 33 strict device jobs FAILED. Annotations show live YouTube failures (verification on API 29, rate limit on API 33) and the required real post-list/cover-decode gate failed or was missing. These are not waived or replaced with fixture success.
 - Artifact retrieval through `gh run download` failed with network EOF; no downloaded visual screenshot validation is claimed.
-- Source `a54ea5a` adds independent section-cursor and missing-advertised-section regression coverage. Run `49684545782` is the follow-up ordinary CI; run `49684541636` is the updated exact-link diagnostic. Both `a54ea5a` run `49684545782` and `b58ceee` PR run `49684756083` subsequently passed the unit/build jobs. Their device jobs were still in progress at this documentation checkpoint. Ordinary CI is NOT equivalent to strict external/profile live acceptance.
+- Source `a54ea5a` adds independent section-cursor and missing-advertised-section regression coverage. Run `b58ceee` PR run `49684756083` passed unit/build and both ordinary API 29/API 33 device jobs; this is not strict live acceptance.
+- Branch tip `75be715`: run `49782799888` passed unit/build and API 29 device smoke, but API 33 device smoke failed in `BatchScreenshotLayoutTest.onePostPerTileThreeColumnsAndIndependentOpenSelectThumbnail` with “No compose hierarchies found” at the fixture-thumbnail click; the root cause remains unresolved and the API 33 device gate is not green. Run `49782815263` repeated the same API 33 failure while API 29 passed. Neither run opted into strict public external samples. Combined live run `49784746730` completed unit/build successfully, but both API 29 and API 33 device jobs failed. Safe annotations report two YouTube sample metadata refusals (`youtube-verification`) and the required real post-list/cover-decode gate missing, skipped or failed; no profile/cover live pass is claimed. The APK audit reports ELF=257 and five 64-bit PT_LOAD alignment failures (129,770,231-byte APK), so 16 KB compatibility remains unproven. The run does not establish music full-track acceptance. Ordinary CI is NOT equivalent to strict external/profile live acceptance.
 
-## Still unfinished
+## Still unfinished / acceptance gates
 
-- Actual Instagram search success, Cadillac Reels success, exact story native text/mentions/collaboration display, and exact full Pinterest boards/sections/high-quality media validation.
-- Home music toggle/results experience and real search for SoundCloud/Deezer/Spotify. Full-track downloads and SoundCloud bitrate/tags/artwork/lyrics acceptance remain unproven. No preview or metadata result is called a full download.
-- Physical-device glass, Highlights readability, meteor progress, and comprehensive overlap visual validation.
-- Existing Saved custom-folder/login, highest-quality YouTube actual transfer, following selection/details, grouped ZIP/dedup/archive and refresh-policy acceptance backlog remains open.
+- Home music mode is now implemented with provider filters, parallel bounded SoundCloud/Deezer discovery, SoundCloud extractor search, and Spotify's explicit authorization-required state. The Deezer API's 30-second preview is never enqueued as a full track; SoundCloud selection proceeds through normal metadata/source validation and existing download guards. Music parser/security tests are in the unit suite. Actual live search outcome for both SoundCloud and Deezer is pending run `49784746730`; actual successful full-track transfer, true original/320 kbps source, artwork/tags/lyrics acceptance is still unproven. No preview or metadata result is called a full download.
+- Exact Instagram search success and Cadillac Reels live success remain unproven. A constrained public exact-username HTML identity fallback now runs only after a public search operation is refused; fuzzy results, account-cookie borrowing and refetch loops are explicitly excluded. Live Apple/account sample and real posts/covers are pending run `49784746730`.
+- Exact story native text/mentions/collaboration display and exact full Pinterest board/section/high-quality media validation remain open. The 500-pin board's metadata/sections work, but its BoardFeed 403 still blocks enumeration.
+- Meteor progress is implemented and unit-tested; no physical-device screenshot review of glass, Highlights readability, meteor rendering or all overlap states has been accepted.
+- Existing Saved custom-folder/login, highest-quality YouTube actual transfer, following selection/details, grouped ZIP/dedup/archive and refresh-policy acceptance backlog remains open. Strict device gate previously failed on live YouTube refusal and real posts/cover requirements; ordinary CI is not a substitute.
 
 ## Protocol references inspected
 

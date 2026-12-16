@@ -17,6 +17,8 @@ class DownloadUnitsTest {
         assertTrue(units.all { it.sourceItemCount == 3 && it.permalink == post.permalink })
         assertEquals(units, DownloadUnits.posts(units))
         units.forEach { assertEquals(it, PostInfo.fromJson(it.toJson())) }
+        val collaboration = units.first().copy(collaborators = listOf("one", "two"))
+        assertEquals(collaboration, PostInfo.fromJson(collaboration.toJson()))
     }
 
     @Test fun `unresolved summaries remain independent rather than disappearing`() {

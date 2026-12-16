@@ -4,6 +4,16 @@ import org.json.JSONObject
 
 /** Extract actual caption/text stickers only, not arbitrary JSON, alt text or OCR guesses. */
 object StoryText {
+    /** Native coauthor identities stay structured when present; they are not folded into caption text. */
+    fun collaborators(node: JSONObject): List<String> {
+        val producers = node.optJSONArray("coauthor_producers") ?: return emptyList()
+        return (0 until producers.length()).mapNotNull { index ->
+            val producer = producers.optJSONObject(index) ?: return@mapNotNull null
+            val user = producer.optJSONObject("user") ?: producer.optJSONObject("profile") ?: producer
+            LinkParser.looksLikeUsername(user.optString("username"))
+        }.distinctBy { it.lowercase(java.util.Locale.ROOT) }
+    }
+
     fun from(node: JSONObject): String? {
         val text = linkedSetOf<String>()
         fun add(value: String?) { value?.trim()?.takeIf { it.isNotBlank() && it != "null" }?.let { text.add(it) } }

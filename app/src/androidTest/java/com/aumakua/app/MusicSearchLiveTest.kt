@@ -2,7 +2,7 @@ package com.aumakua.app
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.aumakua.app.engine.MusicSearch
+import com.aumakua.app.engine.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -12,6 +12,43 @@ import org.junit.runner.RunWith
 /** Network discovery is not proof of full-track transfer or 320 kbps availability. */
 @RunWith(AndroidJUnit4::class)
 class MusicSearchLiveTest {
+    @Test fun realSoundCloudTrackTransferProvesFullSourceQualityDurationAndEmbeddedTags() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val tracks = MusicSearch.search(context, "Daft Punk").single { it.service == MusicSearch.Service.SOUNDCLOUD }
+        assertNull("SoundCloud discovery unavailable", tracks.issue)
+        var selected: Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>? = null
+        for (track in tracks.tracks) {
+            val link = ServiceLinks.parse(track.url) ?: continue
+            val media = ExternalEngine.metadata(context, link).singleOrNull() ?: continue
+            val audio = media.audio ?: continue
+            val format = try { audio.select(null) }
+                catch (e: com.aumakua.app.core.AppError.ExternalAccessBlocked) {
+                    if (e.stage == "soundcloud-320-source-unavailable") continue else throw e
+                }
+            selected = Triple(link, media, format)
+            break
+        }
+        val candidate = selected ?: throw AssertionError("No live SoundCloud track exposed an original/lossless or >=320 kbps source")
+        val directory = java.io.File(context.cacheDir, "live-soundcloud-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+        try {
+            val (link, media, format) = candidate
+            val file = ExternalEngine.download(context, link, media, format.kbps, directory) { }
+            assertTrue(file.isFile && file.length() > 0)
+            com.aumakua.app.work.ExternalTransfer.validateAudio(file, format)
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(file.path)
+                assertTrue("A 30-second preview must never pass as the requested full track",
+                    (retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) > 30_000L)
+                assertFalse(retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE).isNullOrBlank())
+                assertFalse(retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST).isNullOrBlank())
+                assertTrue("Source artwork was advertised but no embedded cover was read back",
+                    retriever.embeddedPicture?.isNotEmpty() == true)
+            } finally { retriever.release() }
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun realSearchReturnsSoundCloudAndDeezerTracksWithoutCallingPreviewFullAudio() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext

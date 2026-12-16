@@ -261,6 +261,9 @@ class PublicInstagramClient(
     }?.second
 
     @Synchronized fun searchUsers(query: String): List<InstagramDiscovery.User> {
+        // Preserve the user-entered exact handle before NFKC/ranking removes separators.
+        // Dots and underscores are identity characters for profile fallback, not spaces.
+        val exactUsername = LinkParser.looksLikeUsername(query.trim().removePrefix("@"))
         val clean = AccountSearch.normalize(query)
         if (clean.length < 2) return emptyList()
         check(account == null) { "Guest discovery must not receive account credentials" }
@@ -277,7 +280,7 @@ class PublicInstagramClient(
             // Search-index availability and public profile HTML availability differ.
             // A verified exact-username result is useful; never invent fuzzy matches,
             // borrow account cookies, or retry a rate-limit/challenge as another request.
-            val username = LinkParser.looksLikeUsername(clean) ?: throw e
+            val username = exactUsername ?: throw e
             val profile = try { profileMetadata(username) }
                 catch (rate: AppError.RateLimited) { throw rate }
                 catch (_: AppError) { throw e }

@@ -547,6 +547,12 @@ internal fun DetailsContent(
             DetailRow(stringResource(R.string.preview_location, it))
         }
 
+        if (post.collaborators.isNotEmpty()) {
+            Text(stringResource(R.string.preview_collaborators,
+                post.collaborators.joinToString(", ") { "@" + it }),
+                Modifier.testTag("details-collaborators"), style = MaterialTheme.typography.bodySmall)
+        }
+
         if (post.taggedUsers.isNotEmpty()) {
             Text(
                 stringResource(

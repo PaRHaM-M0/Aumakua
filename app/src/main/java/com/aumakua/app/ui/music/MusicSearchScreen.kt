@@ -23,7 +23,7 @@ import kotlinx.coroutines.*
 
 @Composable
 fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit,
-    onDownloads: () -> Unit, onPreview: (String) -> Unit) {
+    onDownloads: () -> Unit) {
     var results by remember(query) { mutableStateOf<List<MusicSearch.Result>?>(null) }
     var filter by remember { mutableStateOf<MusicSearch.Service?>(null) }
     var menu by remember { mutableStateOf(false) }
