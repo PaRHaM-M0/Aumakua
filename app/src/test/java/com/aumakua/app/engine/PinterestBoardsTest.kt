@@ -30,6 +30,32 @@ class PinterestBoardsTest {
         assertTrue("BoardSectionPins" in calls)
     }
 
+    @Test fun `section cursors paginate independently and incomplete sections fail closed`() = runBlocking {
+        val cursors = mutableListOf<String>()
+        val result = PinterestBoards.resolve(ServiceLinks.parse("https://www.pinterest.com/user/board/")!!,
+            resource = { name, options -> when (name) {
+                "Board" -> JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 2).put("section_count", 1))
+                "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject().put("id", "456").put("title", "Art")))
+                "BoardFeed" -> JSONObject().put("data", JSONArray())
+                "BoardSectionPins" -> {
+                    val cursor = options.optJSONArray("bookmarks")?.getString(0).orEmpty()
+                    cursors += cursor
+                    if (cursor.isEmpty()) JSONObject().put("data", JSONArray().put(pin(1))).put("bookmark", "section-page-two")
+                    else JSONObject().put("data", JSONArray().put(pin(2))).put("bookmark", "-end-")
+                }
+                else -> error("Unexpected resource")
+            } }, video = { error("Not video") })
+        assertEquals(listOf("", "section-page-two"), cursors)
+        assertEquals(2, result.size)
+        assertTrue(result.all { it.collectionSection == "Art" })
+        try {
+            PinterestBoards.resolve(ServiceLinks.parse("https://www.pinterest.com/user/board/")!!,
+                resource = { name, _ -> if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 1).put("section_count", 1))
+                    else JSONObject().put("data", JSONArray()) }, video = { error("No video") })
+            fail("A missing advertised section must not be accepted")
+        } catch (e: AppError.ExternalAccessBlocked) { assertEquals("pinterest-sections-incomplete", e.stage) }
+    }
+
     private val full = "https://www.pinterest.com/Parhamofficial/cool-crafts/"
     private fun pin(id: Int) = JSONObject().put("type", "pin").put("id", "$id").put("images",
         JSONObject().put("orig", JSONObject().put("url", "https://i.pinimg.com/originals/$id.jpg").put("width", 1500).put("height", 1000)))

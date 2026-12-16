@@ -6,16 +6,21 @@ import json
 import urllib.request
 import urllib.parse
 import urllib.error
+import http.cookiejar
+import re
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
-opener = urllib.request.build_opener(NoRedirect())
+cookies = http.cookiejar.CookieJar()
+opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(cookies))
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
-def get(url):
-    req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept': 'application/json,text/html', 'Referer': 'https://www.pinterest.com/'})
+def get(url, extra_headers=None):
+    headers = {'User-Agent': UA, 'Accept': 'application/json,text/html', 'Referer': 'https://www.pinterest.com/'}
+    headers.update(extra_headers or {})
+    req = urllib.request.Request(url, headers=headers)
     try:
         response = opener.open(req, timeout=30)
     except urllib.error.HTTPError as error:
@@ -45,13 +50,22 @@ def main():
             if status == 429 or status >= 400:
                 raise ValueError('http-refusal-stopped')
             parts = urllib.parse.urlsplit(url)
-            path = parts.path.strip('/')
+            path = urllib.parse.unquote(parts.path).strip('/')
             result['resolved_path'] = path
             bits = path.split('/')
             if len(bits) < 2: raise ValueError('not-board')
+            match = re.search(r'<script\b[^>]*\bid=["\']__PWS_DATA__["\'][^>]*>(.*?)</script>', body.decode('utf-8'), re.S)
+            app_version = json.loads(match.group(1)).get('appVersion') if match else None
+            result['app_version_present'] = bool(app_version)
             def resource(name, opts):
                 query = urllib.parse.urlencode({'source_url':'/'+path+'/', 'data':json.dumps({'options':opts,'context':{}})})
-                status, _, data = get('https://www.pinterest.com/resource/'+name+'Resource/get/?'+query)
+                headers = {'X-Requested-With':'XMLHttpRequest', 'X-Pinterest-AppState':'active',
+                           'Referer':urllib.parse.urlunsplit(('https','www.pinterest.com',parts.path,'','')),
+                           'X-Pinterest-PWS-Handler':'www/[username]/[slug].js'}
+                if app_version: headers['X-App-Version'] = app_version
+                csrf = next((c.value for c in cookies if c.name == 'csrftoken' and c.domain.endswith('pinterest.com')), None)
+                if csrf: headers['X-CSRFToken'] = csrf
+                status, _, data = get('https://www.pinterest.com/resource/'+name+'Resource/get/?'+query, headers)
                 if status >= 400: raise ValueError('resource-http-'+str(status))
                 root = json.loads(data)
                 response = root.get('resource_response') or {}
