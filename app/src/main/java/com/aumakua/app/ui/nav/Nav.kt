@@ -171,11 +171,18 @@ fun AumakuaAppUi(
                     },
                     onFavorites = { navController.navigate("favorites") { launchSingleTop = true } },
                     onBatch = { navController.navigate("batch") },
+                    onMusicSearch = { query -> navController.navigate("music/" + android.net.Uri.encode(query)) },
                     onCollections = { navController.navigate("collections") },
                     onOpenMonitor = { navController.navigate(Routes.MONITOR) },
                     onOpenArchive = { navController.navigate(Routes.ARCHIVE) },
                     onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
                 )
+            }
+            composable("music/{query}", arguments = listOf(navArgument("query") { type = NavType.StringType })) { entry ->
+                com.aumakua.app.ui.music.MusicSearchScreen(container, entry.arguments?.getString("query").orEmpty(),
+                    onBack = { navController.popBackStack() },
+                    onDownloads = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } },
+                    onPreview = { navController.navigate(Routes.preview(it)) })
             }
             composable(
                 route = Routes.PREVIEW,

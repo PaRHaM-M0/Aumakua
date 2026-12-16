@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.ContentPaste
@@ -73,7 +74,9 @@ fun HomeScreen(
     onOpenArchive: () -> Unit,
     onOpenDownloads: () -> Unit,
     onFavorites: () -> Unit = {},
+    onMusicSearch: (String) -> Unit = {},
 ) {
+    var musicMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     var linkValue by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = androidx.compose.ui.text.input.TextFieldValue.Saver) {
         mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(""))
@@ -152,7 +155,7 @@ fun HomeScreen(
                     androidx.compose.ui.text.input.TextFieldValue(extracted, androidx.compose.ui.text.TextRange(extracted.length))
                 else next
             },
-            label = { Text(stringResource(R.string.home_link_hint)) },
+            label = { Text(stringResource(if (musicMode) R.string.music_hint else R.string.home_link_hint)) },
             shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
@@ -167,8 +170,8 @@ fun HomeScreen(
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = {
-                val url = LinkParser.inputUrl(link)
-                if (url != null) onPreview(url)
+                if (musicMode) { if (link.isNotBlank()) onMusicSearch(link.trim()) }
+                else LinkParser.inputUrl(link)?.let(onPreview)
             }),
             trailingIcon = {
                 IconButton(onClick = {
@@ -188,7 +191,7 @@ fun HomeScreen(
             },
         )
 
-        InstagramDiscoverySection(container, onPreview, onOpenDownloads, query = link, tray = false)
+        if (!musicMode) InstagramDiscoverySection(container, onPreview, onOpenDownloads, query = link, tray = false)
 
         if (clipboardHint && link.isBlank()) {
             Text(
@@ -201,11 +204,11 @@ fun HomeScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = {
-                    val url = LinkParser.inputUrl(link) ?: return@Button
-                    onPreview(url)
+                    if (musicMode) onMusicSearch(link.trim())
+                    else LinkParser.inputUrl(link)?.let(onPreview)
                 },
                 modifier = Modifier.weight(1f),
-                enabled = LinkParser.inputUrl(link) != null,
+                enabled = if (musicMode) link.isNotBlank() else LinkParser.inputUrl(link) != null,
             ) {
                 Icon(Icons.Default.Search, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
@@ -213,10 +216,22 @@ fun HomeScreen(
             }
         }
 
-        OutlinedButton(onClick = onBatch, modifier = Modifier.fillMaxWidth().testTag("home-batch")) {
-            Icon(Icons.Default.Download, null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.batch_title))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = onBatch, modifier = Modifier.weight(1f).height(48.dp).testTag("home-batch")) {
+                Icon(Icons.Default.Download, null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.batch_title))
+            }
+            Surface(shape = androidx.compose.foundation.shape.CircleShape,
+                color = if (musicMode) androidx.compose.ui.graphics.Color(0xFFFF7800) else
+                    if (MaterialTheme.colorScheme.background.luminance() < .5f) androidx.compose.ui.graphics.Color.Black
+                    else androidx.compose.ui.graphics.Color.White,
+                border = androidx.compose.foundation.BorderStroke(.7.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                IconButton(onClick = { musicMode = !musicMode }, modifier = Modifier.width(48.dp).height(48.dp).testTag("home-music")) {
+                    Icon(androidx.compose.material.icons.Icons.Outlined.MusicNote, stringResource(R.string.music_mode),
+                        tint = if (musicMode) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.onSurface)
+                }
+            }
         }
         Text(stringResource(R.string.home_library), style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,

@@ -197,6 +197,22 @@ object ExternalEngine {
             nativeMetadata(context, ServiceLinks.Link(link.service, normalized))
         }
 
+    suspend fun searchSoundCloud(context: Context, query: String): List<MusicSearch.Track> = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            init(context)
+            val link = ServiceLinks.parse(query)?.takeIf { it.service == ServiceLinks.Service.SOUNDCLOUD }
+            val target = link?.url ?: "scsearch5:${query.trim().take(300)}"
+            val req = YoutubeDLRequest(target).addOption("--ignore-config").addOption("--no-plugin-dirs")
+                .addOption("--no-update").addOption("--no-cache-dir").addOption("--socket-timeout", 20)
+                .addOption("--retries", 1).addOption("--use-extractors", "soundcloud.*")
+                .addOption("--dump-single-json").addOption("--skip-download").addOption("--flat-playlist")
+                .addOption("--playlist-end", 5)
+            val root = JSONObject(withTimeout(90_000) { execute(req) })
+            MusicSearch.parseSoundCloud(if (root.has("entries")) root else
+                JSONObject().put("entries", org.json.JSONArray().put(root)))
+        }
+    }
+
     private suspend fun nativeMetadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> {
         val normalized = link.url
             init(context)

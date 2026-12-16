@@ -433,4 +433,13 @@
     <string name="soundcloud_likely_lyrics">متن احتمالی آهنگ از توضیحات — پیش از ذخیره بررسی کنید</string>
     <string name="soundcloud_embed_reviewed_lyrics">این متن در فیلد متن آهنگ ذخیره شود</string>
     <string name="soundcloud_track_info">دربارهٔ این آهنگ</string>
+    <string name="music_results">نتایج جست‌وجو</string>
+    <string name="music_all">همهٔ سرویس‌ها</string>
+    <string name="music_hint">جست‌وجوی آهنگ یا پیوند موسیقی</string>
+    <string name="music_mode">جست‌وجوی موسیقی</string>
+    <string name="music_no_results">آهنگی پیدا نشد</string>
+    <string name="music_provider_unavailable">دانلود آهنگ کامل برای این نتیجه در دسترس نیست. پیش‌نمایشی دانلود نشد.</string>
+    <string name="music_spotify_auth">جست‌وجوی اسپاتیفای به دسترسی مجاز API نیاز دارد و در این نسخه فعال نیست.</string>
+    <string name="music_check_full">برای بررسی منبع واقعی آهنگ کامل با کیفیت ۳۲۰ یا اصلی بزنید</string>
+    <string name="music_metadata_only">فقط اطلاعات آهنگ · بدون منبع دانلود کامل</string>
 </resources>
