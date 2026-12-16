@@ -83,13 +83,14 @@ fun HomeScreen(
     }
     var linkFocused by remember { mutableStateOf(false) }
     val link = linkValue.text
+    val inputAction = HomeInputRouter.route(link, musicMode)
     fun replaceLink(value: String) {
         linkValue = androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(0, value.length))
     }
     var clipboardHint by remember { mutableStateOf(false) }
 
     fun submitInput() {
-        when (val action = HomeInputRouter.route(link, musicMode)) {
+        when (val action = inputAction) {
             is HomeInputRouter.Action.OpenLink -> onPreview(action.url)
             is HomeInputRouter.Action.SearchMusic -> onMusicSearch(action.query)
             HomeInputRouter.Action.Invalid -> Unit
@@ -210,11 +211,14 @@ fun HomeScreen(
             Button(
                 onClick = { submitInput() },
                 modifier = Modifier.weight(1f),
-                enabled = HomeInputRouter.route(link, musicMode) != HomeInputRouter.Action.Invalid,
+                enabled = inputAction != HomeInputRouter.Action.Invalid,
             ) {
                 Icon(Icons.Default.Search, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(if (musicMode) R.string.music_search_action else R.string.home_preview))
+                Text(stringResource(
+                    if (inputAction is HomeInputRouter.Action.SearchMusic) R.string.music_search_action
+                    else R.string.home_preview,
+                ))
             }
         }
 
