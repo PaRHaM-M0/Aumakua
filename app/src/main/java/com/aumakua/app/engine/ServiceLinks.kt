@@ -59,7 +59,7 @@ object ServiceLinks {
         val parts = path.trim('/').split('/')
         val reserved = setOf("pin", "search", "ideas", "today", "explore", "settings", "business", "login", "logout", "url_shortener", "resource", "topics", "categories", "_", "accounts")
         return parts.size == 2 && parts[0].lowercase() !in reserved &&
-            parts.all { it.matches(Regex("[A-Za-z0-9_-]+")) }
+            parts.all { it.matches(Regex("[\\p{L}\\p{N}_-]+")) }
     }
 
     fun isPinterestBoard(link: Link): Boolean = link.service == Service.PINTEREST &&

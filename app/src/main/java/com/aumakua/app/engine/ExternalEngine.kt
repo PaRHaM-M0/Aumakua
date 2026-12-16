@@ -158,6 +158,7 @@ object ExternalEngine {
             if (link.service == ServiceLinks.Service.PINTEREST) {
                 val resolved = ServiceLinks.parse(normalized) ?: throw AppError.InvalidLink("pinterest-target")
                 if (ServiceLinks.isPinterestBoard(resolved)) {
+                    PinterestPublic.prepareBoard(resolved)
                     // A small board's public embed is independent of the frequently
                     // refused resource API. Accept only exact owner/path/count coverage.
                     val embed = try { PinterestPublic.widgetRoot(resolved.url) }

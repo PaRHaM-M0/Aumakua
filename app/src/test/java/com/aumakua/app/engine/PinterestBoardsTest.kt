@@ -8,6 +8,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PinterestBoardsTest {
+    @Test fun `section enumeration uses independent pagination and annotates without duplicate pins`() = runBlocking {
+        val calls = mutableListOf<String>()
+        val result = PinterestBoards.resolve(ServiceLinks.parse("https://www.pinterest.com/user/board/")!!,
+            resource = { name, options ->
+                calls += name
+                when (name) {
+                    "Board" -> JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 3).put("section_count", 1))
+                    "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject().put("id", "456").put("title", "Pictures")))
+                    "BoardFeed" -> JSONObject().put("data", JSONArray().put(pin(1)).put(pin(2)))
+                    "BoardSectionPins" -> {
+                        assertEquals("456", options.getString("section_id"))
+                        assertFalse(options.has("bookmarks"))
+                        JSONObject().put("data", JSONArray().put(pin(2)).put(pin(3)))
+                    }
+                    else -> error("Unexpected resource")
+                }
+            }, video = { error("Images already served") })
+        assertEquals(3, result.size)
+        assertEquals(2, result.count { it.collectionSection == "Pictures" })
+        assertTrue("BoardSectionPins" in calls)
+    }
+
     private val full = "https://www.pinterest.com/Parhamofficial/cool-crafts/"
     private fun pin(id: Int) = JSONObject().put("type", "pin").put("id", "$id").put("images",
         JSONObject().put("orig", JSONObject().put("url", "https://i.pinimg.com/originals/$id.jpg").put("width", 1500).put("height", 1000)))

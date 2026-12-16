@@ -24,6 +24,33 @@ object PinterestBoards {
         val expected = board.optLong("pin_count", -1)
         val output = mutableListOf<ExternalMedia>()
         val seenPins = mutableSetOf<String>()
+        val sections = mutableListOf<JSONObject>()
+        if (board.optInt("section_count") > 0) {
+            val sectionCursors = mutableSetOf<String>()
+            var sectionCursor: String? = null
+            do {
+                currentCoroutineContext().ensureActive()
+                val options = JSONObject().put("board_id", id).put("page_size", 100)
+                    .put("board_url", "/${parts[0]}/${parts[1]}/").put("isPrefetch", false).put("redux_normalize_feed", true)
+                sectionCursor?.let { options.put("bookmarks", JSONArray(listOf(it))) }
+                val page = resource("BoardSections", options)
+                val rows = page.optJSONArray("data") ?: throw AppError.ExternalAccessBlocked("pinterest-sections-missing")
+                for (i in 0 until rows.length()) {
+                    val section = rows.getJSONObject(i)
+                    if (!section.optString("id").matches(Regex("[0-9]+")))
+                        throw AppError.ExternalAccessBlocked("pinterest-section-id")
+                    if (sections.none { it.getString("id") == section.getString("id") }) sections += section
+                }
+                sectionCursor = nextBookmark(page)
+                if (sectionCursor != null && !sectionCursors.add(sectionCursor))
+                    throw AppError.ExternalAccessBlocked("pinterest-sections-pagination-stalled")
+            } while (sectionCursor != null)
+            if (sections.size < board.optInt("section_count"))
+                throw AppError.ExternalAccessBlocked("pinterest-sections-incomplete")
+        }
+        // BoardFeed covers unsectioned pins; each section has an independent cursor.
+        val feeds = listOf<JSONObject?>(null) + sections
+        for (section in feeds) {
         val seenCursors = mutableSetOf<String>()
         var cursor: String? = null
         var pages = 0
@@ -33,7 +60,9 @@ object PinterestBoards {
             val options = JSONObject().put("board_id", id).put("board_url", "/${parts[0]}/${parts[1]}/")
                 .put("page_size", 250).put("field_set_key", "react_grid_pin").put("gated", false).put("filter_section_pins", false).put("prepend", false)
             cursor?.let { options.put("bookmarks", JSONArray(listOf(it))) }
-            val page = resource("BoardFeed", options)
+            if (section != null) options.put("section_id", section.getString("id"))
+                .put("currentFilter", -1).put("redux_normalize_feed", true)
+            val page = resource(if (section == null) "BoardFeed" else "BoardSectionPins", options)
             pages++
             val pins = page.optJSONArray("data") ?: page.optJSONObject("data")?.optJSONArray("results") ?: throw AppError.ExternalAccessBlocked("pinterest-board-feed-missing")
             var added = 0
@@ -47,7 +76,15 @@ object PinterestBoards {
                 // numeric PinResource addresses; consume their served media in-place.
                 if (!pinId.matches(Regex("[0-9]+|e1_[A-Za-z0-9_-]{16,256}")))
                     throw AppError.ExternalAccessBlocked("pinterest-board-pin-id")
-                if (!seenPins.add(pinId)) continue
+                if (!seenPins.add(pinId)) {
+                    // Feed may contain section pins already: retain identity once and annotate it.
+                    if (section != null) {
+                        val label = section.optString("title").ifBlank { section.optString("name") }
+                        for (j in output.indices) if (output[j].id.substringBefore(':') == pinId)
+                            output[j] = output[j].copy(collectionSection = label)
+                    }
+                    continue
+                }
                 added++
                 val numeric = pinId.all { it.isDigit() }
                 val source = if (numeric) "https://www.pinterest.com/pin/$pinId/" else "${link.url}#pin=$pinId"
@@ -58,21 +95,11 @@ object PinterestBoards {
                     else throw AppError.ExternalAccessBlocked("pinterest-board-opaque-media-unavailable")
                 if (media.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-board-empty-pin")
                 output += media.map { it.copy(sourceUrl = source, collectionName = name,
-                    collectionOwner = parts[0], collectionId = id) }
+                    collectionOwner = parts[0], collectionId = id,
+                    collectionSection = section?.optString("title")?.ifBlank { section.optString("name") }) }
             }
-            val next = page.optString("bookmark").takeUnless { it.isBlank() || it == "null" || it == "-end-" || it.startsWith("Y2JOb25lO") }
-            if (next == null) {
-                if (expected >= 0 && seenPins.size.toLong() < expected) {
-                    // The widget is a separate public listing, capped at 50, NOT a paginated
-                    // replacement for BoardFeed. Accept it only if it supplies the entire count.
-                    val extra = if (expected <= 50) supplement(id, expected, output.toList()) else emptyList()
-                    val listed = extra.mapNotNull { it.sourceUrl }.distinct().size
-                    if (listed.toLong() >= expected) return extra.map { it.copy(collectionName = name,
-                        collectionOwner = parts[0], collectionId = id) }
-                    throw AppError.ExternalAccessBlocked("pinterest-board-incomplete:expected=$expected:seen=${seenPins.size}:pages=$pages:last=${pins.length()}:bookmark=${if (page.has("bookmark")) "present" else "missing"}:widget=$listed")
-                }
-                break
-            }
+            val next = nextBookmark(page)
+            if (next == null) break
             emptyPages = if (added == 0) emptyPages + 1 else 0
             // Layout-only or overlapping pages can still carry a valid next cursor.
             // Never stop on the first such page, nor spin forever on an empty feed.
@@ -80,9 +107,21 @@ object PinterestBoards {
                 throw AppError.ExternalAccessBlocked("pinterest-board-pagination-stalled")
             cursor = next
         }
+        }
+        if (expected >= 0 && seenPins.size.toLong() < expected) {
+            // A widget remains an explicitly count-checked supplement, never section enumeration.
+            val extra = if (sections.isEmpty() && expected <= 50) supplement(id, expected, output.toList()) else emptyList()
+            val listed = extra.mapNotNull { it.sourceUrl }.distinct().size
+            if (listed.toLong() >= expected) return extra.map { it.copy(collectionName = name,
+                collectionOwner = parts[0], collectionId = id) }
+            throw AppError.ExternalAccessBlocked("pinterest-board-incomplete:expected=$expected:seen=${seenPins.size}:widget=$listed")
+        }
         if (output.isEmpty()) throw AppError.NotFound
         return output
     }
+    private fun nextBookmark(page: JSONObject): String? = page.optString("bookmark")
+        .takeUnless { it.isBlank() || it == "null" || it == "-end-" || it.startsWith("Y2JOb25lO") }
+
     internal suspend fun fromPublicEmbed(link: ServiceLinks.Link, root: JSONObject,
         resolve: suspend (String) -> List<ExternalMedia>): List<ExternalMedia>? {
         require(ServiceLinks.isPinterestBoard(link))

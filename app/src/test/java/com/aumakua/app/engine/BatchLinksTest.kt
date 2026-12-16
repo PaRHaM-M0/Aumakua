@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BatchLinksTest {
+    @Test fun `Persian Pinterest board redirect is supported and share trackers removed`() {
+        val board = ServiceLinks.parse("https://www.pinterest.com/estabadesu/%D9%85%D9%86-%D9%86%D9%85%D8%AF/?invite_code=tracking&sender=tracking")!!
+        assertTrue(ServiceLinks.isPinterestBoard(board))
+        assertFalse(board.url.contains("sender"))
+        assertNotNull(ServiceLinks.redirectUrl(ServiceLinks.Service.PINTEREST, board.url))
+    }
+
     @Test fun `extract three reels from named multiline share text`() {
         val parsed = BatchLinks.parse("""Steve 🫧
 https://www.instagram.com/reel/Dfz1UrMCwbd/?utm_source=ig_web_copy_link&avpt=NTc4MTIwNjQ2YQ==

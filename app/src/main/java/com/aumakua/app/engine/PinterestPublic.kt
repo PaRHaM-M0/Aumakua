@@ -40,6 +40,24 @@ object PinterestPublic {
             ?.takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,100}")) }
     }
 
+    private val bootstrappedBoards = mutableMapOf<String, Long>()
+    /** Establish the board's normal public cookies and current app version once, rather
+     * than guessing a fixed frontend version for every board request. */
+    @Synchronized internal fun prepareBoard(link: ServiceLinks.Link) {
+        require(ServiceLinks.isPinterestBoard(link))
+        val now = System.currentTimeMillis()
+        if (now - (bootstrappedBoards[link.url] ?: 0L) < 300_000) return
+        client.newCall(Request.Builder().url(link.url).header("User-Agent", Http.WEB_USER_AGENT).build()).execute().use { response ->
+            if (response.code == 429) throw AppError.RateLimited
+            if (!response.isSuccessful) throw AppError.PublicAccessBlocked("pinterest-board-bootstrap-http-${response.code}")
+            val html = response.body?.byteStream()?.use { it.readBytesBounded(8 * 1024 * 1024) }?.toString(Charsets.UTF_8)
+                ?: throw AppError.Network
+            parseAppVersion(html)?.let { appVersion = it }
+            bootstrappedBoards[link.url] = now
+            if (bootstrappedBoards.size > 32) bootstrappedBoards.remove(bootstrappedBoards.keys.first())
+        }
+    }
+
     fun imageMetadata(url: String): List<ExternalMedia>? {
         val id = java.net.URI(url).path.substringAfter("/pin/").substringBefore('/').substringAfterLast("--")
         if (!id.matches(Regex("[0-9]+"))) throw AppError.InvalidLink("pinterest-pin-id")
@@ -49,12 +67,12 @@ object PinterestPublic {
     }
 
     @Synchronized internal fun resource(name: String, options: JSONObject): JSONObject {
-        require(name in setOf("Board", "BoardFeed", "Pin"))
+        require(name in setOf("Board", "BoardFeed", "Pin", "BoardSections", "BoardSectionPins"))
         val source = if (name == "Pin") {
             val id = options.getString("id")
             require(id.matches(Regex("[0-9]+")))
             "/pin/$id/"
-        } else options.optString("board_url").takeIf { it.matches(Regex("/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/")) }
+        } else options.optString("board_url").takeIf { it.matches(Regex("/[\\p{L}\\p{N}_-]+/[\\p{L}\\p{N}_-]+/")) }
             ?: if (name == "Board") "/${options.getString("username")}/${options.getString("slug")}/" else "/"
         // Like gallery-dl, call the resource API directly: a redirected/blocked
         // HTML landing page must not prevent an otherwise available public API.
@@ -73,7 +91,7 @@ object PinterestPublic {
                 guestCookies.loadForRequest(endpoint).firstOrNull { it.name == "csrftoken" }
                     ?.let { header("X-CSRFToken", it.value) }
             }
-            .header("Referer", "https://www.pinterest.com$source")
+            .header("Referer", "https://www.pinterest.com$source".toHttpUrl().toString())
             .header("X-Requested-With", "XMLHttpRequest").header("X-Pinterest-AppState", "active")
             .header("Sec-Fetch-Dest", "empty").header("Sec-Fetch-Mode", "cors").header("Sec-Fetch-Site", "same-origin")
             .header("X-Pinterest-PWS-Handler", if (name == "Pin") "www/pin/[id].js" else "www/[username]/[slug].js").build()
