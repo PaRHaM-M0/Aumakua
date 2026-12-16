@@ -12,7 +12,7 @@ internal object HomeInputRouter {
     }
 
     private val urlLike = Regex("(?i)(?:https?://|www\\.)")
-    private val urlToken = Regex("""https?://[^\\s<>\"']+""", RegexOption.IGNORE_CASE)
+    private val urlToken = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
 
     fun route(input: String, musicMode: Boolean): Action {
         val text = input.trim()

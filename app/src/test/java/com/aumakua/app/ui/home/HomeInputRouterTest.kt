@@ -18,6 +18,8 @@ class HomeInputRouterTest {
     }
 
     @Test fun deezerAndSpotifyTrackLinksUseProviderResolverEvenWhenMusicModeIsOff() {
+        assertEquals(com.aumakua.app.engine.MusicSearch.Service.SPOTIFY,
+            com.aumakua.app.engine.MusicSearch.linkService("https://open.spotify.com/track/abc?si=share"))
         assertEquals(
             HomeInputRouter.Action.SearchMusic("https://www.deezer.com/track/123"),
             HomeInputRouter.route("https://www.deezer.com/track/123", musicMode = false),
