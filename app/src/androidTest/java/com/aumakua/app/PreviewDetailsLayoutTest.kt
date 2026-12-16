@@ -43,7 +43,7 @@ class PreviewDetailsLayoutTest {
             compose.waitUntil(10000) { runCatching { compose.onAllNodesWithTag("download-thumbnail").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false) }
             val bounds = listOf("details-account-action", "details-open-action", "download-thumbnail")
                 .map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
-            compose.onNodeWithTag("details-collaborators").assertTextContains("@collab.account")
+            compose.onNodeWithTag("details-collaborators").assertTextEquals("Collaborators: @collab.account")
             val copy = compose.onNodeWithTag("details-copy-caption").fetchSemanticsNode().boundsInRoot
             assertTrue(copy.bottom <= bounds[2].top + 1f)
             assertTrue(bounds.all { it.width > 0 && it.height > 0 })
