@@ -20,7 +20,12 @@ class MusicSearchLiveTest {
         var selected: Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>? = null
         for (track in tracks.tracks) {
             val link = ServiceLinks.parse(track.url) ?: continue
-            val media = ExternalEngine.metadata(context, link).singleOrNull() ?: continue
+            val media = try { ExternalEngine.metadata(context, link).singleOrNull() }
+                catch (e: com.aumakua.app.core.AppError.ExternalAccessBlocked) {
+                    if (e.stage == "soundcloud-320-source-unavailable") continue else throw e
+                }
+                catch (e: com.aumakua.app.core.AppError.NotFound) { continue }
+                ?: continue
             val audio = media.audio ?: continue
             val format = try { audio.select(null) }
                 catch (e: com.aumakua.app.core.AppError.ExternalAccessBlocked) {

@@ -16,6 +16,7 @@ if [ "${LIVE_ANONYMOUS:-false}" = "true" ]; then args+=("-Pandroid.testInstrumen
 if [ "${LIVE_LOGIN_FORM:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveLoginForm=true"); fi
 if [ "${LIVE_PUBLIC:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.livePublic=true"); fi
 if [ "${LIVE_EXTERNAL:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveExternal=true"); fi
+echo "::notice title=Live acceptance inputs::profile_posts=${LIVE_PROFILE_POSTS:-false} reported=${LIVE_REPORTED:-false} anonymous=${LIVE_ANONYMOUS:-false} public=${LIVE_PUBLIC:-false} external=${LIVE_EXTERNAL:-false} login_form=${LIVE_LOGIN_FORM:-false}"
 if [ -n "${PREBUILT_APKS:-}" ]; then
   app="$PREBUILT_APKS/debug/app-debug.apk"
   tests="$PREBUILT_APKS/androidTest/debug/app-debug-androidTest.apk"
@@ -56,41 +57,35 @@ from pathlib import Path
 import os
 import xml.etree.ElementTree as ET
 reports = list(Path('app/build/outputs/androidTest-results').rglob('TEST-*.xml'))
+cases_all = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')]
+issues = []
+def require_pass(classname, name, title, success):
+    matches = [case for case in cases_all if case.get('classname') == classname and case.get('name') == name]
+    passed = len(matches) == 1 and not any(matches[0].find(tag) is not None for tag in ('failure', 'error', 'skipped'))
+    if passed:
+        print('::notice title=' + title + '::' + success)
+    else:
+        print('::error title=' + title + '::Required test missing, skipped or failed')
+        issues.append(title)
+
 if os.environ.get('LIVE_LOGIN_FORM') == 'true':
-    login = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
-             if case.get('classname') == 'com.aumakua.app.OfficialLoginFormLiveTest'
-             and case.get('name') == 'productionWebViewRendersOfficialUsernameAndPasswordControls']
-    if len(login) != 1 or any(login[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
-        print('::error title=Official Android login form::Required production WebView form test missing, skipped or failed')
-        raise SystemExit(1)
-    print('::notice title=Official Android login form::Visible official username and password controls in production WebView; this is not account authentication proof')
+    require_pass('com.aumakua.app.OfficialLoginFormLiveTest',
+        'productionWebViewRendersOfficialUsernameAndPasswordControls', 'Official Android login form',
+        'Visible official username and password controls; not account authentication proof')
 if os.environ.get('LIVE_PROFILE_POSTS') == 'true':
-    cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
-             if case.get('classname') == 'com.aumakua.app.PublicProfilePostsLiveTest'
-             and case.get('name') == 'realPublicProfilesReturnPostsAndEverySampledCoverDecodes']
-    if len(cases) != 1 or any(cases[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
-        print('::error title=Live profile posts and covers::Required real post-list and downloaded-cover decode gate missing, skipped or failed')
-        raise SystemExit(1)
-    print('::notice title=Live profile posts and covers::Three real public profiles returned posts and every sampled cover transferred and decoded on Android; guest only, not account proof')
-    search = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
-              if case.get('classname') == 'com.aumakua.app.PublicProfilePostsLiveTest'
-              and case.get('name') == 'appleSearchReturnsAnActualAccount']
-    if len(search) != 1 or any(search[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
-        print('::error title=Live apple search::Required real search missing, skipped or failed')
-        raise SystemExit(1)
-    print('::notice title=Live apple search::Modern guest search returned the actual apple account')
+    require_pass('com.aumakua.app.PublicProfilePostsLiveTest',
+        'realPublicProfilesReturnPostsAndEverySampledCoverDecodes', 'Live profile posts and covers',
+        'Three real public profiles returned posts and sampled covers transferred and decoded; guest only')
+    require_pass('com.aumakua.app.PublicProfilePostsLiveTest',
+        'appleSearchReturnsAnActualAccount', 'Live Apple search',
+        'Guest search returned the actual apple account')
+    require_pass('com.aumakua.app.PublicReelsLiveTest',
+        'publicReelsUseIndependentConnectionAndReturnDecodableCover', 'Live independent public Reels',
+        'Independent public Reels connection returned reels and a transferred/decoded cover')
 if os.environ.get('LIVE_REPORTED') == 'true':
-    cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
-             if case.get('name') == 'newlyReportedNazaninListsExactStoryAndSharedHighlightAndTransfersImage']
-    if len(cases) != 1 or any(cases[0].find(tag) is not None for tag in ('failure','error','skipped')):
-        print('::error title=Reported nazanin Android acceptance::Exact story/listing/transfer test missing, skipped or failed')
-        raise SystemExit(1)
-    print('::notice title=Reported nazanin Android acceptance::Verified public identity, profile story/highlight listings, named and exact shared highlight previews, selected highlight full transfer/Android decode/MediaStore readback, exact story preview and full Android-decodable image transfer; skipped=False failures=0')
-for classname in ('FavoritesAndCapsuleTest', 'BrowserLoginVerifierTest', 'LoginCaptureIntegrationTest'):
-    cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
-             if case.get('classname') == 'com.aumakua.app.' + classname]
-    if cases and all(not any(c.find(tag) is not None for tag in ('failure','error','skipped')) for c in cases):
-        print(f'::notice title=Focused offline regression::{classname}: tests={len(cases)} failures=0 skipped=0; synthetic fixtures, not real-account authentication')
+    require_pass('com.aumakua.app.PublicCollectionsUiLiveTest',
+        'newlyReportedNazaninListsExactStoryAndSharedHighlightAndTransfersImage', 'Reported Nazanin Android acceptance',
+        'Exact identity, story/highlight listings, shared preview, exact story and decoded image transfer passed')
 if os.environ.get('LIVE_ANONYMOUS') == 'true':
     expected = {
         'profileButtonsFetchStoriesThenHighlightsThenOpenCollectionWithoutLogin',
@@ -98,16 +93,27 @@ if os.environ.get('LIVE_ANONYMOUS') == 'true':
         'reportedSharedHighlightTransfersAllItemsThroughPreviewAndMediaStore',
         'reportedExactNealsoltaniStoryLoadsWithoutSubstitutionAndTransfersMedia',
     }
+    for name in sorted(expected):
+        require_pass('com.aumakua.app.PublicCollectionsUiLiveTest', name,
+            'Live collection UI acceptance', 'Profile/preview collection test passed without login')
+if os.environ.get('LIVE_EXTERNAL') == 'true':
+    external = 'com.aumakua.app.LiveExternalSamplesTest'
+    for name in (
+        'pinterestRssPhotosAreDownloadable', 'phoneReportedMixedBoardResolvesAndDownloads',
+        'phoneReportedImageStoryBoardDownloadsEveryImage', 'latestReportedBlueBoardFullMedia',
+        'latestReportedShortHasDownloadableVideoAndAudio', 'pinterestPublicSample',
+        'youtubePublicSampleWithAudio', 'pinterestFullAndShortBoardResolveSameCollection'):
+        require_pass(external, name, 'Live external sample', 'Actual external transfer/decode/archive gate passed: ' + name)
+    music = 'com.aumakua.app.MusicSearchLiveTest'
+    require_pass(music, 'realSearchReturnsSoundCloudAndDeezerTracksWithoutCallingPreviewFullAudio',
+        'Live music discovery', 'SoundCloud and Deezer returned bounded real results; metadata is not download proof')
+    require_pass(music, 'realSoundCloudTrackTransferProvesFullSourceQualityDurationAndEmbeddedTags',
+        'Live SoundCloud full-track acceptance', 'Actual source passed quality, >30s duration and title/artist/art readback')
+for classname in ('FavoritesAndCapsuleTest', 'BrowserLoginVerifierTest', 'LoginCaptureIntegrationTest'):
     cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
-             if case.get('classname') == 'com.aumakua.app.PublicCollectionsUiLiveTest' and case.get('name') in expected]
-    names = {case.get('name') for case in cases}
-    passed = names == expected and len(cases) == len(expected) and all(
-        not any(case.find(tag) is not None for tag in ('failure', 'error', 'skipped')) for case in cases)
-    if not passed:
-        print('::error title=Live collection UI acceptance::Required actual profile-button and preview tests missing, skipped or failed')
-        raise SystemExit(1)
-    # Emit before per-case notices: Actions caps notices per step, hiding later classes.
-    print('::notice title=Live collection UI acceptance::PublicCollectionsUiLiveTest: all required profile/preview/reported-highlight transfer tests executed, skipped=False, failures=0')
+             if case.get('classname') == 'com.aumakua.app.' + classname]
+    if cases and all(not any(c.find(tag) is not None for tag in ('failure','error','skipped')) for c in cases):
+        print(f'::notice title=Focused offline regression::{classname}: tests={len(cases)} failures=0 skipped=0; synthetic fixtures, not real-account authentication')
 for report in reports:
     root = ET.parse(report).getroot()
     for case in root.iter('testcase'):
@@ -118,6 +124,9 @@ for report in reports:
             text = text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
             print(f'::error title={case.get("name", "Device test")}::{text}')
     print(f'::notice title=Device test report::{root.get("name")} — tests={root.get("tests")} failures={root.get("failures")} errors={root.get("errors")} skipped={root.get("skipped")}')
+if issues:
+    print('::error title=Live acceptance summary::' + ', '.join(issues))
+    raise SystemExit(1)
 PY
 if [ "$result" -ne 0 ]; then
   echo "::error::Device tests failed; inspect the device-smoke artifact"
