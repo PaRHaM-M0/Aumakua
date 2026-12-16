@@ -437,6 +437,7 @@
     <string name="music_all">همهٔ سرویس‌ها</string>
     <string name="music_hint">جست‌وجوی آهنگ یا پیوند موسیقی</string>
     <string name="music_mode">جست‌وجوی موسیقی</string>
+    <string name="music_search_action">جست‌وجوی موسیقی</string>
     <string name="music_no_results">آهنگی پیدا نشد</string>
     <string name="music_provider_unavailable">دانلود آهنگ کامل برای این نتیجه در دسترس نیست. پیش‌نمایشی دانلود نشد.</string>
     <string name="music_spotify_auth">جست‌وجوی اسپاتیفای به دسترسی مجاز API نیاز دارد و در این نسخه فعال نیست.</string>

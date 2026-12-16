@@ -437,6 +437,7 @@
     <string name="music_all">All services</string>
     <string name="music_hint">Search tracks or paste a music link</string>
     <string name="music_mode">Music search</string>
+    <string name="music_search_action">Search music</string>
     <string name="music_no_results">No tracks found</string>
     <string name="music_provider_unavailable">Full-track download is unavailable for this result. No preview was downloaded.</string>
     <string name="music_spotify_auth">Spotify search requires authorized API access; it is not available in this build.</string>

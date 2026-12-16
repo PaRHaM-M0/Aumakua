@@ -88,6 +88,14 @@ fun HomeScreen(
     }
     var clipboardHint by remember { mutableStateOf(false) }
 
+    fun submitInput() {
+        when (val action = HomeInputRouter.route(link, musicMode)) {
+            is HomeInputRouter.Action.OpenLink -> onPreview(action.url)
+            is HomeInputRouter.Action.SearchMusic -> onMusicSearch(action.query)
+            HomeInputRouter.Action.Invalid -> Unit
+        }
+    }
+
     fun readClipboard(): String? {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         val clip = cm?.primaryClip
@@ -169,10 +177,7 @@ fun HomeScreen(
             }.testTag("home-link"),
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = {
-                if (musicMode) { if (link.isNotBlank()) onMusicSearch(link.trim()) }
-                else LinkParser.inputUrl(link)?.let(onPreview)
-            }),
+            keyboardActions = KeyboardActions(onGo = { submitInput() }),
             trailingIcon = {
                 IconButton(onClick = {
                     val text = readClipboard()
@@ -203,16 +208,13 @@ fun HomeScreen(
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
-                onClick = {
-                    if (musicMode) onMusicSearch(link.trim())
-                    else LinkParser.inputUrl(link)?.let(onPreview)
-                },
+                onClick = { submitInput() },
                 modifier = Modifier.weight(1f),
-                enabled = if (musicMode) link.isNotBlank() else LinkParser.inputUrl(link) != null,
+                enabled = HomeInputRouter.route(link, musicMode) != HomeInputRouter.Action.Invalid,
             ) {
                 Icon(Icons.Default.Search, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.home_preview))
+                Text(stringResource(if (musicMode) R.string.music_search_action else R.string.home_preview))
             }
         }
 
