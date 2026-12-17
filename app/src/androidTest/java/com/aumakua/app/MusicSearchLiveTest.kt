@@ -122,7 +122,9 @@ class MusicSearchLiveTest {
         assertNull("Deezer discovery unavailable", result.issue)
         val track = result.tracks.firstOrNull { it.previewUrl != null }
         if (track == null) {
-            assertTrue("Deezer advertised preview data that failed the strict CDN allowlist; preview stays unavailable",
+            assertTrue("Deezer advertised previews rejected by strict CDN validation: advertised=${result.tracks.count { it.previewAdvertised }}; " +
+                "hosts=${result.tracks.mapNotNull { it.previewHost }.distinct().joinToString(",").ifEmpty { "none" }}; " +
+                "rejections=${result.tracks.mapNotNull { it.previewRejected }.groupingBy { it }.eachCount()}",
                 result.tracks.none { it.previewAdvertised })
             assertTrue("Deezer provided no preview; full-track remains unavailable", result.tracks.isNotEmpty())
             return@runBlocking

@@ -12,6 +12,8 @@ class MusicSearchTest {
         assertEquals(MusicSearch.Service.DEEZER, track.service)
         assertNull("Untrusted host must not become a preview action", track.previewUrl)
         assertTrue("Do not erase the fact that the API advertised an unusable preview", track.previewAdvertised)
+        assertEquals("preview.invalid", track.previewHost)
+        assertEquals("host", track.previewRejected)
     }
     @Test fun `only Deezer preview CDN URLs are exposed for explicit preview playback`() {
         val root = JSONObject("""{"data":[{"id":124,"title":"Track","preview":"https://cdns-preview-7.dzcdn.net/stream/sample.mp3"}]}""")

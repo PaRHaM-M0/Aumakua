@@ -15,7 +15,8 @@ import java.io.InputStream
 object MusicSearch {
     enum class Service { SOUNDCLOUD, DEEZER, SPOTIFY }
     data class Track(val service: Service, val id: String, val title: String, val artist: String,
-        val cover: String?, val url: String, val previewUrl: String? = null, val previewAdvertised: Boolean = previewUrl != null)
+        val cover: String?, val url: String, val previewUrl: String? = null, val previewAdvertised: Boolean = previewUrl != null,
+        val previewHost: String? = null, val previewRejected: String? = null)
     data class Result(val service: Service, val tracks: List<Track>, val issue: String? = null)
     private val client = Http.client.newBuilder().cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(false).followSslRedirects(false).callTimeout(25, TimeUnit.SECONDS).build()
@@ -75,7 +76,9 @@ object MusicSearch {
             val text = response.body?.byteStream()?.use { it.readBytesBounded(512 * 1024) }?.toString(Charsets.UTF_8)
                 ?: return@runCatching track
             val detail = parseDeezer(JSONObject(text), single = true).singleOrNull()
-            track.copy(previewUrl = detail?.previewUrl, previewAdvertised = detail?.previewAdvertised ?: track.previewAdvertised)
+            track.copy(previewUrl = detail?.previewUrl, previewAdvertised = detail?.previewAdvertised ?: track.previewAdvertised,
+                previewHost = detail?.previewHost ?: track.previewHost,
+                previewRejected = detail?.previewRejected ?: track.previewRejected)
         }
     }.getOrDefault(track)
 
@@ -88,19 +91,30 @@ object MusicSearch {
             val id = row.optString("id").takeIf { it.matches(Regex("[0-9]+")) } ?: return@mapNotNull null
             val title = row.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
             val rawPreview = row.optString("preview").takeUnless { it.isBlank() || it == "null" }.orEmpty()
+            val previewHost = runCatching { URI(rawPreview).host }.getOrNull()
+                ?.takeIf { it.length <= 100 && it.matches(Regex("[A-Za-z0-9.-]+")) }
+            val previewRejected = rawPreview.takeIf { it.isNotEmpty() }?.let(::deezerPreviewRejection)
             Track(Service.DEEZER, id, title, row.optJSONObject("artist")?.optString("name").orEmpty(),
                 row.optJSONObject("album")?.let { it.optString("cover_xl").ifBlank { it.optString("cover_big") } }
                     ?.takeIf { it.startsWith("https://") }, "https://www.deezer.com/track/$id",
-                rawPreview.takeIf(::isValidDeezerPreview), rawPreview.isNotEmpty())
+                rawPreview.takeIf(::isValidDeezerPreview), rawPreview.isNotEmpty(), previewHost, previewRejected)
         }.distinctBy { it.id }
     }
 
-    internal fun isValidDeezerPreview(url: String): Boolean = runCatching {
-        val uri = URI(url)
-        uri.scheme == "https" && uri.userInfo == null && uri.port == -1 &&
-            uri.host?.matches(Regex("cdns-preview-[a-z0-9-]+\\.dzcdn\\.net", RegexOption.IGNORE_CASE)) == true &&
-            uri.path.startsWith("/stream/") && uri.path.endsWith(".mp3", true)
-    }.getOrDefault(false)
+    internal fun isValidDeezerPreview(url: String): Boolean = deezerPreviewRejection(url) == null
+
+    /** Return only a short allowlisted reason; never include the provider URL or its query. */
+    internal fun deezerPreviewRejection(url: String): String? {
+        if (url.isBlank()) return "missing"
+        val uri = runCatching { URI(url) }.getOrNull() ?: return "malformed"
+        return when {
+            uri.scheme != "https" -> "scheme"
+            uri.userInfo != null || uri.port != -1 -> "authority"
+            uri.host?.matches(Regex("cdns-preview-[a-z0-9-]+\\.dzcdn\\.net", RegexOption.IGNORE_CASE)) != true -> "host"
+            !uri.path.startsWith("/stream/") || !uri.path.endsWith(".mp3", true) -> "path"
+            else -> null
+        }
+    }
 
     /** Fetch only Deezer's advertised short preview, with strict host and size limits. */
     internal fun fetchDeezerPreview(track: Track): ByteArray {
