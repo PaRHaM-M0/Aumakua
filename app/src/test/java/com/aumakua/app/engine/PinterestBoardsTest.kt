@@ -292,7 +292,7 @@ class PinterestBoardsTest {
             fail("Opaque media must not be presented as a complete board")
         } catch (e: AppError.ExternalAccessBlocked) {
             assertEquals(2, pages)
-            assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=2:sections=0:opaque=1", e.stage)
+            assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=2:sections=0:opaque=1:section_missing=0", e.stage)
         }
     }
     @Test fun `opaque pin in one section does not prevent other section feeds being enumerated`() = runBlocking {
@@ -317,7 +317,7 @@ class PinterestBoardsTest {
             fail("Opaque media must block complete-board export")
         } catch (e: AppError.ExternalAccessBlocked) {
             assertEquals(3, feedPages)
-            assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=3:sections=2:opaque=1", e.stage)
+            assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=3:sections=2:opaque=1:section_missing=0", e.stage)
         }
     }
     @Test fun `section count mismatches are reported only after every section feed is consumed`() = runBlocking {
