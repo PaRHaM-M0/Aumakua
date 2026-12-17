@@ -47,10 +47,6 @@ on:
         description: "Credential-free checks of anonymous story OSS service dependencies and official login HTML"
         type: boolean
         default: false
-      investigate_archive_page:
-        description: "Inspect reviewed fixed public archive page state only; no credentials"
-        type: boolean
-        default: false
       investigate_exact_targets:
         description: "Source-reviewed alternate public provider checks for exact reported media"
         type: boolean
@@ -106,6 +102,10 @@ on:
         default: false
       live_pinterest_transfer:
         description: "Transfer and decode all items from the board fully enumerated in step 3; no ZIP"
+        type: boolean
+        default: false
+      live_pinterest_archive:
+        description: "Run only mixed-board full/short identity, complete transfer/decode, ZIP and readback equivalence checks"
         type: boolean
         default: false
 
@@ -267,7 +267,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: LIVE_PROFILE_POSTS=${{ github.event_name == 'workflow_dispatch' && inputs.live_profile_posts && 'true' || 'false' }} LIVE_REPORTED=${{ github.event_name == 'workflow_dispatch' && inputs.live_reported && 'true' || 'false' }} LIVE_LOGIN_FORM=${{ github.event_name == 'workflow_dispatch' && inputs.live_login_form && 'true' || 'false' }} ISOLATED_TRIAL=true PREBUILT_APKS=device-apks LIVE_ANONYMOUS=${{ github.event_name == 'workflow_dispatch' && inputs.live_anonymous && 'true' || 'false' }} LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} LIVE_MUSIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_music && 'true' || 'false' }} LIVE_YOUTUBE=${{ github.event_name == 'workflow_dispatch' && inputs.live_youtube && 'true' || 'false' }} LIVE_PINTEREST_ENUMERATION=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_enumeration && 'true' || 'false' }} LIVE_PINTEREST_TRANSFER=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_transfer && 'true' || 'false' }} bash tools/device_smoke.sh
+          script: LIVE_PROFILE_POSTS=${{ github.event_name == 'workflow_dispatch' && inputs.live_profile_posts && 'true' || 'false' }} LIVE_REPORTED=${{ github.event_name == 'workflow_dispatch' && inputs.live_reported && 'true' || 'false' }} LIVE_LOGIN_FORM=${{ github.event_name == 'workflow_dispatch' && inputs.live_login_form && 'true' || 'false' }} ISOLATED_TRIAL=true PREBUILT_APKS=device-apks LIVE_ANONYMOUS=${{ github.event_name == 'workflow_dispatch' && inputs.live_anonymous && 'true' || 'false' }} LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} LIVE_MUSIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_music && 'true' || 'false' }} LIVE_YOUTUBE=${{ github.event_name == 'workflow_dispatch' && inputs.live_youtube && 'true' || 'false' }} LIVE_PINTEREST_ENUMERATION=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_enumeration && 'true' || 'false' }} LIVE_PINTEREST_TRANSFER=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_transfer && 'true' || 'false' }} LIVE_PINTEREST_ARCHIVE=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_archive && 'true' || 'false' }} bash tools/device_smoke.sh
       # GitHub caps notices per step and truncates each message at 4096 characters.
       - name: Dark visual evidence
         if: always() && matrix.api == 33
@@ -396,8 +396,6 @@ jobs:
           elif [ "${{ inputs.investigate_reported_profile }}" = "true" ]; then
             python3 tools/collection_matrix_probe.py | tee endpoint-schema.log
             python3 tools/public_feed_contract_probe.py | tee -a endpoint-schema.log
-          elif [ "${{ inputs.investigate_archive_page }}" = "true" ]; then
-            python3 tools/exact_story_storiesdown_probe.py | tee endpoint-schema.log
           elif [ "${{ inputs.investigate_exact_targets }}" = "true" ]; then
             python3 tools/exact_targets_probe.py | tee endpoint-schema.log
             python3 tools/exact_story_link_probe.py | tee -a endpoint-schema.log

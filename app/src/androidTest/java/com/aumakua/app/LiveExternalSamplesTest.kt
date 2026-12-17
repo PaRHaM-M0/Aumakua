@@ -512,7 +512,8 @@ class LiveExternalSamplesTest {
     @Test fun youtubePublicSampleWithAudioTransfersOrReportsExplicitUpstreamRefusal() =
         youtubeAcceptance("https://youtu.be/8vpN5ILAK0Q?is=pPm68KEjfdng4ev0")
     @Test fun pinterestFullAndShortBoardResolveSameCollection() = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
+        assumeTrue(InstrumentationRegistry.getArguments().getString("livePinterestArchive") == "true" ||
+            InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val fullLink = ServiceLinks.parse("https://www.pinterest.com/Parhamofficial/cool-crafts/")!!
         val shortLink = ServiceLinks.parse("https://pin.it/3SS11K4sJ")!!
@@ -525,10 +526,17 @@ class LiveExternalSamplesTest {
             })
             return@runBlocking
         }
-        assertTrue(full.isNotEmpty())
+        assertTrue("Full Pinterest board listing is empty", full.isNotEmpty())
+        assertTrue("Short Pinterest board listing is empty", short.isNotEmpty())
         assertNotNull(full.first().collectionId)
-        assertEquals(full.first().collectionId, short.first().collectionId)
-        assertEquals(full.map { it.id }, short.map { it.id })
+        assertEquals("Full and short URLs must resolve to the same board", full.first().collectionId, short.first().collectionId)
+        assertEquals("Full and short URLs must enumerate the same ordered media IDs", full.map { it.id }, short.map { it.id })
+        val expectedCount = full.first().collectionExpected
+            ?: error("Full Pinterest listing did not include an advertised board count")
+        val uniquePinCount = full.mapNotNull { it.sourceUrl }.distinct().size.toLong()
+        assertEquals("Full listing must match the board's advertised pin count", expectedCount, uniquePinCount)
+        assertEquals("Short listing must match the board's advertised pin count", expectedCount,
+            short.mapNotNull { it.sourceUrl }.distinct().size.toLong())
         assertTrue("Mixed board must contain real videos", full.any { it.isVideo })
         assertTrue("Mixed board must contain real photos", full.any { !it.isVideo })
         val directory = File(context.cacheDir, "live-full-board").apply { deleteRecursively(); mkdirs() }
@@ -591,15 +599,25 @@ class LiveExternalSamplesTest {
                 java.util.zip.ZipFile(zip).use { archive ->
                     val entries = archive.entries().asSequence().toList()
                     val mediaEntries = entries.filter { it.name.substringAfterLast('.') in setOf("jpg", "jpeg", "png", "webp", "gif", "mp4", "mkv", "webm", "mov") }
-                    val uniqueHashes = files.map { file ->
+                    fun fileHash(file: File): String {
                         val digest = java.security.MessageDigest.getInstance("SHA-256")
                         file.inputStream().use { input ->
                             val buffer = ByteArray(64 * 1024)
                             while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
                         }
-                        digest.digest().joinToString("") { "%02x".format(it) }
-                    }.distinct()
+                        return digest.digest().joinToString("") { "%02x".format(it) }
+                    }
+                    val uniqueHashes = files.map(::fileHash).toSet()
                     assertEquals("ZIP must contain each distinct attachment exactly once", uniqueHashes.size, mediaEntries.size)
+                    val archivedHashes = mediaEntries.map { entry ->
+                        val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        archive.getInputStream(entry).use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+                        }
+                        digest.digest().joinToString("") { "%02x".format(it) }
+                    }.toSet()
+                    assertEquals("ZIP readback bytes must equal all unique transferred media bytes", uniqueHashes, archivedHashes)
                     if (full.first().unavailableSources.isNotEmpty()) {
                         val notes = entries.single { it.name.endsWith("/export-notes.txt") }
                         val text = archive.getInputStream(notes).bufferedReader().use { it.readText() }
@@ -611,6 +629,11 @@ class LiveExternalSamplesTest {
                         while (true) { val count = input.read(buffer); if (count < 0) break; bytes += count }
                         assertEquals(entry.size, bytes)
                     }
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                        putString("stream", "Pinterest archive: full_short_same_board=true expected=$expectedCount enumerated=$uniquePinCount " +
+                            "transferred_decoded=${files.size}/${full.size} zip_media_entries=${mediaEntries.size} " +
+                            "unique_media_hashes=${uniqueHashes.size} zip_bytes=${zip.length()} readback_hashes=verified; complete ZIP created")
+                    })
                 }
             }
         } finally { directory.deleteRecursively() }

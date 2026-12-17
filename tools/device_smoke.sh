@@ -20,7 +20,8 @@ if [ "${LIVE_MUSIC:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentati
 if [ "${LIVE_YOUTUBE:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveYoutube=true"); fi
 if [ "${LIVE_PINTEREST_ENUMERATION:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.livePinterestEnumeration=true"); fi
 if [ "${LIVE_PINTEREST_TRANSFER:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.livePinterestTransfer=true"); fi
-echo "::notice title=Live acceptance inputs::profile_posts=${LIVE_PROFILE_POSTS:-false} reported=${LIVE_REPORTED:-false} anonymous=${LIVE_ANONYMOUS:-false} public=${LIVE_PUBLIC:-false} external=${LIVE_EXTERNAL:-false} music=${LIVE_MUSIC:-false} youtube=${LIVE_YOUTUBE:-false} pinterest_enumeration=${LIVE_PINTEREST_ENUMERATION:-false} pinterest_transfer=${LIVE_PINTEREST_TRANSFER:-false} login_form=${LIVE_LOGIN_FORM:-false}"
+if [ "${LIVE_PINTEREST_ARCHIVE:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.livePinterestArchive=true"); fi
+echo "::notice title=Live acceptance inputs::profile_posts=${LIVE_PROFILE_POSTS:-false} reported=${LIVE_REPORTED:-false} anonymous=${LIVE_ANONYMOUS:-false} public=${LIVE_PUBLIC:-false} external=${LIVE_EXTERNAL:-false} music=${LIVE_MUSIC:-false} youtube=${LIVE_YOUTUBE:-false} pinterest_enumeration=${LIVE_PINTEREST_ENUMERATION:-false} pinterest_transfer=${LIVE_PINTEREST_TRANSFER:-false} pinterest_archive=${LIVE_PINTEREST_ARCHIVE:-false} login_form=${LIVE_LOGIN_FORM:-false}"
 if [ -n "${PREBUILT_APKS:-}" ]; then
   app="$PREBUILT_APKS/debug/app-debug.apk"
   tests="$PREBUILT_APKS/androidTest/debug/app-debug-androidTest.apk"
@@ -29,7 +30,7 @@ if [ -n "${PREBUILT_APKS:-}" ]; then
     result=1
   else
     timeout 720s adb shell am instrument -w -r \
-      -e liveProfilePosts "${LIVE_PROFILE_POSTS:-false}" -e liveReported "${LIVE_REPORTED:-false}" -e liveLoginForm "${LIVE_LOGIN_FORM:-false}" -e liveAnonymous "${LIVE_ANONYMOUS:-false}" -e livePublic "${LIVE_PUBLIC:-false}" -e liveExternal "${LIVE_EXTERNAL:-false}" -e liveMusic "${LIVE_MUSIC:-false}" -e liveYoutube "${LIVE_YOUTUBE:-false}" -e livePinterestEnumeration "${LIVE_PINTEREST_ENUMERATION:-false}" -e livePinterestTransfer "${LIVE_PINTEREST_TRANSFER:-false}" \
+      -e liveProfilePosts "${LIVE_PROFILE_POSTS:-false}" -e liveReported "${LIVE_REPORTED:-false}" -e liveLoginForm "${LIVE_LOGIN_FORM:-false}" -e liveAnonymous "${LIVE_ANONYMOUS:-false}" -e livePublic "${LIVE_PUBLIC:-false}" -e liveExternal "${LIVE_EXTERNAL:-false}" -e liveMusic "${LIVE_MUSIC:-false}" -e liveYoutube "${LIVE_YOUTUBE:-false}" -e livePinterestEnumeration "${LIVE_PINTEREST_ENUMERATION:-false}" -e livePinterestTransfer "${LIVE_PINTEREST_TRANSFER:-false}" -e livePinterestArchive "${LIVE_PINTEREST_ARCHIVE:-false}" \
       "$app_id.test/androidx.test.runner.AndroidJUnitRunner" \
       > device-smoke/instrumentation.log 2>&1
     result=$?
@@ -71,7 +72,8 @@ for case in cases_all:
                             'latestReportedShortTransfersOrReportsExplicitUpstreamRefusal',
                             'fiveSectionPinterestBoardEnumerationOnly',
                             'mixedPinterestBoardEnumerationOnly',
-                            'mixedPinterestBoardTransfersAndDecodesAllItemsWithoutZip'}:
+                            'mixedPinterestBoardTransfersAndDecodesAllItemsWithoutZip',
+                            'pinterestFullAndShortBoardResolveSameCollection'}:
         outcome = case.findtext('system-out')
         if outcome:
             safe = outcome.replace('%', '%25').replace('\r', '').replace('\n', ' ')
@@ -132,6 +134,10 @@ if os.environ.get('LIVE_PINTEREST_TRANSFER') == 'true':
     require_pass('com.aumakua.app.LiveExternalSamplesTest',
         'mixedPinterestBoardTransfersAndDecodesAllItemsWithoutZip', 'Live Pinterest transfer',
         'All enumerated mixed-board items transferred and decoded, or an exact classified upstream refusal stopped the transfer; this step never creates a ZIP.')
+if os.environ.get('LIVE_PINTEREST_ARCHIVE') == 'true':
+    require_pass('com.aumakua.app.LiveExternalSamplesTest',
+        'pinterestFullAndShortBoardResolveSameCollection', 'Live Pinterest full/short ZIP equivalence',
+        'Full/short identity and advertised listing counts matched; every mixed-board item transferred/decoded; ZIP archive entries were deduplicated and their readback SHA-256 hashes matched source media, or an exact classified upstream refusal prevented ZIP creation.')
 if os.environ.get('LIVE_EXTERNAL') == 'true':
     external = 'com.aumakua.app.LiveExternalSamplesTest'
     for name in (
