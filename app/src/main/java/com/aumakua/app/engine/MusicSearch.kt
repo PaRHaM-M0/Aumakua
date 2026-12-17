@@ -110,10 +110,14 @@ object MusicSearch {
         return when {
             uri.scheme != "https" -> "scheme"
             uri.userInfo != null || uri.port != -1 -> "authority"
+            uri.host?.lowercase() == "cdnt-preview.dzcdn.net" &&
+                (!uri.path.startsWith("/") || uri.path.length > 2048 || uri.path.split('/').any { it == ".." }) -> "path"
+            uri.host?.matches(Regex("cdns-preview-[a-z0-9-]+\\.dzcdn\\.net", RegexOption.IGNORE_CASE)) == true &&
+                !uri.path.startsWith("/stream/") -> "path-prefix"
+            uri.host?.matches(Regex("cdns-preview-[a-z0-9-]+\\.dzcdn\\.net", RegexOption.IGNORE_CASE)) == true &&
+                !uri.path.endsWith(".mp3", true) -> "extension"
             uri.host?.lowercase() != "cdnt-preview.dzcdn.net" &&
                 uri.host?.matches(Regex("cdns-preview-[a-z0-9-]+\\.dzcdn\\.net", RegexOption.IGNORE_CASE)) != true -> "host"
-            !uri.path.startsWith("/stream/") -> "path-prefix"
-            !uri.path.endsWith(".mp3", true) -> "extension"
             else -> null
         }
     }

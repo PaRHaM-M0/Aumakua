@@ -19,6 +19,7 @@ class MusicSearchTest {
         val root = JSONObject("""{"data":[{"id":124,"title":"Track","preview":"https://cdns-preview-7.dzcdn.net/stream/sample.mp3"}]}""")
         assertEquals("https://cdns-preview-7.dzcdn.net/stream/sample.mp3", MusicSearch.parseDeezer(root).single().previewUrl)
         assertTrue(MusicSearch.isValidDeezerPreview("https://cdnt-preview.dzcdn.net/stream/sample.mp3"))
+        assertTrue(MusicSearch.isValidDeezerPreview("https://cdnt-preview.dzcdn.net/api/preview/sample"))
         assertFalse(MusicSearch.isValidDeezerPreview("https://cdns-preview-7.dzcdn.net.evil.invalid/stream/a.mp3"))
         assertFalse(MusicSearch.isValidDeezerPreview("http://cdns-preview-7.dzcdn.net/stream/a.mp3"))
     }
