@@ -34,8 +34,8 @@ class InstrumentationReportTest(unittest.TestCase):
                          safe_diagnostic('java.lang.AssertionError: soundcloud-duration-not-full'))
 
     def test_live_status_stream_is_preserved_only_when_url_free(self):
-        text = run().replace("INSTRUMENTATION_STATUS_CODE: 0\n",
-            "INSTRUMENTATION_STATUS: stream=Pinterest cursors consumed: expected=501 seen=501 pages=6 sections=5; no ZIP offered\nINSTRUMENTATION_STATUS_CODE: 0\n")
+        text = run().replace("INSTRUMENTATION_STATUS_CODE: 1\n",
+            "INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: stream=Pinterest cursors consumed: expected=501 seen=501 pages=6 sections=5; no ZIP offered\nINSTRUMENTATION_STATUS_CODE: 0\n")
         xml, passed = convert(text)
         self.assertTrue(passed)
         self.assertEqual("Pinterest cursors consumed: expected=501 seen=501 pages=6 sections=5; no ZIP offered",

@@ -52,6 +52,13 @@ def convert(text):
     suite = ET.Element('testsuite', name='prebuilt-device-tests')
     status = {}
     current = None
+    pending_streams = []
+    stream_prefixes = (
+        'Pinterest cursors consumed:', 'Pinterest full listing covered',
+        'Pinterest metadata returned', 'Pinterest listing pipeline unavailable',
+        'Blue board listing:', 'Blue board listing unavailable:',
+        'Mixed Pinterest board listing:', 'Mixed Pinterest board video thumbnail unavailable:',
+    )
     complete = False
     crashed = False
     for line in text.splitlines():
@@ -63,6 +70,7 @@ def convert(text):
             identity = (status.get('class'), status.get('test'))
             if code == 1 and all(identity):
                 current = identity
+                pending_streams = []
             elif code <= 0 and all(identity):
                 case = ET.SubElement(suite, 'testcase', classname=identity[0], name=identity[1])
                 if current != identity:
@@ -71,9 +79,20 @@ def convert(text):
                     ET.SubElement(case, 'skipped')
                 elif code != 0:
                     ET.SubElement(case, 'failure', message=safe_diagnostic(status.get('stack', '')))
-                if status.get('stream'):
-                    ET.SubElement(case, 'system-out').text = safe_status_stream(status['stream'])
+                stream = status.get('stream')
+                if stream:
+                    pending_streams.append(safe_status_stream(stream))
+                reportable = [value for value in pending_streams if value.startswith(stream_prefixes)]
+                if reportable:
+                    ET.SubElement(case, 'system-out').text = ' | '.join(reportable)
+                pending_streams = []
                 current = None
+            elif code <= 0 and current is not None:
+                stream = status.get('stream')
+                if stream:
+                    safe = safe_status_stream(stream)
+                    if safe.startswith(stream_prefixes):
+                        pending_streams.append(safe)
             status = {}
         elif line.startswith('INSTRUMENTATION_CODE:'):
             complete = line.strip() == 'INSTRUMENTATION_CODE: -1'
