@@ -75,7 +75,8 @@
 
 ## خط مبنای شواهد در شروع این گام
 
-- SoundCloud: اجرای `49985274407` در master plan انتقال و بررسی فایل را برای نمونهٔ همان اجرا ثبت کرده است. در اجرای جدید `50129193309`، API29 پس از scan ده candidate هیچ tier خودکار lossless/320/256 نداشت؛ تست صریحاً 160 kbps را برگزید و فایل full-track را با duration برابر 117607/117609 ms، decode و tags تأیید کرد. این پذیرش محدود به همان source و انتخاب صریح sub-256 است؛ 320/256 ثابت نشد. API33 gate را گذراند ولی tier دقیق در annotation قابل‌دسترسی نبود.
+- SoundCloud: اجرای `49985274407` در master plan انتقال و بررسی فایل را برای نمونهٔ همان اجرا ثبت کرده است. در اجرای `50135731699` روی API29/API33، پس از scan ده candidate هیچ tier خودکار 320/256 پیدا نشد؛ تست صریحاً 160 kbps را انتخاب کرد و فایل full-track را با bitrate اندازه‌گیری‌شدهٔ 160 kbps، duration برابر 117607/117609 ms، decode و tags تأیید کرد. این پذیرش محدود به همان source و انتخاب صریح sub-256 است؛ 320/256 ثابت نشد.
+- Deezer و YouTube: اجرای تفکیک‌شدهٔ `50135731699` روی هر دو API، Deezer preview واقعی 479827 بایتی و 29989 میلی‌ثانیه‌ای با audio track ثبت کرد (full-track=false). هر دو نمونهٔ YouTube به `youtube-verification` رسیدند؛ فایل رسانهٔ موفقی باقی نماند. این آزمون رفتار preview/refusal را ثابت می‌کند، نه full-track Deezer یا دانلود YouTube.
 - Deezer: اجرای قبلی `49992498939` preview رسمی را واقعاً دریافت و decode کرده و duration کوتاه را سنجیده است؛ این full-track نیست. اجرای بعدی `50057080082` در API33 هنگام discovery به `music-provider-unavailable` رسید؛ این شکست discovery است، نه شاهد تازهٔ دانلود.
 - Pinterest: اجرای `50057080082` در API29 برای برد پنج‌بخشی `reason=not-found`، coverage اثبات‌نشده و بدون ZIP گزارش کرده است. در سابقهٔ قبلی نیز برای نمونهٔ mixed-board، `external-extractor-or-access` ثبت شده است. هیچ‌یک شاهد انتقال کامل آن boardها نیستند.
 - YouTube: معیار پروژه refusal upstream را حفظ می‌کند و bypass ممنوع است؛ تا وقتی گزارش live همراه با نتیجهٔ انتقال یا stage صریح ثبت نشده، نتیجه `NOT_PROVEN` باقی می‌ماند.
