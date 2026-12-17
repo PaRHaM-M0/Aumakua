@@ -211,6 +211,73 @@ class LiveExternalSamplesTest {
         pinterestEnumerationOnly("mixed", "https://www.pinterest.com/Parhamofficial/cool-crafts/",
             minimumSections = 0, requireMixedMedia = true)
 
+    @Test fun mixedPinterestBoardTransfersAndDecodesAllItemsWithoutZip() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("livePinterestTransfer") == "true" ||
+            InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val link = ServiceLinks.parse("https://www.pinterest.com/Parhamofficial/cool-crafts/")!!
+        val directory = File(context.cacheDir, "live-pinterest-mixed-transfer").apply { deleteRecursively(); mkdirs() }
+        try {
+            val media = try { withTimeout(300_000L) { ExternalEngine.metadata(context, link) } }
+            catch (e: AppError) {
+                val code = pinterestFailureCode(e) ?: throw e
+                assertFalse("Enumeration refusal must not create an archive", File(directory, "mixed-board.zip").exists())
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                    putString("stream", "Pinterest transfer: board=mixed stopped_at=enumeration:$code; no transfer attempted; no ZIP created")
+                })
+                return@runBlocking
+            }
+            assertTrue("Mixed-board listing is empty", media.isNotEmpty())
+            assertTrue("Transfer probe must use the full listing, not RSS", media.none { it.rssPhoto })
+            val expected = media.first().collectionExpected ?: error("Advertised board count missing")
+            val listed = media.mapNotNull { it.sourceUrl }.distinct().size.toLong()
+            assertEquals("Mixed board must be fully enumerated before transfer", expected, listed)
+            assertTrue("Expected mixed board to contain photos", media.any { !it.isVideo })
+            assertTrue("Expected mixed board to contain videos", media.any { it.isVideo })
+            val files = mutableListOf<File>()
+            var videoFramesDecoded = 0
+            var refusal: String? = null
+            withTimeout(600_000L) {
+                for ((index, item) in media.withIndex()) {
+                    val file = try {
+                        ExternalEngine.download(context, link, item, null,
+                            File(directory, index.toString()).apply { mkdirs() }) { }
+                    } catch (e: AppError) {
+                        refusal = pinterestFailureCode(e) ?: throw e
+                        break
+                    }
+                    assertTrue("Pinterest item $index produced no file", file.isFile && file.length() > 0)
+                    if (item.isVideo) {
+                        ExternalTransfer.validateTracks(file, requireAudio = item.hasAudio)
+                        val retriever = android.media.MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(file.path)
+                            val frame = retriever.getFrameAtTime(0,
+                                android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                            assertNotNull("Pinterest video $index has no decodable frame", frame)
+                            frame?.recycle()
+                            videoFramesDecoded++
+                        } finally { retriever.release() }
+                    } else {
+                        val image = android.graphics.BitmapFactory.decodeFile(file.path)
+                        assertNotNull("Pinterest image $index failed to decode", image)
+                        image!!.recycle()
+                    }
+                    files += file
+                }
+            }
+            assertFalse("Step 4 must not create a ZIP; archive checking belongs to step 5",
+                File(directory, "mixed-board.zip").exists())
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                if (refusal == null) putString("stream", "Pinterest transfer: board=mixed enumerated=$listed/$expected " +
+                    "transferred_decoded=${files.size}/${media.size} bytes=${files.sumOf { it.length() }} " +
+                    "photos=${media.count { !it.isVideo }} videos=${media.count { it.isVideo }} video_frames_decoded=$videoFramesDecoded; no ZIP created")
+                else putString("stream", "Pinterest transfer: board=mixed enumerated=$listed/$expected " +
+                    "transferred_decoded=${files.size}/${media.size} stopped_at=$refusal; incomplete transfer; no ZIP created")
+            })
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun pinterestRssPhotosAreDownloadable() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
