@@ -61,7 +61,8 @@ reports = list(Path('app/build/outputs/androidTest-results').rglob('TEST-*.xml')
 cases_all = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')]
 for case in cases_all:
     if case.get('name') in {'reportedFiveSectionBoardEnumeratesAndArchivesOrReportsOpaqueMedia',
-                            'latestReportedBlueBoardFullMedia', 'pinterestFullAndShortBoardResolveSameCollection'}:
+                            'latestReportedBlueBoardFullMedia', 'pinterestFullAndShortBoardResolveSameCollection',
+                            'realSoundCloudTrackTransferProvesFullSourceQualityDurationAndEmbeddedTags'}:
         outcome = case.findtext('system-out')
         if outcome:
             safe = outcome.replace('%', '%25').replace('\r', '').replace('\n', ' ')
@@ -137,7 +138,7 @@ if os.environ.get('LIVE_EXTERNAL') == 'true' or os.environ.get('LIVE_MUSIC') == 
     require_pass(music, 'realSearchReturnsSoundCloudAndDeezerTracksWithoutCallingPreviewFullAudio',
         'Live music discovery', 'SoundCloud and Deezer returned bounded real results; metadata is not download proof')
     require_pass(music, 'realSoundCloudTrackTransferProvesFullSourceQualityDurationAndEmbeddedTags',
-        'Live SoundCloud full-track acceptance', 'Actual source passed measured bitrate, source-duration match, decode and title/artist/art readback')
+        'Live SoundCloud full-track acceptance', 'Actual source passed selected-tier bitrate, source-duration match, decode and title/artist/art readback; exact tier and bounded candidate counts are in Live provider outcome')
     require_pass(music, 'realDeezerPreviewIsDecodedIfAdvertisedOtherwiseUnavailable',
         'Live Deezer preview acceptance', 'Fetched/decoded the live short preview if advertised; otherwise verified no preview was advertised. Full-track is never inferred from metadata.')
 for classname in ('FavoritesAndCapsuleTest', 'BrowserLoginVerifierTest', 'LoginCaptureIntegrationTest'):

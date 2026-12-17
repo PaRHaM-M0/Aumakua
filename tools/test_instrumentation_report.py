@@ -16,16 +16,18 @@ class InstrumentationReportTest(unittest.TestCase):
         self.assertNotIn('https', safe_diagnostic('java.lang.Exception: https://example.com/?secret=x'))
 
     def test_soundcloud_diagnostic_exposes_only_bounded_counts(self):
-        stack = ('java.lang.AssertionError: No eligible SoundCloud candidate: queries=2; searched=10; '
+        stack = ('java.lang.AssertionError: No eligible SoundCloud candidate: queries=2; results_limit=5_per_query; searched=10; '
                  'metadata_refused=10; extractor_refused=3; download_disabled=5; formats_missing=1; '
                  'source_quality_missing=1; quality_max_abr=128:1; quality_originals=0; quality_previews=0; '
-                 'quality_unavailable=0; missing_media=0; required=original/lossless-or-320kbps; '
+                 'quality_unavailable=0; lower_tier_only=2; missing_media=0; '
+                 'required=lossless-or-min-320kbps-otherwise-min-256kbps; 128_to_255_requires_explicit_choice; '
                  'track=https://secret.invalid/?token=abc')
         result = safe_diagnostic(stack)
-        self.assertEqual('SoundCloud candidates exhausted: queries=2; searched=10; metadata_refused=10; '
+        self.assertEqual('SoundCloud candidates exhausted: queries=2; per_query_limit=5; searched=10; metadata_refused=10; '
                          'extractor_refused=3; download_disabled=5; formats_missing=1; source_quality_missing=1; '
                          'quality_max_abr=128:1; quality_originals=0; quality_previews=0; '
-                         'quality_unavailable=0; missing_media=0; required=original/lossless-or-320kbps', result)
+                         'quality_unavailable=0; lower_tier_only=2; missing_media=0; '
+                         'required=lossless-or-320kbps-otherwise-256kbps; sub_256_requires_user_consent', result)
         self.assertNotIn('secret', result)
         self.assertNotIn('token', result)
 
@@ -42,6 +44,14 @@ class InstrumentationReportTest(unittest.TestCase):
                          xml.findtext("testcase/system-out"))
         self.assertEqual("Provider outcome omitted; diagnostic was empty or unsafe",
                          safe_status_stream("Pinterest URL https://example.test/secret"))
+
+    def test_soundcloud_transfer_tier_is_retained_without_track_identity(self):
+        text = run().replace("INSTRUMENTATION_STATUS_CODE: 1\n",
+            "INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: stream=SoundCloud transfer validated: tier=320kbps output=320kbps; candidates=10 eligible=3; source_duration_ms=245000 output_duration_ms=244000; decoded=true tags=true\nINSTRUMENTATION_STATUS_CODE: 0\n")
+        xml, passed = convert(text)
+        self.assertTrue(passed)
+        self.assertIn("tier=320kbps", xml.findtext("testcase/system-out"))
+        self.assertNotIn("track title", xml.findtext("testcase/system-out"))
 
     def test_success(self):
         self.assertTrue(convert(run())[1])

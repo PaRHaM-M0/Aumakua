@@ -20,7 +20,8 @@ class MusicSearchLiveTest {
         // intentionally disable source downloads. Include one creator-music catalog
         // fallback to distinguish that per-track policy from a broken transfer path.
         val queries = listOf("Daft Punk", "Kevin MacLeod")
-        var selected: Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>? = null
+        val eligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
+        var lowerTierOnly = 0
         var searchedCandidates = 0
         var metadataUnavailable = 0
         var extractorRefused = 0
@@ -64,35 +65,49 @@ class MusicSearchLiveTest {
                 if (media == null) { missingMedia++; continue }
                 val audio = media.audio
                 if (audio == null) { missingMedia++; continue }
-                val format = try { audio.select(null) }
+                val format = try { audio.select() }
                 catch (e: com.aumakua.app.core.AppError.ExternalAccessBlocked) {
-                    if (e.stage == "soundcloud-source-quality-unavailable") { qualityUnavailable++; continue } else throw e
+                    if (e.stage.startsWith("soundcloud-source-quality-unavailable")) {
+                        qualityUnavailable++
+                        if (audio.selectExplicitLowerTier() != null) lowerTierOnly++
+                        continue
+                    } else throw e
                 }
-                selected = Triple(link, media, format)
-                break@searchLoop
+                eligible += Triple(link, media, format)
             }
         }
-        val candidate = selected ?: throw AssertionError(
-            "No eligible SoundCloud candidate: queries=${queries.size}; searched=$searchedCandidates; " +
-                "metadata_refused=$metadataUnavailable; extractor_refused=$extractorRefused; " +
-                "download_disabled=$downloadDisabled; formats_missing=$formatsMissing; " +
-                "source_quality_missing=$sourceQualityMissing; " +
-                "quality_max_abr=${sourceQualityAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }}; " +
-                "quality_originals=$sourceQualityOriginals; quality_previews=$sourceQualityPreviewFormats; " +
-                "quality_unavailable=$qualityUnavailable; missing_media=$missingMedia; " +
-                "required=original/lossless-or-min-${SoundCloudAudio.MIN_SOURCE_KBPS}kbps")
+        // Inspect the entire bounded result set before choosing; never stop at the
+        // first 128/256 candidate while a later 320/lossless source is listed.
+        fun tier(format: SoundCloudFormat) = when {
+            format.original && format.lossless -> 3
+            (format.kbps ?: 0) >= SoundCloudAudio.PREFERRED_SOURCE_KBPS -> 2
+            (format.kbps ?: 0) >= SoundCloudAudio.AUTOMATIC_FALLBACK_KBPS -> 1
+            else -> 0
+        }
+        val candidate = eligible.maxWithOrNull(compareBy<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>(
+            { tier(it.third) }, { it.third.kbps ?: 0 }))
+            ?: throw AssertionError(
+                "No eligible SoundCloud candidate: queries=${queries.size}; results_limit=5_per_query; searched=$searchedCandidates; " +
+                    "metadata_refused=$metadataUnavailable; extractor_refused=$extractorRefused; " +
+                    "download_disabled=$downloadDisabled; formats_missing=$formatsMissing; " +
+                    "source_quality_missing=$sourceQualityMissing; " +
+                    "quality_max_abr=${sourceQualityAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }}; " +
+                    "quality_originals=$sourceQualityOriginals; quality_previews=$sourceQualityPreviewFormats; " +
+                    "quality_unavailable=$qualityUnavailable; lower_tier_only=$lowerTierOnly; missing_media=$missingMedia; " +
+                    "required=lossless-or-min-320kbps-otherwise-min-256kbps; 128_to_255_requires_explicit_choice")
         val directory = java.io.File(context.cacheDir, "live-soundcloud-${java.util.UUID.randomUUID()}").apply { mkdirs() }
         try {
             val (link, media, format) = candidate
             val file = ExternalEngine.download(context, link, media, format.kbps, directory) { }
             assertTrue("soundcloud-output-empty", file.isFile && file.length() > 0)
             com.aumakua.app.work.ExternalTransfer.validateAudio(file, format)
-            val actualBitrate = com.aumakua.app.work.ExternalTransfer.actualAudioBitrate(file)
-                ?: error("soundcloud-output-bitrate-unmeasurable")
-            assertTrue("soundcloud-output-bitrate-below-minimum:actual=$actualBitrate", actualBitrate >=
-                SoundCloudAudio.MIN_SOURCE_KBPS * 1000)
-            assertTrue("soundcloud-output-bitrate-below-advertised:actual=$actualBitrate:advertised=${format.kbps}",
-                format.kbps == null || actualBitrate >= format.kbps * 900)
+            if (!format.lossless) {
+                val actualBitrate = com.aumakua.app.work.ExternalTransfer.actualAudioBitrate(file)
+                    ?: error("soundcloud-output-bitrate-unmeasurable")
+                val requiredBitrate = (format.kbps ?: error("soundcloud-source-bitrate-missing")) * 1000
+                assertTrue("soundcloud-output-bitrate-below-selected-tier:actual=$actualBitrate:required=$requiredBitrate",
+                    actualBitrate >= requiredBitrate)
+            }
             val retriever = android.media.MediaMetadataRetriever()
             try {
                 retriever.setDataSource(file.path)
@@ -110,6 +125,14 @@ class MusicSearchLiveTest {
                 // embedded cover only when source metadata actually supplied one.
                 if (media.thumbnail != null) assertTrue("soundcloud-artwork-tag-missing",
                     retriever.embeddedPicture?.isNotEmpty() == true)
+                val outputBitrate = if (format.lossless) "lossless" else
+                    "${com.aumakua.app.work.ExternalTransfer.actualAudioBitrate(file)?.div(1000) ?: 0}kbps"
+                val sourceTier = if (format.lossless) "original-lossless" else "${format.kbps}kbps"
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                    putString("stream", "SoundCloud transfer validated: tier=$sourceTier output=$outputBitrate; " +
+                        "candidates=$searchedCandidates eligible=${eligible.size}; source_duration_ms=$sourceDuration " +
+                        "output_duration_ms=$duration; decoded=true tags=true")
+                })
             } finally { retriever.release() }
         } finally { directory.deleteRecursively() }
     }

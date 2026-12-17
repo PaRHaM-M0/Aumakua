@@ -443,7 +443,11 @@
     <string name="music_no_results">No tracks found</string>
     <string name="music_provider_unavailable">Full-track download is unavailable for this result. No preview was downloaded.</string>
     <string name="music_spotify_auth">Spotify search requires authorized API access; it is not available in this build.</string>
-    <string name="music_check_full">Tap to verify a full track (source bitrate at least 128 kbps)</string>
+    <string name="music_check_full">Tap to check full-track quality (lossless / 320 preferred, 256 fallback)</string>
+    <string name="music_quality_unavailable">No lossless, 320 kbps, or at-least-256 kbps source is available for automatic download. Lower quality is not selected without your confirmation.</string>
+    <string name="music_lower_quality_title">Lower-quality source only</string>
+    <string name="music_lower_quality_message">No lossless, 320 kbps, or 256 kbps source was found for this track. A %1$d kbps source is available. Download it anyway?</string>
+    <string name="music_lower_quality_download">Download %1$d kbps</string>
     <string name="music_metadata_only">Metadata only · no full-track download source</string>
     <string name="music_preview_note">Preview only · about 30 seconds · not a full track</string>
     <string name="music_preview_play">Play 30s preview</string>

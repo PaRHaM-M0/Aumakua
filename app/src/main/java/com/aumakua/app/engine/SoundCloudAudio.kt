@@ -7,18 +7,36 @@ import org.json.JSONObject
 data class SoundCloudFormat(val id: String, val kbps: Int?, val original: Boolean, val lossless: Boolean)
 data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: String, val album: String?,
     val lyrics: String?, val artworkOriginal: Boolean, val lyricsInferred: Boolean = false) {
-    fun select(kbps: Int?): SoundCloudFormat {
-        val available = formats.filter { kbps == null || it.kbps == kbps }
-        return available.firstOrNull { it.original && it.lossless }
-            ?: available.filter { it.original && (it.kbps ?: 0) >= MIN_SOURCE_KBPS }
-                .maxByOrNull { it.kbps ?: 0 }
-            ?: available.filter { (it.kbps ?: 0) >= MIN_SOURCE_KBPS }
-                .maxByOrNull { it.kbps ?: 0 }
-            ?: throw AppError.ExternalAccessBlocked("soundcloud-source-quality-unavailable")
+    /**
+     * Automatic choice is deliberately tiered: an original lossless source wins,
+     * then 320 kbps (or better), then at least 256 kbps. Lower sources are never
+     * selected implicitly; callers must use [selectExplicitLowerTier] after the
+     * user has accepted the exact lower bitrate.
+     *
+     * A requested bitrate is an explicit choice and must match an advertised
+     * format exactly. A failed preferred transfer is not permission to downgrade.
+     */
+    fun select(kbps: Int? = null): SoundCloudFormat {
+        if (kbps != null) return formats.filter { it.kbps == kbps }
+            .maxByOrNull { it.kbps ?: 0 }
+            ?: throw AppError.ExternalAccessBlocked("soundcloud-requested-quality-unavailable")
+
+        return formats.filter { it.original && it.lossless }.maxByOrNull { it.kbps ?: Int.MAX_VALUE }
+            ?: formats.filter { (it.kbps ?: 0) >= PREFERRED_SOURCE_KBPS }.maxByOrNull { it.kbps ?: 0 }
+            ?: formats.filter { (it.kbps ?: 0) >= AUTOMATIC_FALLBACK_KBPS }.maxByOrNull { it.kbps ?: 0 }
+            ?: throw AppError.ExternalAccessBlocked("soundcloud-source-quality-unavailable:required=lossless-or-320-or-256")
     }
+
+    /** Best advertised 128–255 kbps source, to be used only after explicit user consent. */
+    fun selectExplicitLowerTier(): SoundCloudFormat? = formats
+        .filter { format -> format.kbps?.let { it in EXPLICIT_LOWER_TIER_KBPS until AUTOMATIC_FALLBACK_KBPS } == true }
+        .maxByOrNull { it.kbps ?: 0 }
 
     companion object {
         const val MIN_SOURCE_KBPS = 128
+        const val PREFERRED_SOURCE_KBPS = 320
+        const val AUTOMATIC_FALLBACK_KBPS = 256
+        const val EXPLICIT_LOWER_TIER_KBPS = 128
         // Only an explicitly marked lyrics block is eligible for automatic embedding.
         // Prose in Behind the track / Info is not itself proof of lyrics.
         const val LYRICS_PATTERN = "(?is)(?:^|\\n)\\s*(?:lyrics|متن آهنگ)\\s*[:：]\\s*(?P<meta_lyrics>.+?)(?=\\n\\s*(?:https?://|credits\\s*:|follow\\s*:)|\\Z)"

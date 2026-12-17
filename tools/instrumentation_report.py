@@ -15,16 +15,17 @@ def safe_diagnostic(stack):
     if match:
         return 'Device failure code=' + match[1][:160]
     soundcloud = re.search(
-        r'No eligible SoundCloud candidate: queries=(\d+); searched=(\d+); '
+        r'No eligible SoundCloud candidate: queries=(\d+); results_limit=(\d+)_per_query; searched=(\d+); '
         r'metadata_refused=(\d+); extractor_refused=(\d+); download_disabled=(\d+); '
         r'formats_missing=(\d+); source_quality_missing=(\d+); quality_max_abr=([0-9:,]+|none); '
-        r'quality_originals=(\d+); quality_previews=(\d+); quality_unavailable=(\d+); missing_media=(\d+); '
-        r'required=original/lossless-or-320kbps', stack)
+        r'quality_originals=(\d+); quality_previews=(\d+); quality_unavailable=(\d+); lower_tier_only=(\d+); missing_media=(\d+); '
+        r'required=lossless-or-min-320kbps-otherwise-min-256kbps; 128_to_255_requires_explicit_choice', stack)
     if soundcloud:
-        return ('SoundCloud candidates exhausted: queries={}; searched={}; metadata_refused={}; '
+        return ('SoundCloud candidates exhausted: queries={}; per_query_limit={}; searched={}; metadata_refused={}; '
                 'extractor_refused={}; download_disabled={}; formats_missing={}; source_quality_missing={}; '
                 'quality_max_abr={}; quality_originals={}; quality_previews={}; '
-                'quality_unavailable={}; missing_media={}; required=original/lossless-or-320kbps').format(
+                'quality_unavailable={}; lower_tier_only={}; missing_media={}; '
+                'required=lossless-or-320kbps-otherwise-256kbps; sub_256_requires_user_consent').format(
             *soundcloud.groups())
     for marker in (
         'soundcloud-output-empty', 'soundcloud-duration-not-full',
@@ -58,6 +59,7 @@ def convert(text):
         'Pinterest metadata returned', 'Pinterest listing pipeline unavailable',
         'Blue board listing:', 'Blue board listing unavailable:',
         'Mixed Pinterest board listing:', 'Mixed Pinterest board video thumbnail unavailable:',
+        'SoundCloud transfer validated:',
     )
     complete = False
     crashed = False

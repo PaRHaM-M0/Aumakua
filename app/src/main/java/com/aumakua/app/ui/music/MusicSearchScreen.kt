@@ -23,6 +23,8 @@ import com.aumakua.app.di.AppContainer
 import com.aumakua.app.engine.*
 import kotlinx.coroutines.*
 
+private data class LowerQualityRequest(val url: String, val title: String, val mediaId: String, val kbps: Int)
+
 @Composable
 fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit,
     onDownloads: () -> Unit) {
@@ -33,9 +35,11 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
     var message by remember { mutableStateOf<String?>(null) }
     var previewId by remember { mutableStateOf<String?>(null) }
     var preparingPreviewId by remember { mutableStateOf<String?>(null) }
+    var lowerQualityRequest by remember { mutableStateOf<LowerQualityRequest?>(null) }
     val playerRef = remember { mutableStateOf<MediaPlayer?>(null) }
     val scope = rememberCoroutineScope()
     val providerError = stringResource(R.string.music_provider_unavailable)
+    val qualityError = stringResource(R.string.music_quality_unavailable)
     val previewError = stringResource(R.string.music_preview_unavailable)
     LaunchedEffect(query) { results = MusicSearch.search(container.appContext, query) }
     DisposableEffect(Unit) {
@@ -136,6 +140,15 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
                                     val link = ServiceLinks.parse(track.url) ?: error("Invalid music link")
                                     val media = ExternalEngine.metadata(container.appContext, link)
                                     require(media.isNotEmpty()) { "No downloadable media was listed" }
+                                    val single = media.singleOrNull()
+                                    val audio = single?.audio
+                                    if (single != null && audio != null && runCatching { audio.select() }.isFailure) {
+                                        val lower = audio.selectExplicitLowerTier()
+                                        if (lower != null) {
+                                            lowerQualityRequest = LowerQualityRequest(track.url, track.title, single.id, lower.kbps!!)
+                                        } else message = qualityError
+                                        return@launch
+                                    }
                                     com.aumakua.app.work.DownloadLauncher.launchExternal(container, track.url,
                                         track.title, media.map { it.id }.toSet(), emptyMap(), false)
                                     onDownloads()
@@ -177,5 +190,30 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
                 }
             }
         }
+    }
+    lowerQualityRequest?.let { request ->
+        AlertDialog(
+            onDismissRequest = { lowerQualityRequest = null },
+            title = { Text(stringResource(R.string.music_lower_quality_title)) },
+            text = { Text(stringResource(R.string.music_lower_quality_message, request.kbps)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    lowerQualityRequest = null
+                    busyId = request.url
+                    scope.launch {
+                        try {
+                            com.aumakua.app.work.DownloadLauncher.launchExternal(container, request.url,
+                                request.title, setOf(request.mediaId), mapOf(request.mediaId to request.kbps), false)
+                            onDownloads()
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { message = providerError }
+                        finally { busyId = null }
+                    }
+                }) { Text(stringResource(R.string.music_lower_quality_download, request.kbps)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { lowerQualityRequest = null }) { Text(stringResource(android.R.string.cancel)) }
+            }
+        )
     }
 }

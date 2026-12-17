@@ -26,10 +26,45 @@ class SoundCloudAudioTest {
     }
     @Test fun `original lossless wins and 320 stream remains an explicit choice`() {
         val media = SoundCloudAudio.parse(root("""[{"format_id":"download","ext":"flac"},{"format_id":"mp3_320","abr":320}]"""))
-        assertEquals("download", media.audio!!.select(null).id)
+        assertEquals("download", media.audio!!.select().id)
         assertEquals("mp3_320", media.audio!!.select(320).id)
         assertFalse(media.isVideo)
         assertTrue(media.hasAudio)
+    }
+
+    @Test fun `automatic selection prefers 320 then falls back to at least 256`() {
+        val with320 = SoundCloudAudio.parse(root("""[
+            {"format_id":"mp3_128","abr":128},
+            {"format_id":"aac_256","abr":256},
+            {"format_id":"mp3_320","abr":320}
+        ]"""))
+        assertEquals(320, with320.audio!!.select().kbps)
+
+        val without320 = SoundCloudAudio.parse(root("""[
+            {"format_id":"mp3_128","abr":128},
+            {"format_id":"aac_256","abr":256}
+        ]"""))
+        assertEquals(256, without320.audio!!.select().kbps)
+    }
+
+    @Test fun `128 is available only as an explicit lower-tier choice`() {
+        val media = SoundCloudAudio.parse(root("""[{"format_id":"mp3_128","abr":128}]"""))
+        try {
+            media.audio!!.select()
+            fail("128 kbps must not be selected automatically")
+        } catch (e: AppError.ExternalAccessBlocked) {
+            assertTrue(e.stage.startsWith("soundcloud-source-quality-unavailable"))
+        }
+        assertEquals(128, media.audio!!.selectExplicitLowerTier()?.kbps)
+        assertEquals(128, media.audio!!.select(128).kbps)
+    }
+
+    @Test fun `explicit lower tier chooses the highest advertised bitrate below 256`() {
+        val media = SoundCloudAudio.parse(root("""[
+            {"format_id":"mp3_128","abr":128},
+            {"format_id":"mp3_192","abr":192}
+        ]"""))
+        assertEquals(192, media.audio!!.selectExplicitLowerTier()?.kbps)
     }
     @Test fun `source duration is retained for full-track acceptance`() {
         val media = SoundCloudAudio.parse(root("""[{"format_id":"mp3_160","abr":160}]""").put("duration", 245.75))
