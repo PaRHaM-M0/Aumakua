@@ -278,7 +278,7 @@ class PinterestBoardsTest {
         }
     }
     @Test fun `opaque media refusal comes only after all advertised feed cursors are consumed`() = runBlocking {
-        val opaque = pin(1).put("id", "e1_" + "A".repeat(52))
+        val opaque = pin(1).put("id", "e1_" + "A".repeat(52)).put("images", JSONObject())
         var pages = 0
         try {
             PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
@@ -296,7 +296,7 @@ class PinterestBoardsTest {
         }
     }
     @Test fun `opaque pin in one section does not prevent other section feeds being enumerated`() = runBlocking {
-        val opaque = pin(1).put("id", "e1_" + "A".repeat(52))
+        val opaque = pin(1).put("id", "e1_" + "A".repeat(52)).put("images", JSONObject())
         var feedPages = 0
         try {
             PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, options ->
