@@ -19,7 +19,10 @@ data class ExternalMedia(val id: String, val title: String, val owner: String, v
                          val pinImageKey: String? = null, val unavailableSources: List<String> = emptyList(), val collectionExpected: Long? = null,
                          val rssPhoto: Boolean = false, val rssListed: Int = 0, val rssMissing: Int = 0,
                          val imageRenditions: List<ExternalImage> = emptyList(), val audio: SoundCloudAudio? = null,
-                         val collectionSection: String? = null, val durationMs: Long? = null) {
+                         val collectionSection: String? = null, val durationMs: Long? = null,
+                         val collectionSectionCount: Int? = null, val collectionSectionPages: Int? = null,
+                         val collectionSectionCursors: Int? = null, val collectionFeedPages: Int? = null,
+                         val collectionFeedCursors: Int? = null) {
     fun resolutions(minimum: Int): List<Int> = formats.map { it.edge }.filter { it >= minimum }.distinct().sorted()
 }
 

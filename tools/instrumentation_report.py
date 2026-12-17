@@ -55,7 +55,7 @@ def convert(text):
     current = None
     pending_streams = []
     stream_prefixes = (
-        'Pinterest cursors consumed:', 'Pinterest full listing covered',
+        'Pinterest cursors consumed:', 'Pinterest enumeration:', 'Pinterest full listing covered',
         'Pinterest metadata returned', 'Pinterest listing pipeline unavailable',
         'Blue board listing:', 'Blue board listing unavailable:',
         'Mixed Pinterest board listing:', 'Mixed Pinterest board video thumbnail unavailable:',

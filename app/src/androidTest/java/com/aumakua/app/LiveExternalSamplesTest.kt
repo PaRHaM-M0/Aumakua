@@ -127,6 +127,86 @@ class LiveExternalSamplesTest {
         } finally { directory.deleteRecursively() }
     }
 
+    private fun pinterestEnumerationOnly(label: String, url: String, minimumSections: Int,
+                                         requireMixedMedia: Boolean = false) = runBlocking {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue(args.getString("livePinterestEnumeration") == "true" || args.getString("liveExternal") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val link = ServiceLinks.parse(url)!!
+        val media = try {
+            withTimeout(300_000L) { ExternalEngine.metadata(context, link) }
+        } catch (e: AppError) {
+            val stage = (e as? AppError.ExternalAccessBlocked)?.stage
+            val counters = stage?.let {
+                Regex("expected=(-?\\d+):seen=(\\d+):pages=(\\d+):sections=(\\d+):opaque=(\\d+):section_missing=(\\d+)(?::unavailable=(\\d+))?:section_pages=(\\d+):section_cursors=(\\d+):feed_pages=(\\d+):feed_cursors=(\\d+)")
+                    .find(it)
+            }
+            if (counters != null) {
+                val expected = counters.groupValues[1].toLong()
+                val seen = counters.groupValues[2].toInt()
+                val pages = counters.groupValues[3].toInt()
+                val sections = counters.groupValues[4].toInt()
+                val opaque = counters.groupValues[5].toInt()
+                val sectionMissing = counters.groupValues[6].toLong()
+                val sectionPages = counters.groupValues[8].toInt()
+                val sectionCursors = counters.groupValues[9].toInt()
+                val feedPages = counters.groupValues[10].toInt()
+                val feedCursors = counters.groupValues[11].toInt()
+                assertTrue("Board count overrun", expected < 0 || seen.toLong() <= expected)
+                assertEquals("Page and feed page counters disagree", pages, feedPages)
+                assertTrue("Cursor count exceeds the number of page transitions", sectionCursors <= sectionPages && feedCursors < feedPages)
+                if (minimumSections > 0) {
+                    assertTrue("Five-section listing stopped before all section identities/feed requests", sections >= minimumSections && feedPages >= minimumSections + 1)
+                }
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                    putString("stream", "Pinterest enumeration: board=$label expected=$expected seen=$seen sections=$sections " +
+                        "section_pages=$sectionPages section_cursors=$sectionCursors feed_pages=$feedPages feed_cursors=$feedCursors " +
+                        "opaque=$opaque section_missing=$sectionMissing complete=false; classified listing refusal; no transfer attempted")
+                })
+                return@runBlocking
+            }
+            val code = pinterestFailureCode(e) ?: throw e
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                putString("stream", "Pinterest enumeration: board=$label stopped_at=$code complete=unknown; upstream/listing refusal; no transfer attempted")
+            })
+            return@runBlocking
+        }
+        assertTrue("Board listing is empty", media.isNotEmpty())
+        assertTrue("Enumeration must use full board data, not RSS", media.none { it.rssPhoto })
+        val expected = media.first().collectionExpected ?: error("Board listing did not expose its advertised count")
+        val seen = media.mapNotNull { it.sourceUrl }.distinct().size.toLong()
+        assertEquals("Unique listed pin identities must match the positive board counter", expected, seen)
+        val sectionCount = media.first().collectionSectionCount ?: error("Board section counter missing")
+        val sectionPages = media.first().collectionSectionPages ?: error("Section page count missing")
+        val sectionCursors = media.first().collectionSectionCursors ?: error("Section cursor count missing")
+        val feedPages = media.first().collectionFeedPages ?: error("Feed page count missing")
+        val feedCursors = media.first().collectionFeedCursors ?: error("Feed cursor count missing")
+        val sectionLabels = media.mapNotNull { it.collectionSection?.takeIf(String::isNotBlank) }.distinct()
+        assertTrue("Section identities/pages mismatch", sectionPages >= if (sectionCount > 0) 1 else 0)
+        assertTrue("Every section feed and the board feed must be paged", feedPages >= sectionCount + 1)
+        assertTrue("Cursor count exceeds page transitions", sectionCursors <= sectionPages && feedCursors < feedPages)
+        if (minimumSections > 0) {
+            assertTrue("Expected at least $minimumSections section identities", sectionCount >= minimumSections)
+            assertTrue("Section assignments are missing from listed media", sectionLabels.size >= minimumSections)
+        }
+        if (requireMixedMedia) {
+            assertTrue("Mixed board has no photo items", media.any { !it.isVideo })
+            assertTrue("Mixed board has no video items", media.any { it.isVideo })
+        }
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+            putString("stream", "Pinterest enumeration: board=$label expected=$expected seen=$seen sections=$sectionCount " +
+                "section_labels=${sectionLabels.size} section_pages=$sectionPages section_cursors=$sectionCursors " +
+                "feed_pages=$feedPages feed_cursors=$feedCursors complete=true; no transfer attempted")
+        })
+    }
+
+    @Test fun fiveSectionPinterestBoardEnumerationOnly() =
+        pinterestEnumerationOnly("five-section", "https://pin.it/35bsZ6sJQ", minimumSections = 5)
+
+    @Test fun mixedPinterestBoardEnumerationOnly() =
+        pinterestEnumerationOnly("mixed", "https://www.pinterest.com/Parhamofficial/cool-crafts/",
+            minimumSections = 0, requireMixedMedia = true)
+
     @Test fun pinterestRssPhotosAreDownloadable() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext

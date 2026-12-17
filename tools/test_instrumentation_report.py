@@ -68,6 +68,18 @@ class InstrumentationReportTest(unittest.TestCase):
                 self.assertTrue(passed)
                 self.assertIn(stream, xml.findtext('testcase/system-out'))
 
+    def test_pinterest_enumeration_counters_are_preserved(self):
+        for stream in (
+            'Pinterest enumeration: board=five-section expected=501 seen=501 sections=5 section_labels=5 section_pages=1 section_cursors=0 feed_pages=6 feed_cursors=4 complete=true; no transfer attempted',
+            'Pinterest enumeration: board=five-section stopped_at=external-http-403 complete=unknown; upstream/listing refusal; no transfer attempted',
+        ):
+            with self.subTest(stream=stream):
+                text = run().replace('INSTRUMENTATION_STATUS_CODE: 1\n',
+                    'INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: stream=' + stream + '\nINSTRUMENTATION_STATUS_CODE: 0\n')
+                xml, passed = convert(text)
+                self.assertTrue(passed)
+                self.assertIn(stream, xml.findtext('testcase/system-out'))
+
     def test_success(self):
         self.assertTrue(convert(run())[1])
 
