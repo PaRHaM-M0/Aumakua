@@ -91,7 +91,8 @@ object PinterestBoards {
                     val numeric = pinId.all { it.isDigit() }
                     val source = if (numeric) "https://www.pinterest.com/pin/$pinId/" else "${link.url}#pin=$pinId"
                     val embedded = PinterestPublic.embeddedLink(pin)
-                    val served = PinterestPublic.parseFeedMedia(pin, pinId)
+                    val served = try { PinterestPublic.parseFeedMedia(pin, pinId) }
+                        catch (e: AppError.NotFound) { if (numeric) throw e else null }
                     if (served == null && embedded == null && !numeric) {
                         // Continue consuming independent section/feed cursors so the final
                         // refusal can distinguish a fully enumerated board with opaque media
