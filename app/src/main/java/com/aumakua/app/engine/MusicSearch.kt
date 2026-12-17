@@ -15,7 +15,7 @@ import java.io.InputStream
 object MusicSearch {
     enum class Service { SOUNDCLOUD, DEEZER, SPOTIFY }
     data class Track(val service: Service, val id: String, val title: String, val artist: String,
-        val cover: String?, val url: String)
+        val cover: String?, val url: String, val previewUrl: String? = null)
     data class Result(val service: Service, val tracks: List<Track>, val issue: String? = null)
     private val client = Http.client.newBuilder().cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(false).followSslRedirects(false).callTimeout(25, TimeUnit.SECONDS).build()
@@ -72,8 +72,28 @@ object MusicSearch {
             val title = row.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
             Track(Service.DEEZER, id, title, row.optJSONObject("artist")?.optString("name").orEmpty(),
                 row.optJSONObject("album")?.let { it.optString("cover_xl").ifBlank { it.optString("cover_big") } }
-                    ?.takeIf { it.startsWith("https://") }, "https://www.deezer.com/track/$id")
+                    ?.takeIf { it.startsWith("https://") }, "https://www.deezer.com/track/$id",
+                row.optString("preview").takeIf(::isValidDeezerPreview))
         }.distinctBy { it.id }
+    }
+
+    internal fun isValidDeezerPreview(url: String): Boolean = runCatching {
+        val uri = URI(url)
+        uri.scheme == "https" && uri.userInfo == null && uri.port == -1 &&
+            uri.host?.matches(Regex("cdns-preview-[a-z0-9-]+\\.dzcdn\\.net", RegexOption.IGNORE_CASE)) == true &&
+            uri.path.startsWith("/stream/") && uri.path.endsWith(".mp3", true)
+    }.getOrDefault(false)
+
+    /** Fetch only Deezer's advertised short preview, with strict host and size limits. */
+    internal fun fetchDeezerPreview(track: Track): ByteArray {
+        val url = track.previewUrl?.takeIf(::isValidDeezerPreview) ?: error("Deezer preview unavailable")
+        client.newCall(Request.Builder().url(url).header("Accept", "audio/mpeg").build()).execute().use { response ->
+            check(response.isSuccessful) { "Deezer preview unavailable" }
+            val bytes = response.body?.byteStream()?.use { it.readBytesBounded(8 * 1024 * 1024) }
+                ?: error("Deezer preview unavailable")
+            check(bytes.size >= 4096) { "Deezer preview unavailable" }
+            return bytes
+        }
     }
 
     internal fun parseSoundCloud(root: JSONObject): List<Track> {

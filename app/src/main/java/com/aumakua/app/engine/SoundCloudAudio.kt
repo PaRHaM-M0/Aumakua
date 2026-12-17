@@ -9,12 +9,16 @@ data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: Stri
     val lyrics: String?, val artworkOriginal: Boolean, val lyricsInferred: Boolean = false) {
     fun select(kbps: Int?): SoundCloudFormat {
         val available = formats.filter { kbps == null || it.kbps == kbps }
-        return available.firstOrNull { it.original && (it.lossless || it.kbps == null || it.kbps >= 320) }
-            ?: available.filter { (it.kbps ?: 0) >= 320 }.maxByOrNull { it.kbps ?: 0 }
-            ?: throw AppError.ExternalAccessBlocked("soundcloud-320-source-unavailable")
+        return available.firstOrNull { it.original && it.lossless }
+            ?: available.filter { it.original && (it.kbps ?: 0) >= MIN_SOURCE_KBPS }
+                .maxByOrNull { it.kbps ?: 0 }
+            ?: available.filter { (it.kbps ?: 0) >= MIN_SOURCE_KBPS }
+                .maxByOrNull { it.kbps ?: 0 }
+            ?: throw AppError.ExternalAccessBlocked("soundcloud-source-quality-unavailable")
     }
 
     companion object {
+        const val MIN_SOURCE_KBPS = 128
         // Only an explicitly marked lyrics block is eligible for automatic embedding.
         // Prose in Behind the track / Info is not itself proof of lyrics.
         const val LYRICS_PATTERN = "(?is)(?:^|\\n)\\s*(?:lyrics|متن آهنگ)\\s*[:：]\\s*(?P<meta_lyrics>.+?)(?=\\n\\s*(?:https?://|credits\\s*:|follow\\s*:)|\\Z)"
@@ -42,12 +46,12 @@ data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: Stri
                 if (bitrate != null) highestAdvertisedAbr = maxOf(highestAdvertisedAbr, bitrate)
                 if (original) advertisedOriginals++
                 val lossless = original && node.optString("ext") in setOf("flac", "wav", "aiff", "aif")
-                if (!original && (bitrate ?: 0) < 320) return@mapNotNull null
-                if (original && !lossless && bitrate != null && bitrate < 320) return@mapNotNull null
+                if (!original && (bitrate ?: 0) < MIN_SOURCE_KBPS) return@mapNotNull null
+                if (original && !lossless && bitrate != null && bitrate < MIN_SOURCE_KBPS) return@mapNotNull null
                 SoundCloudFormat(formatId, bitrate, original, lossless)
             }
             if (formats.isEmpty()) throw AppError.ExternalAccessBlocked(
-                "soundcloud-320-source-unavailable:formats=${list.length()}:max_abr=$highestAdvertisedAbr:" +
+                "soundcloud-source-quality-unavailable:formats=${list.length()}:max_abr=$highestAdvertisedAbr:" +
                     "originals=$advertisedOriginals:previews=$excludedPreviews")
             val description = root.optString("description").takeUnless { it == "null" }.orEmpty()
             val thumbnails = root.optJSONArray("thumbnails")
@@ -60,7 +64,9 @@ data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: Stri
             val candidate = explicit ?: LyricsCandidate.from(description)
             return ExternalMedia(id, field("track") ?: field("title") ?: id, field("uploader_id") ?: artist,
                 artwork, emptyList(), hasAudio = true, isVideo = false, caption = description,
-                audio = SoundCloudAudio(formats, artist, field("album"), candidate, original != null, explicit == null && candidate != null))
+                audio = SoundCloudAudio(formats, artist, field("album"), candidate, original != null, explicit == null && candidate != null),
+                durationMs = root.optDouble("duration", -1.0).takeIf { it.isFinite() && it > 0 }
+                    ?.times(1000.0)?.toLong())
         }
     }
 }

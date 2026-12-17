@@ -46,7 +46,7 @@ class MusicSearchLiveTest {
                     when {
                         e.stage == "external-extractor-or-access" -> { metadataUnavailable++; extractorRefused++; continue }
                         e.stage == "download-disabled" -> { metadataUnavailable++; downloadDisabled++; continue }
-                        e.stage.startsWith("soundcloud-320-source-unavailable") -> {
+                        e.stage.startsWith("soundcloud-source-quality-unavailable") -> {
                             metadataUnavailable++; sourceQualityMissing++
                             Regex("max_abr=(\\d+):originals=(\\d+):previews=(\\d+)").find(e.stage)?.let { diagnostic ->
                                 val abr = diagnostic.groupValues[1].toInt()
@@ -66,7 +66,7 @@ class MusicSearchLiveTest {
                 if (audio == null) { missingMedia++; continue }
                 val format = try { audio.select(null) }
                 catch (e: com.aumakua.app.core.AppError.ExternalAccessBlocked) {
-                    if (e.stage == "soundcloud-320-source-unavailable") { qualityUnavailable++; continue } else throw e
+                    if (e.stage == "soundcloud-source-quality-unavailable") { qualityUnavailable++; continue } else throw e
                 }
                 selected = Triple(link, media, format)
                 break@searchLoop
@@ -80,18 +80,28 @@ class MusicSearchLiveTest {
                 "quality_max_abr=${sourceQualityAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }}; " +
                 "quality_originals=$sourceQualityOriginals; quality_previews=$sourceQualityPreviewFormats; " +
                 "quality_unavailable=$qualityUnavailable; missing_media=$missingMedia; " +
-                "required=original/lossless-or-320kbps")
+                "required=original/lossless-or-min-${SoundCloudAudio.MIN_SOURCE_KBPS}kbps")
         val directory = java.io.File(context.cacheDir, "live-soundcloud-${java.util.UUID.randomUUID()}").apply { mkdirs() }
         try {
             val (link, media, format) = candidate
             val file = ExternalEngine.download(context, link, media, format.kbps, directory) { }
             assertTrue("soundcloud-output-empty", file.isFile && file.length() > 0)
             com.aumakua.app.work.ExternalTransfer.validateAudio(file, format)
+            val actualBitrate = com.aumakua.app.work.ExternalTransfer.actualAudioBitrate(file)
+                ?: error("soundcloud-output-bitrate-unmeasurable")
+            assertTrue("soundcloud-output-bitrate-below-minimum:actual=$actualBitrate", actualBitrate >=
+                SoundCloudAudio.MIN_SOURCE_KBPS * 1000)
+            assertTrue("soundcloud-output-bitrate-below-advertised:actual=$actualBitrate:advertised=${format.kbps}",
+                format.kbps == null || actualBitrate >= format.kbps * 900)
             val retriever = android.media.MediaMetadataRetriever()
             try {
                 retriever.setDataSource(file.path)
                 val duration = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                assertTrue("soundcloud-duration-not-full", duration > 30_000L)
+                val sourceDuration = media.durationMs ?: error("soundcloud-source-duration-missing")
+                assertTrue("soundcloud-source-track-too-short-to-distinguish-preview", sourceDuration > 60_000L)
+                val durationTolerance = maxOf(3_000L, sourceDuration / 20)
+                assertTrue("soundcloud-duration-shorter-than-source", duration >= sourceDuration - durationTolerance)
+                assertTrue("soundcloud-duration-mismatch", kotlin.math.abs(duration - sourceDuration) <= durationTolerance)
                 assertFalse("soundcloud-title-tag-missing",
                     retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE).isNullOrBlank())
                 assertFalse("soundcloud-artist-tag-missing",
@@ -102,6 +112,36 @@ class MusicSearchLiveTest {
                     retriever.embeddedPicture?.isNotEmpty() == true)
             } finally { retriever.release() }
         } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun realDeezerPreviewIsFetchedAndDecodedAsShortAudioNotFullTrack() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
+            InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = MusicSearch.search(context, "Daft Punk").single { it.service == MusicSearch.Service.DEEZER }
+        assertNull("Deezer discovery unavailable", result.issue)
+        val track = result.tracks.firstOrNull { it.previewUrl != null }
+            ?: throw AssertionError("Deezer returned no allowlisted preview URL; full-track is not offered")
+        val bytes = MusicSearch.fetchDeezerPreview(track)
+        val file = java.io.File(context.cacheDir, "live-deezer-preview-${java.util.UUID.randomUUID()}.mp3")
+        try {
+            file.writeBytes(bytes)
+            assertTrue("deezer-preview-empty", file.length() >= 4096)
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(file.path)
+                val duration = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                assertTrue("deezer-preview-not-decodable", duration > 0L)
+                assertTrue("deezer-preview-unexpectedly-long", duration <= 45_000L)
+                val extractor = android.media.MediaExtractor()
+                try {
+                    extractor.setDataSource(file.path)
+                    assertTrue("deezer-preview-has-no-audio-track", (0 until extractor.trackCount).any {
+                        extractor.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME).orEmpty().startsWith("audio/")
+                    })
+                } finally { extractor.release() }
+            } finally { retriever.release() }
+        } finally { file.delete() }
     }
 
     @Test fun realSearchReturnsSoundCloudAndDeezerTracksWithoutCallingPreviewFullAudio() = runBlocking {

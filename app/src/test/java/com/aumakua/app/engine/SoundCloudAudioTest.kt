@@ -7,13 +7,21 @@ import org.junit.Test
 
 class SoundCloudAudioTest {
     private fun root(formats: String) = JSONObject("""{"id":"123","title":"Track","uploader":"Artist","formats":$formats}""")
-    @Test fun `128 and 256 streams are never advertised as 320`() {
+    @Test fun `selects highest real source bitrate without relabeling it as 320`() {
+        val audio = SoundCloudAudio.parse(root("""[{"format_id":"hls_mp3_128","abr":128},{"format_id":"aac_256","abr":256}]""")).audio!!
+        assertEquals("aac_256", audio.select(null).id)
+        assertEquals(256, audio.select(null).kbps)
+        assertEquals("hls_mp3_128", audio.select(128).id)
+        assertEquals(128, audio.select(128).kbps)
+    }
+
+    @Test fun `sub-128kbps sources are refused instead of upscaled`() {
         try {
-            SoundCloudAudio.parse(root("""[{"format_id":"hls_mp3_128","abr":128},{"format_id":"aac_256","abr":256}]"""))
-            fail("Must not silently transcode or downgrade")
+            SoundCloudAudio.parse(root("""[{"format_id":"mp3_96","abr":96}]"""))
+            fail("Must not upscale low-quality source")
         } catch (e: AppError.ExternalAccessBlocked) {
-            assertTrue(e.stage.startsWith("soundcloud-320-source-unavailable"))
-            assertTrue(e.stage.contains("formats=2:max_abr=256:originals=0:previews=0"))
+            assertTrue(e.stage.startsWith("soundcloud-source-quality-unavailable"))
+            assertTrue(e.stage.contains("formats=1:max_abr=96:originals=0:previews=0"))
         }
     }
     @Test fun `original lossless wins and 320 stream remains an explicit choice`() {
@@ -22,6 +30,10 @@ class SoundCloudAudioTest {
         assertEquals("mp3_320", media.audio!!.select(320).id)
         assertFalse(media.isVideo)
         assertTrue(media.hasAudio)
+    }
+    @Test fun `source duration is retained for full-track acceptance`() {
+        val media = SoundCloudAudio.parse(root("""[{"format_id":"mp3_160","abr":160}]""").put("duration", 245.75))
+        assertEquals(245_750L, media.durationMs)
     }
     @Test fun `preview is never accepted even if it reports 320`() {
         try { SoundCloudAudio.parse(root("""[{"format_id":"preview_320","abr":320}]""")); fail() }

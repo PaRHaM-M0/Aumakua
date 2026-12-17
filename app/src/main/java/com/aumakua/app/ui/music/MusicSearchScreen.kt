@@ -1,5 +1,7 @@
 package com.aumakua.app.ui.music
 
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -29,9 +31,70 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
     var menu by remember { mutableStateOf(false) }
     var busyId by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var previewId by remember { mutableStateOf<String?>(null) }
+    var preparingPreviewId by remember { mutableStateOf<String?>(null) }
+    val playerRef = remember { mutableStateOf<MediaPlayer?>(null) }
     val scope = rememberCoroutineScope()
     val providerError = stringResource(R.string.music_provider_unavailable)
+    val previewError = stringResource(R.string.music_preview_unavailable)
     LaunchedEffect(query) { results = MusicSearch.search(container.appContext, query) }
+    DisposableEffect(Unit) {
+        onDispose {
+            playerRef.value?.let { runCatching { it.stop() }; runCatching { it.release() } }
+            playerRef.value = null
+        }
+    }
+
+    fun stopPreview() {
+        val current = playerRef.value
+        playerRef.value = null
+        previewId = null
+        preparingPreviewId = null
+        if (current != null) {
+            runCatching { if (current.isPlaying) current.stop() }
+            runCatching { current.release() }
+        }
+    }
+
+    fun startPreview(track: MusicSearch.Track) {
+        val url = track.previewUrl?.takeIf(MusicSearch::isValidDeezerPreview)
+        if (url == null) { message = previewError; return }
+        stopPreview()
+        message = null
+        val player = MediaPlayer()
+        playerRef.value = player
+        previewId = track.id
+        preparingPreviewId = track.id
+        player.setAudioAttributes(AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+        player.setOnPreparedListener {
+            if (playerRef.value === player) {
+                preparingPreviewId = null
+                runCatching { player.start() }.onFailure {
+                    message = previewError
+                    stopPreview()
+                }
+            } else runCatching { player.release() }
+        }
+        player.setOnCompletionListener {
+            if (playerRef.value === player) stopPreview() else runCatching { player.release() }
+        }
+        player.setOnErrorListener { _, _, _ ->
+            if (playerRef.value === player) {
+                message = previewError
+                stopPreview()
+            } else runCatching { player.release() }
+            true
+        }
+        try {
+            player.setDataSource(url)
+            player.prepareAsync()
+        } catch (_: Exception) {
+            message = previewError
+            stopPreview()
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 2.dp) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -63,27 +126,24 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
                         MusicSearch.Service.SPOTIFY -> Color(0xFF1DB954)
                         MusicSearch.Service.DEEZER -> Color(0xFFA238FF)
                     }
+                    val isSoundCloud = track.service == MusicSearch.Service.SOUNDCLOUD
                     Surface(shape = RoundedCornerShape(18.dp), border = BorderStroke(.6.dp, border.copy(alpha = .38f)),
-                        modifier = Modifier.fillMaxWidth().clickable(enabled = busyId == null) {
-                            if (track.service != MusicSearch.Service.SOUNDCLOUD) {
-                                // Never enqueue the API's 30-second preview as a complete song.
-                                message = providerError
-                            } else {
-                                busyId = track.url; message = null
-                                scope.launch {
-                                    try {
-                                        val link = ServiceLinks.parse(track.url) ?: error("Invalid music link")
-                                        val media = ExternalEngine.metadata(container.appContext, link)
-                                        require(media.isNotEmpty()) { "No downloadable media was listed" }
-                                        com.aumakua.app.work.DownloadLauncher.launchExternal(container, track.url,
-                                            track.title, media.map { it.id }.toSet(), emptyMap(), false)
-                                        onDownloads()
-                                    } catch (e: CancellationException) { throw e }
-                                    catch (_: Exception) { message = providerError }
-                                    finally { busyId = null }
-                                }
+                        modifier = Modifier.fillMaxWidth().then(if (isSoundCloud) Modifier.clickable(enabled = busyId == null) {
+                            stopPreview()
+                            busyId = track.url; message = null
+                            scope.launch {
+                                try {
+                                    val link = ServiceLinks.parse(track.url) ?: error("Invalid music link")
+                                    val media = ExternalEngine.metadata(container.appContext, link)
+                                    require(media.isNotEmpty()) { "No downloadable media was listed" }
+                                    com.aumakua.app.work.DownloadLauncher.launchExternal(container, track.url,
+                                        track.title, media.map { it.id }.toSet(), emptyMap(), false)
+                                    onDownloads()
+                                } catch (e: CancellationException) { throw e }
+                                catch (_: Exception) { message = providerError }
+                                finally { busyId = null }
                             }
-                        }) {
+                        } else Modifier)) {
                         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             AsyncImage(track.cover, null, Modifier.size(64.dp), contentScale = ContentScale.Crop)
@@ -91,10 +151,26 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
                                 Text(track.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                                 Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                                Text(stringResource(if (track.service == MusicSearch.Service.SOUNDCLOUD)
-                                    R.string.music_check_full else R.string.music_metadata_only), style = MaterialTheme.typography.labelSmall)
+                                Text(stringResource(when (track.service) {
+                                    MusicSearch.Service.SOUNDCLOUD -> R.string.music_check_full
+                                    MusicSearch.Service.DEEZER -> R.string.music_preview_note
+                                    MusicSearch.Service.SPOTIFY -> R.string.music_metadata_only
+                                }), style = MaterialTheme.typography.labelSmall)
                             }
-                            if (busyId == track.url) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            when (track.service) {
+                                MusicSearch.Service.SOUNDCLOUD -> if (busyId == track.url)
+                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                MusicSearch.Service.DEEZER -> TextButton(onClick = {
+                                    if (previewId == track.id) stopPreview() else startPreview(track)
+                                }, enabled = busyId == null) {
+                                    Text(stringResource(when {
+                                        preparingPreviewId == track.id -> R.string.music_preview_loading
+                                        previewId == track.id -> R.string.music_preview_stop
+                                        else -> R.string.music_preview_play
+                                    }), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                                MusicSearch.Service.SPOTIFY -> Unit
+                            }
                         }
                     }
                 }

@@ -194,7 +194,23 @@ object ExternalTransfer {
         }
     }
 
-    /** Validate delivered audio before publication; no 128→320 re-encoding option exists. */
+    /** Read the delivered stream's bitrate, falling back to MPEG frame analysis for MP3. */
+    fun actualAudioBitrate(file: File): Int? {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.absolutePath)
+            val audio = (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }
+                .filter { it.getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/") }
+            if (audio.size != 1) return null
+            val format = audio.single()
+            val reported = if (format.containsKey(MediaFormat.KEY_BIT_RATE)) format.getInteger(MediaFormat.KEY_BIT_RATE) else 0
+            if (reported > 0) return reported
+            return if (format.getString(MediaFormat.KEY_MIME) == "audio/mpeg")
+                Mp3Quality.averageKbps(file)?.times(1000) else null
+        } finally { extractor.release() }
+    }
+
+    /** Validate the delivered source quality before publication; never upscale or relabel it. */
     fun validateAudio(file: File, selected: SoundCloudFormat) {
         val extractor = MediaExtractor()
         try {
@@ -208,9 +224,11 @@ object ExternalTransfer {
             val format = audio.single()
             val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
             val lossless = selected.original && selected.lossless && mime in setOf("audio/flac", "audio/raw")
-            val bitrate = if (format.containsKey(MediaFormat.KEY_BIT_RATE)) format.getInteger(MediaFormat.KEY_BIT_RATE) else 0
-            val verifiedMp3 = bitrate == 0 && mime == "audio/mpeg" && Mp3Quality.is320(file)
-            if (!lossless && !verifiedMp3 && bitrate < 319_000) throw AppError.ExternalAccessBlocked("soundcloud-output-bitrate-not-verified-320")
+            val measuredBitrate = actualAudioBitrate(file) ?: 0
+            val selectedFloor = selected.kbps?.times(900) ?: 0 // allow small container/decoder reporting variance
+            val requiredBitrate = maxOf(SoundCloudAudio.MIN_SOURCE_KBPS * 1000, selectedFloor)
+            if (!lossless && measuredBitrate < requiredBitrate)
+                throw AppError.ExternalAccessBlocked("soundcloud-output-bitrate-below-source")
         } finally { extractor.release() }
     }
 

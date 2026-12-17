@@ -443,7 +443,12 @@
     <string name="music_no_results">No tracks found</string>
     <string name="music_provider_unavailable">Full-track download is unavailable for this result. No preview was downloaded.</string>
     <string name="music_spotify_auth">Spotify search requires authorized API access; it is not available in this build.</string>
-    <string name="music_check_full">Tap to verify a genuine full-track 320 kbps/original source</string>
+    <string name="music_check_full">Tap to verify a full track (source bitrate at least 128 kbps)</string>
     <string name="music_metadata_only">Metadata only · no full-track download source</string>
+    <string name="music_preview_note">Preview only · about 30 seconds · not a full track</string>
+    <string name="music_preview_play">Play 30s preview</string>
+    <string name="music_preview_stop">Stop preview</string>
+    <string name="music_preview_loading">Loading…</string>
+    <string name="music_preview_unavailable">This short preview is unavailable; no full-track download is offered.</string>
     <string name="preview_collaborators">Collaborators: %1$s</string>
 </resources>
