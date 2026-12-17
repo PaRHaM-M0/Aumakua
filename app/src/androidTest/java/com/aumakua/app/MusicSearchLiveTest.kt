@@ -159,6 +159,9 @@ class MusicSearchLiveTest {
                 "rejections=${result.tracks.mapNotNull { it.previewRejected }.groupingBy { it }.eachCount()}",
                 result.tracks.none { it.previewAdvertised })
             assertTrue("Deezer provided no preview; full-track remains unavailable", result.tracks.isNotEmpty())
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                putString("stream", "Deezer preview unavailable: advertised=0; tracks=${result.tracks.size}; full_track=false")
+            })
             return@runBlocking
         }
         val bytes = MusicSearch.fetchDeezerPreview(track)
@@ -166,10 +169,11 @@ class MusicSearchLiveTest {
         try {
             file.writeBytes(bytes)
             assertTrue("deezer-preview-empty", file.length() >= 4096)
+            var duration = 0L
             val retriever = android.media.MediaMetadataRetriever()
             try {
                 retriever.setDataSource(file.path)
-                val duration = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                duration = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                 assertTrue("deezer-preview-not-decodable", duration > 0L)
                 assertTrue("deezer-preview-unexpectedly-long", duration <= 45_000L)
                 val extractor = android.media.MediaExtractor()
@@ -180,6 +184,10 @@ class MusicSearchLiveTest {
                     })
                 } finally { extractor.release() }
             } finally { retriever.release() }
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                putString("stream", "Deezer preview validated: bytes=${file.length()} duration_ms=$duration; " +
+                    "audio_track=true full_track=false")
+            })
         } finally { file.delete() }
     }
 

@@ -60,6 +60,8 @@ def convert(text):
         'Blue board listing:', 'Blue board listing unavailable:',
         'Mixed Pinterest board listing:', 'Mixed Pinterest board video thumbnail unavailable:',
         'SoundCloud transfer validated:',
+        'Deezer preview validated:', 'Deezer preview unavailable:',
+        'YouTube transfer validated:', 'YouTube upstream refusal classified honestly:',
     )
     complete = False
     crashed = False

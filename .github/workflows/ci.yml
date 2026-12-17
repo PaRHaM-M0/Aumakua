@@ -100,6 +100,10 @@ on:
         description: "Run real SoundCloud full-track and Deezer short-preview acceptance; skips YouTube/Pinterest probes"
         type: boolean
         default: false
+      live_youtube:
+        description: "Run the two public YouTube transfer/refusal tests only; skips Pinterest probes"
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}-${{ inputs.diagnostic_only && 'diagnostics' || 'build' }}
@@ -259,7 +263,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: LIVE_PROFILE_POSTS=${{ github.event_name == 'workflow_dispatch' && inputs.live_profile_posts && 'true' || 'false' }} LIVE_REPORTED=${{ github.event_name == 'workflow_dispatch' && inputs.live_reported && 'true' || 'false' }} LIVE_LOGIN_FORM=${{ github.event_name == 'workflow_dispatch' && inputs.live_login_form && 'true' || 'false' }} ISOLATED_TRIAL=true PREBUILT_APKS=device-apks LIVE_ANONYMOUS=${{ github.event_name == 'workflow_dispatch' && inputs.live_anonymous && 'true' || 'false' }} LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} LIVE_MUSIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_music && 'true' || 'false' }} bash tools/device_smoke.sh
+          script: LIVE_PROFILE_POSTS=${{ github.event_name == 'workflow_dispatch' && inputs.live_profile_posts && 'true' || 'false' }} LIVE_REPORTED=${{ github.event_name == 'workflow_dispatch' && inputs.live_reported && 'true' || 'false' }} LIVE_LOGIN_FORM=${{ github.event_name == 'workflow_dispatch' && inputs.live_login_form && 'true' || 'false' }} ISOLATED_TRIAL=true PREBUILT_APKS=device-apks LIVE_ANONYMOUS=${{ github.event_name == 'workflow_dispatch' && inputs.live_anonymous && 'true' || 'false' }} LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} LIVE_MUSIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_music && 'true' || 'false' }} LIVE_YOUTUBE=${{ github.event_name == 'workflow_dispatch' && inputs.live_youtube && 'true' || 'false' }} bash tools/device_smoke.sh
       # GitHub caps notices per step and truncates each message at 4096 characters.
       - name: Dark visual evidence
         if: always() && matrix.api == 33

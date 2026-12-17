@@ -53,6 +53,21 @@ class InstrumentationReportTest(unittest.TestCase):
         self.assertIn("tier=320kbps", xml.findtext("testcase/system-out"))
         self.assertNotIn("track title", xml.findtext("testcase/system-out"))
 
+    def test_deezer_and_youtube_live_outcomes_are_preserved(self):
+        streams = [
+            'Deezer preview validated: bytes=140000 duration_ms=30000; audio_track=true full_track=false',
+            'Deezer preview unavailable: advertised=0; tracks=5; full_track=false',
+            'YouTube transfer validated: bytes=5000000 duration_ms=15000; video_track=true audio_track=true video_frame_decoded=true; upstream_refusal=false',
+            'YouTube upstream refusal classified honestly: youtube-verification; no successful media output',
+        ]
+        for stream in streams:
+            with self.subTest(stream=stream):
+                text = run().replace('INSTRUMENTATION_STATUS_CODE: 1\n',
+                    'INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: stream=' + stream + '\nINSTRUMENTATION_STATUS_CODE: 0\n')
+                xml, passed = convert(text)
+                self.assertTrue(passed)
+                self.assertIn(stream, xml.findtext('testcase/system-out'))
+
     def test_success(self):
         self.assertTrue(convert(run())[1])
 

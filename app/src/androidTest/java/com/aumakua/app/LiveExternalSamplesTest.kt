@@ -69,7 +69,8 @@ class LiveExternalSamplesTest {
     }
 
     private fun youtubeAcceptance(url: String) = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
+            InstrumentationRegistry.getArguments().getString("liveYoutube") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(context.cacheDir, "live-youtube-acceptance").apply { deleteRecursively(); mkdirs() }
         fun reportRefusal(stage: String) {
@@ -94,6 +95,29 @@ class LiveExternalSamplesTest {
                     val file = ExternalEngine.download(context, link, item, item.resolutions(1).firstOrNull(), directory) { }
                     assertTrue("Empty YouTube output", file.isFile && file.length() > 0)
                     ExternalTransfer.validateTracks(file, requireAudio = true)
+                    val extractor = android.media.MediaExtractor()
+                    val (hasVideo, hasAudio) = try {
+                        extractor.setDataSource(file.path)
+                        val types = (0 until extractor.trackCount).map {
+                            extractor.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME).orEmpty()
+                        }
+                        types.any { it.startsWith("video/") } to types.any { it.startsWith("audio/") }
+                    } finally { extractor.release() }
+                    assertTrue("YouTube output has no video track", hasVideo)
+                    assertTrue("YouTube output has no audio track", hasAudio)
+                    val retriever = android.media.MediaMetadataRetriever()
+                    val duration = try {
+                        retriever.setDataSource(file.path)
+                        val frame = retriever.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        assertNotNull("YouTube video frame did not decode", frame)
+                        frame?.recycle()
+                        retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    } finally { retriever.release() }
+                    assertTrue("YouTube output duration unreadable", duration > 0L)
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                        putString("stream", "YouTube transfer validated: bytes=${file.length()} duration_ms=$duration; " +
+                            "video_track=true audio_track=true video_frame_decoded=true; upstream_refusal=false")
+                    })
                 }
             } catch (_: AppError.RateLimited) {
                 reportRefusal("rate-limit")
