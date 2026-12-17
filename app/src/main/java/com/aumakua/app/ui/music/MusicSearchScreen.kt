@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -25,26 +24,6 @@ import com.aumakua.app.engine.*
 import kotlinx.coroutines.*
 
 private data class LowerQualityRequest(val url: String, val title: String, val mediaId: String, val kbps: Int)
-
-@Composable
-internal fun SoundCloudLowerTierDialog(kbps: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
-    AlertDialog(
-        modifier = Modifier.testTag("soundcloud-lower-tier-dialog"),
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.music_lower_quality_title)) },
-        text = { Text(stringResource(R.string.music_lower_quality_message, kbps), Modifier.testTag("soundcloud-lower-tier-message")) },
-        confirmButton = {
-            TextButton(modifier = Modifier.testTag("soundcloud-lower-tier-confirm"), onClick = { onConfirm(kbps) }) {
-                Text(stringResource(R.string.music_lower_quality_download, kbps))
-            }
-        },
-        dismissButton = {
-            TextButton(modifier = Modifier.testTag("soundcloud-lower-tier-cancel"), onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        }
-    )
-}
 
 @Composable
 fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit,
@@ -213,18 +192,28 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
         }
     }
     lowerQualityRequest?.let { request ->
-        SoundCloudLowerTierDialog(kbps = request.kbps, onDismiss = { lowerQualityRequest = null }) { selectedKbps ->
-            lowerQualityRequest = null
-            busyId = request.url
-            scope.launch {
-                try {
-                    com.aumakua.app.work.DownloadLauncher.launchExternal(container, request.url,
-                        request.title, setOf(request.mediaId), mapOf(request.mediaId to selectedKbps), false)
-                    onDownloads()
-                } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { message = providerError }
-                finally { busyId = null }
+        AlertDialog(
+            onDismissRequest = { lowerQualityRequest = null },
+            title = { Text(stringResource(R.string.music_lower_quality_title)) },
+            text = { Text(stringResource(R.string.music_lower_quality_message, request.kbps)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    lowerQualityRequest = null
+                    busyId = request.url
+                    scope.launch {
+                        try {
+                            com.aumakua.app.work.DownloadLauncher.launchExternal(container, request.url,
+                                request.title, setOf(request.mediaId), mapOf(request.mediaId to request.kbps), false)
+                            onDownloads()
+                        } catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { message = providerError }
+                        finally { busyId = null }
+                    }
+                }) { Text(stringResource(R.string.music_lower_quality_download, request.kbps)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { lowerQualityRequest = null }) { Text(stringResource(android.R.string.cancel)) }
             }
-        }
+        )
     }
 }
