@@ -320,6 +320,30 @@ class PinterestBoardsTest {
             assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=3:sections=2:opaque=1", e.stage)
         }
     }
+    @Test fun `section count mismatches are reported only after every section feed is consumed`() = runBlocking {
+        var feedPages = 0
+        try {
+            PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, options ->
+                when (name) {
+                    "Board" -> JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2).put("section_count", 2))
+                    "BoardSections" -> JSONObject().put("data", JSONArray()
+                        .put(JSONObject().put("id", "10").put("title", "A").put("pin_count", 2))
+                        .put(JSONObject().put("id", "11").put("title", "B").put("pin_count", 2)))
+                    "BoardFeed" -> { feedPages++; JSONObject().put("data", JSONArray()).put("bookmark", "-end-") }
+                    "BoardSectionPins" -> {
+                        feedPages++
+                        JSONObject().put("data", JSONArray().put(pin(options.getString("section_id").toInt())))
+                            .put("bookmark", "-end-")
+                    }
+                    else -> error("Unexpected Pinterest resource $name")
+                }
+            }, { error("Images are already served") })
+            fail("Section count mismatch must prevent full-board export")
+        } catch (e: AppError.ExternalAccessBlocked) {
+            assertEquals(3, feedPages)
+            assertEquals("pinterest-board-incomplete:expected=2:seen=2:pages=3:sections=2:opaque=0:section_missing=2", e.stage)
+        }
+    }
     @Test fun `pagination cursor survives full resource envelope and array variants`() {
         val wrapped = JSONObject("""{"resource_response":{"data":[]},"resource":{"options":{"bookmarks":["next-page"]}}}""")
         assertEquals("next-page", PinterestPublic.parseResourceEnvelope(wrapped).getString("bookmark"))

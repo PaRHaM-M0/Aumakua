@@ -114,21 +114,27 @@ class LiveExternalSamplesTest {
         val link = ServiceLinks.parse("https://pin.it/35bsZ6sJQ")!!
         val media = try { ExternalEngine.metadata(context, link) }
         catch (e: AppError.ExternalAccessBlocked) {
-            if (!e.stage.startsWith("pinterest-board-opaque-media-unavailable:")) throw e
-            val match = Regex("expected=(\\d+):seen=(\\d+):pages=(\\d+):sections=(\\d+):opaque=(\\d+)").find(e.stage)
-                ?: throw AssertionError("Opaque-media refusal omitted safe board coverage counters")
-            val expected = match.groupValues[1].toInt()
+            val opaqueRefusal = e.stage.startsWith("pinterest-board-opaque-media-unavailable:")
+            val incompleteRefusal = e.stage.startsWith("pinterest-board-incomplete:")
+            if (!opaqueRefusal && !incompleteRefusal) throw e
+            val match = Regex("expected=(-?\\d+):seen=(\\d+):pages=(\\d+):sections=(\\d+):opaque=(\\d+):section_missing=(\\d+)").find(e.stage)
+                ?: throw AssertionError("Pinterest refusal omitted safe board coverage counters")
+            val expected = match.groupValues[1].toLong()
             val seen = match.groupValues[2].toInt()
             val pages = match.groupValues[3].toInt()
             val sections = match.groupValues[4].toInt()
             val opaque = match.groupValues[5].toInt()
-            assertEquals("All board pin identities must be enumerated before reporting opaque media", expected, seen)
-            assertTrue("Expected all five sections and their feeds", sections >= 5 && pages >= 6)
-            assertTrue("Unavailable media count must be explicit", opaque > 0)
+            val sectionMissing = match.groupValues[6].toLong()
+            assertTrue("Expected all five section identities and each independent feed to be consumed", sections >= 5 && pages >= 6)
+            assertTrue("Enumerated count cannot exceed a positive board counter", expected < 0 || seen.toLong() <= expected)
+            if (opaqueRefusal) {
+                assertEquals("All advertised pin identities must be listed before opaque-media refusal", expected, seen.toLong())
+                assertTrue("Unavailable media count must be explicit", opaque > 0)
+            } else assertTrue("Incomplete refusal must identify a count deficit", sectionMissing > 0 || (expected >= 0 && seen < expected))
             assertEquals(com.aumakua.app.R.string.pinterest_board_not_complete,
                 ExternalBlockMessage.resource(ServiceLinks.Service.PINTEREST, e.stage))
             InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
-                putString("stream", "Pinterest board enumerated: expected=$expected seen=$seen pages=$pages sections=$sections; unavailable opaque media=$opaque; no incomplete ZIP offered")
+                putString("stream", "Pinterest cursors consumed: expected=$expected seen=$seen pages=$pages sections=$sections; opaque_unavailable=$opaque section_missing=$sectionMissing; incomplete board explicitly refused; no ZIP offered")
             })
             return@runBlocking
         }

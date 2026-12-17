@@ -26,6 +26,7 @@ object PinterestBoards {
         val seenPins = mutableSetOf<String>()
         val sections = mutableListOf<JSONObject>()
         var opaqueMediaUnavailable = 0
+        var sectionMissingPins = 0L
         if (board.optInt("section_count") > 0) {
             val sectionCursors = mutableSetOf<String>()
             var sectionCursor: String? = null
@@ -117,20 +118,25 @@ object PinterestBoards {
                     throw AppError.ExternalAccessBlocked("pinterest-board-pagination-stalled")
                 cursor = next
             }
-            if (section != null && section.optLong("pin_count", -1) > feedPins.size)
-                throw AppError.ExternalAccessBlocked("pinterest-section-incomplete")
+            if (section != null) {
+                val advertisedPins = section.optLong("pin_count", -1)
+                if (advertisedPins >= 0) sectionMissingPins += (advertisedPins - feedPins.size).coerceAtLeast(0)
+            }
         }
-        if (expected >= 0 && seenPins.size.toLong() < expected) {
+        val boardCountIncomplete = expected >= 0 && seenPins.size.toLong() < expected
+        if (boardCountIncomplete) {
             // A widget remains an explicitly count-checked supplement, never section enumeration.
             val extra = if (sections.isEmpty() && expected <= 50) supplement(id, expected, output.toList()) else emptyList()
             val listed = extra.mapNotNull { it.sourceUrl }.distinct().size
             if (listed.toLong() >= expected) return extra.map { it.copy(collectionName = name,
                 collectionOwner = parts[0], collectionId = id) }
-            throw AppError.ExternalAccessBlocked("pinterest-board-incomplete:expected=$expected:seen=${seenPins.size}:pages=$totalPages:widget=$listed")
         }
+        if (boardCountIncomplete || sectionMissingPins > 0) throw AppError.ExternalAccessBlocked(
+            "pinterest-board-incomplete:expected=$expected:seen=${seenPins.size}:pages=$totalPages:" +
+                "sections=${sections.size}:opaque=$opaqueMediaUnavailable:section_missing=$sectionMissingPins")
         if (opaqueMediaUnavailable > 0) throw AppError.ExternalAccessBlocked(
             "pinterest-board-opaque-media-unavailable:expected=$expected:seen=${seenPins.size}:pages=$totalPages:" +
-                "sections=${sections.size}:opaque=$opaqueMediaUnavailable")
+                "sections=${sections.size}:opaque=$opaqueMediaUnavailable:section_missing=$sectionMissingPins")
         if (output.isEmpty()) throw AppError.NotFound
         return output
     }
