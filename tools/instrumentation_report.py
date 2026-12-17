@@ -38,6 +38,16 @@ def safe_diagnostic(stack):
     return name if re.fullmatch(r'[A-Za-z0-9_.$]+', name) else 'Device assertion failed; inspect instrumentation log'
 
 
+def safe_status_stream(value):
+    """Keep only short, URL-free status summaries for explicit live acceptance tests."""
+    value = value.strip()
+    if not value or len(value) > 1200 or '://' in value or '?' in value or '@' in value:
+        return 'Provider outcome omitted; diagnostic was empty or unsafe'
+    if not re.fullmatch(r'[A-Za-z0-9 _=;,:./-]+', value):
+        return 'Provider outcome omitted; diagnostic contained unsupported characters'
+    return value
+
+
 def convert(text):
     suite = ET.Element('testsuite', name='prebuilt-device-tests')
     status = {}
@@ -61,6 +71,8 @@ def convert(text):
                     ET.SubElement(case, 'skipped')
                 elif code != 0:
                     ET.SubElement(case, 'failure', message=safe_diagnostic(status.get('stack', '')))
+                if status.get('stream'):
+                    ET.SubElement(case, 'system-out').text = safe_status_stream(status['stream'])
                 current = None
             status = {}
         elif line.startswith('INSTRUMENTATION_CODE:'):

@@ -120,7 +120,7 @@ object PinterestBoards {
                         continue
                     }
                     output += media.map { it.copy(sourceUrl = source, collectionName = name,
-                        collectionOwner = parts[0], collectionId = id,
+                        collectionOwner = parts[0], collectionId = id, collectionExpected = expected.takeIf { it >= 0 },
                         collectionSection = section?.optString("title")?.ifBlank { section.optString("name") }) }
                 }
                 val next = nextBookmark(page)

@@ -59,6 +59,13 @@ import os
 import xml.etree.ElementTree as ET
 reports = list(Path('app/build/outputs/androidTest-results').rglob('TEST-*.xml'))
 cases_all = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')]
+for case in cases_all:
+    if case.get('name') in {'reportedFiveSectionBoardEnumeratesAndArchivesOrReportsOpaqueMedia',
+                            'latestReportedBlueBoardFullMedia'}:
+        outcome = case.findtext('system-out')
+        if outcome:
+            safe = outcome.replace('%', '%25').replace('\r', '').replace('\n', ' ')
+            print(f'::notice title=Live provider outcome::{case.get("name")}: {safe}')
 issues = []
 def require_pass(classname, name, title, success):
     matches = [case for case in cases_all if case.get('classname') == classname and case.get('name') == name]
@@ -117,7 +124,7 @@ if os.environ.get('LIVE_EXTERNAL') == 'true':
         if name.startswith('youtube') or name.startswith('latestReportedShort'):
             success = 'Real transfer/decode passed, or an allowlisted live upstream refusal was explicitly classified and shown unavailable; see test stream outcome.'
         elif name == 'reportedFiveSectionBoardEnumeratesAndArchivesOrReportsOpaqueMedia':
-            success = 'All five sections were enumerated; either each representative section transfer decoded and was archived, or a counter-backed listing/transfer refusal prevented any partial ZIP.'
+            success = 'Either each representative section transfer decoded and was archived after all five sections were enumerated, a counter-backed listing/transfer refusal prevented a partial ZIP, or an upstream metadata refusal was explicitly reported with board coverage unproven and no ZIP offered.'
         elif name == 'latestReportedBlueBoardFullMedia':
             success = 'Either every enumerated Blue-board item transferred, decoded, and was archived, or a classified upstream refusal was recorded and no partial ZIP was offered.'
         else:

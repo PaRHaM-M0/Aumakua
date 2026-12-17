@@ -26,6 +26,7 @@ class PinterestBoardsTest {
                 }
             }, video = { error("Images already served") })
         assertEquals(3, result.size)
+        assertTrue(result.all { it.collectionExpected == 3L })
         assertEquals(2, result.count { it.collectionSection == "Pictures" })
         assertTrue("BoardSectionPins" in calls)
     }

@@ -126,14 +126,6 @@ class LiveExternalSamplesTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val link = ServiceLinks.parse("https://pin.it/35bsZ6sJQ")!!
         val media = try { ExternalEngine.metadata(context, link) }
-        catch (e: AppError.NotFound) {
-            assertFalse("No archive may exist when Pinterest cannot supply board metadata",
-                File(context.cacheDir, "live-reported-board/reported-board-samples.zip").exists())
-            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
-                putString("stream", "Pinterest metadata returned not-found before complete listing evidence; board coverage unproven; no ZIP offered")
-            })
-            return@runBlocking
-        }
         catch (e: AppError.ExternalAccessBlocked) {
             val opaqueRefusal = e.stage.startsWith("pinterest-board-opaque-media-unavailable:")
             val incompleteRefusal = e.stage.startsWith("pinterest-board-incomplete:")
@@ -162,6 +154,14 @@ class LiveExternalSamplesTest {
                 ExternalBlockMessage.resource(ServiceLinks.Service.PINTEREST, e.stage))
             InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
                 putString("stream", "Pinterest cursors consumed: expected=$expected seen=$seen pages=$pages sections=$sections; opaque=$opaque section_missing=$sectionMissing item_unavailable=$unavailable; incomplete board explicitly refused; no ZIP offered")
+            })
+            return@runBlocking
+        } catch (e: AppError) {
+            val code = pinterestFailureCode(e) ?: throw e
+            assertFalse("No archive may exist when the listing pipeline cannot prove coverage",
+                File(context.cacheDir, "live-reported-board/reported-board-samples.zip").exists())
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                putString("stream", "Pinterest listing pipeline unavailable before complete coverage evidence: reason=$code; board coverage unproven; no ZIP offered")
             })
             return@runBlocking
         }

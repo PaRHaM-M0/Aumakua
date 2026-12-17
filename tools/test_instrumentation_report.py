@@ -1,5 +1,5 @@
 import unittest
-from instrumentation_report import convert, safe_diagnostic
+from instrumentation_report import convert, safe_diagnostic, safe_status_stream
 
 
 def run(code=0, final=True):
@@ -32,6 +32,16 @@ class InstrumentationReportTest(unittest.TestCase):
     def test_soundcloud_assertion_markers_are_safe_and_specific(self):
         self.assertEqual('Device assertion=soundcloud-duration-not-full',
                          safe_diagnostic('java.lang.AssertionError: soundcloud-duration-not-full'))
+
+    def test_live_status_stream_is_preserved_only_when_url_free(self):
+        text = run().replace("INSTRUMENTATION_STATUS_CODE: 0\n",
+            "INSTRUMENTATION_STATUS: stream=Pinterest cursors consumed: expected=501 seen=501 pages=6 sections=5; no ZIP offered\nINSTRUMENTATION_STATUS_CODE: 0\n")
+        xml, passed = convert(text)
+        self.assertTrue(passed)
+        self.assertEqual("Pinterest cursors consumed: expected=501 seen=501 pages=6 sections=5; no ZIP offered",
+                         xml.findtext("testcase/system-out"))
+        self.assertEqual("Provider outcome omitted; diagnostic was empty or unsafe",
+                         safe_status_stream("Pinterest URL https://example.test/secret"))
 
     def test_success(self):
         self.assertTrue(convert(run())[1])
