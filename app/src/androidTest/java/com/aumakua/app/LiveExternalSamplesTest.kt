@@ -19,6 +19,19 @@ import java.io.File
 /** Explicit opt-in live probes of the user's public examples; no Instagram session or secrets. */
 @RunWith(AndroidJUnit4::class)
 class LiveExternalSamplesTest {
+    private fun pinterestFailureCode(error: AppError): String? = when (error) {
+        is AppError.NotFound -> "not-found"
+        AppError.RateLimited -> "rate-limited"
+        AppError.Network -> "network"
+        AppError.PrivateContent -> "private-content"
+        AppError.Deleted -> "deleted"
+        is AppError.ExternalAccessBlocked -> error.stage.takeIf {
+            it.matches(Regex("[A-Za-z0-9:_=-]{1,180}")) &&
+                (it.startsWith("pinterest-") || it in setOf("external-http-403", "external-http-404", "external-http-429", "external-extractor-or-access"))
+        }
+        else -> null
+    }
+
     private fun probe(url: String, minimum: Int): Unit = runBlocking<Unit> {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -113,11 +126,20 @@ class LiveExternalSamplesTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val link = ServiceLinks.parse("https://pin.it/35bsZ6sJQ")!!
         val media = try { ExternalEngine.metadata(context, link) }
+        catch (e: AppError.NotFound) {
+            assertFalse("No archive may exist when Pinterest cannot supply board metadata",
+                File(context.cacheDir, "live-reported-board/reported-board-samples.zip").exists())
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                putString("stream", "Pinterest metadata returned not-found before complete listing evidence; board coverage unproven; no ZIP offered")
+            })
+            return@runBlocking
+        }
         catch (e: AppError.ExternalAccessBlocked) {
             val opaqueRefusal = e.stage.startsWith("pinterest-board-opaque-media-unavailable:")
             val incompleteRefusal = e.stage.startsWith("pinterest-board-incomplete:")
-            if (!opaqueRefusal && !incompleteRefusal) throw e
-            val match = Regex("expected=(-?\\d+):seen=(\\d+):pages=(\\d+):sections=(\\d+):opaque=(\\d+):section_missing=(\\d+)").find(e.stage)
+            val itemRefusal = e.stage.startsWith("pinterest-board-item-unavailable:")
+            if (!opaqueRefusal && !incompleteRefusal && !itemRefusal) throw e
+            val match = Regex("expected=(-?\\d+):seen=(\\d+):pages=(\\d+):sections=(\\d+):opaque=(\\d+):section_missing=(\\d+)(?::unavailable=(\\d+))?").find(e.stage)
                 ?: throw AssertionError("Pinterest refusal omitted safe board coverage counters")
             val expected = match.groupValues[1].toLong()
             val seen = match.groupValues[2].toInt()
@@ -125,16 +147,21 @@ class LiveExternalSamplesTest {
             val sections = match.groupValues[4].toInt()
             val opaque = match.groupValues[5].toInt()
             val sectionMissing = match.groupValues[6].toLong()
+            val unavailable = match.groupValues.getOrNull(7)?.toIntOrNull() ?: 0
             assertTrue("Expected all five section identities and each independent feed to be consumed", sections >= 5 && pages >= 6)
             assertTrue("Enumerated count cannot exceed a positive board counter", expected < 0 || seen.toLong() <= expected)
             if (opaqueRefusal) {
                 assertEquals("All advertised pin identities must be listed before opaque-media refusal", expected, seen.toLong())
                 assertTrue("Unavailable media count must be explicit", opaque > 0)
-            } else assertTrue("Incomplete refusal must identify a count deficit", sectionMissing > 0 || (expected >= 0 && seen < expected))
+            } else if (incompleteRefusal) assertTrue("Incomplete refusal must identify a count deficit", sectionMissing > 0 || (expected >= 0 && seen < expected))
+            else {
+                assertTrue("Unavailable media count must be explicit", unavailable > 0)
+                assertTrue("Every advertised pin must be listed before item-transfer refusal", expected < 0 || seen.toLong() == expected)
+            }
             assertEquals(com.aumakua.app.R.string.pinterest_board_not_complete,
                 ExternalBlockMessage.resource(ServiceLinks.Service.PINTEREST, e.stage))
             InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
-                putString("stream", "Pinterest cursors consumed: expected=$expected seen=$seen pages=$pages sections=$sections; opaque_unavailable=$opaque section_missing=$sectionMissing; incomplete board explicitly refused; no ZIP offered")
+                putString("stream", "Pinterest cursors consumed: expected=$expected seen=$seen pages=$pages sections=$sections; opaque=$opaque section_missing=$sectionMissing item_unavailable=$unavailable; incomplete board explicitly refused; no ZIP offered")
             })
             return@runBlocking
         }
@@ -236,16 +263,32 @@ class LiveExternalSamplesTest {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val link = ServiceLinks.parse("https://pin.it/4qgNPmofs")!!
-        val media = ExternalEngine.metadata(context, link)
+        val media = try { ExternalEngine.metadata(context, link) }
+        catch (e: AppError) {
+            val code = pinterestFailureCode(e) ?: throw e
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                putString("stream", "Blue board listing unavailable: reason=$code; no media ZIP offered")
+            })
+            return@runBlocking
+        }
         assertTrue("Blue board must not be a truncated sample", media.size >= 47)
         assertTrue("code=live-blue-unexpected-rss", media.none { it.rssPhoto })
         val directory = File(context.cacheDir, "live-blue-complete").apply { deleteRecursively(); mkdirs() }
         try {
             withTimeout(600_000L) {
                 val hashes = mutableSetOf<String>()
-                val files = media.mapIndexed { index, item ->
-                    val file = ExternalEngine.download(context, link, item, null,
-                        File(directory, "$index").apply { mkdirs() }) { }
+                val files = mutableListOf<File>()
+                val unavailable = mutableListOf<String>()
+                for ((index, item) in media.withIndex()) {
+                    val file = try {
+                        ExternalEngine.download(context, link, item, null,
+                            File(directory, "$index").apply { mkdirs() }) { }
+                    } catch (e: AppError) {
+                        val code = pinterestFailureCode(e) ?: throw e
+                        unavailable += "$index:$code"
+                        if (e == AppError.RateLimited) break
+                        continue
+                    }
                     if (item.isVideo) ExternalTransfer.validateTracks(file, item.hasAudio)
                     else {
                         val image = android.graphics.BitmapFactory.decodeFile(file.path)
@@ -258,8 +301,18 @@ class LiveExternalSamplesTest {
                         while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
                     }
                     hashes += digest.digest().joinToString("") { "%02x".format(it) }
-                    file
+                    files += file
                 }
+                if (unavailable.isNotEmpty()) {
+                    assertFalse("No partial Blue board ZIP may be offered", File(directory, "blue.zip").exists())
+                    val expected = media.first().collectionExpected
+                    val seen = media.mapNotNull { it.sourceUrl }.distinct().size
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                        putString("stream", "Blue board listing: expected=$expected enumerated=$seen; decoded_transfers=${files.size}/${media.size}; upstream_unavailable=${unavailable.joinToString(",")}; no ZIP offered")
+                    })
+                    return@withTimeout
+                }
+                assertEquals("All listed Blue board pins must transfer before complete ZIP", media.size, files.size)
                 val posts = media.map { item ->
                     PostInfo(item.id, null, item.sourceUrl ?: link.url, PostType.POST, item.caption, null,
                         1L, item.owner, link.url, null, null, null, null, emptyList(), emptyList(),

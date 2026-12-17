@@ -301,6 +301,24 @@ class PinterestBoardsTest {
             assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=2:sections=0:opaque=1:section_missing=0", e.stage)
         }
     }
+    @Test fun `unavailable numeric pin does not abort the remaining board cursor traversal`() = runBlocking {
+        var pages = 0
+        try {
+            PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
+                if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2))
+                else {
+                    pages++
+                    val first = pin(1).put("images", JSONObject())
+                    val rows = if (pages == 1) JSONArray().put(first) else JSONArray().put(pin(2))
+                    JSONObject().put("data", rows).put("bookmark", if (pages == 1) "page-two" else "-end-")
+                }
+            }, { throw AppError.NotFound })
+            fail("A board with an unavailable pin must not be exported as complete")
+        } catch (e: AppError.ExternalAccessBlocked) {
+            assertEquals(2, pages)
+            assertEquals("pinterest-board-item-unavailable:expected=2:seen=2:pages=2:sections=0:opaque=0:section_missing=0:unavailable=1", e.stage)
+        }
+    }
     @Test fun `opaque pin in one section does not prevent other section feeds being enumerated`() = runBlocking {
         val opaque = pin(1).put("id", "e1_" + "A".repeat(52)).put("images", JSONObject())
         var feedPages = 0

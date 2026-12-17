@@ -26,6 +26,7 @@ object PinterestBoards {
         val seenPins = mutableSetOf<String>()
         val sections = mutableListOf<JSONObject>()
         var opaqueMediaUnavailable = 0
+        var mediaUnavailable = 0
         var sectionMissingPins = 0L
         if (board.optInt("section_count") > 0) {
             val sectionCursors = mutableSetOf<String>()
@@ -93,18 +94,31 @@ object PinterestBoards {
                     val source = if (numeric) "https://www.pinterest.com/pin/$pinId/" else "${link.url}#pin=$pinId"
                     val embedded = PinterestPublic.embeddedLink(pin)
                     val served = try { PinterestPublic.parseFeedMedia(pin, pinId) }
-                        catch (e: AppError.NotFound) { if (numeric) throw e else null }
+                        catch (_: AppError.NotFound) { null }
                     if (served == null && embedded == null && !numeric) {
                         // Continue consuming independent section/feed cursors so the final
                         // refusal can distinguish a fully enumerated board with opaque media
                         // from an early/truncated listing. Never fabricate a media item.
                         opaqueMediaUnavailable++
+                        mediaUnavailable++
                         continue
                     }
-                    val media = served ?: if (embedded != null)
-                        video(embedded.url).map { it.copy(id = "$pinId:${it.id}", embeddedUrl = embedded.url, embeddedId = it.id) }
-                        else video(source)
-                    if (media.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-board-empty-pin")
+                    val media = try {
+                        served ?: if (embedded != null)
+                            video(embedded.url).map { it.copy(id = "$pinId:${it.id}", embeddedUrl = embedded.url, embeddedId = it.id) }
+                            else video(source)
+                    } catch (e: AppError.NotFound) {
+                        mediaUnavailable++
+                        continue
+                    } catch (e: AppError.ExternalAccessBlocked) {
+                        if (e.stage !in setOf("external-http-404", "pinterest-resource-http-404", "external-extractor-or-access")) throw e
+                        mediaUnavailable++
+                        continue
+                    }
+                    if (media.isEmpty()) {
+                        mediaUnavailable++
+                        continue
+                    }
                     output += media.map { it.copy(sourceUrl = source, collectionName = name,
                         collectionOwner = parts[0], collectionId = id,
                         collectionSection = section?.optString("title")?.ifBlank { section.optString("name") }) }
@@ -137,6 +151,9 @@ object PinterestBoards {
         if (opaqueMediaUnavailable > 0) throw AppError.ExternalAccessBlocked(
             "pinterest-board-opaque-media-unavailable:expected=$expected:seen=${seenPins.size}:pages=$totalPages:" +
                 "sections=${sections.size}:opaque=$opaqueMediaUnavailable:section_missing=$sectionMissingPins")
+        if (mediaUnavailable > 0) throw AppError.ExternalAccessBlocked(
+            "pinterest-board-item-unavailable:expected=$expected:seen=${seenPins.size}:pages=$totalPages:" +
+                "sections=${sections.size}:opaque=$opaqueMediaUnavailable:section_missing=$sectionMissingPins:unavailable=$mediaUnavailable")
         if (output.isEmpty()) throw AppError.NotFound
         return output
     }
