@@ -21,6 +21,7 @@ class MusicSearchLiveTest {
         // fallback to distinguish that per-track policy from a broken transfer path.
         val queries = listOf("Daft Punk", "Kevin MacLeod")
         val eligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
+        val lowerTierEligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
         var lowerTierOnly = 0
         var searchedCandidates = 0
         var metadataUnavailable = 0
@@ -69,7 +70,10 @@ class MusicSearchLiveTest {
                 catch (e: com.aumakua.app.core.AppError.ExternalAccessBlocked) {
                     if (e.stage.startsWith("soundcloud-source-quality-unavailable")) {
                         qualityUnavailable++
-                        if (audio.selectExplicitLowerTier() != null) lowerTierOnly++
+                        audio.selectExplicitLowerTier()?.let { low ->
+                            lowerTierOnly++
+                            lowerTierEligible += Triple(link, media, low)
+                        }
                         continue
                     } else throw e
                 }
@@ -84,7 +88,11 @@ class MusicSearchLiveTest {
             (format.kbps ?: 0) >= SoundCloudAudio.AUTOMATIC_FALLBACK_KBPS -> 1
             else -> 0
         }
-        val candidate = eligible.maxWithOrNull(compareBy<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>(
+        // In the live test only, simulate the affirmative choice after every bounded candidate was inspected.
+        // The production UI asks the user before it sends this lower bitrate.
+        val usedExplicitLowerTier = eligible.isEmpty() && lowerTierEligible.isNotEmpty()
+        val candidatePool = if (usedExplicitLowerTier) lowerTierEligible else eligible
+        val candidate = candidatePool.maxWithOrNull(compareBy<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>(
             { tier(it.third) }, { it.third.kbps ?: 0 }))
             ?: throw AssertionError(
                 "No eligible SoundCloud candidate: queries=${queries.size}; results_limit=5_per_query; searched=$searchedCandidates; " +
@@ -130,7 +138,8 @@ class MusicSearchLiveTest {
                 val sourceTier = if (format.lossless) "original-lossless" else "${format.kbps}kbps"
                 InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
                     putString("stream", "SoundCloud transfer validated: tier=$sourceTier output=$outputBitrate; " +
-                        "candidates=$searchedCandidates eligible=${eligible.size}; source_duration_ms=$sourceDuration " +
+                        "test_selected_lower_tier=$usedExplicitLowerTier candidates=$searchedCandidates eligible=${eligible.size}; " +
+                        "source_duration_ms=$sourceDuration " +
                         "output_duration_ms=$duration; decoded=true tags=true")
                 })
             } finally { retriever.release() }

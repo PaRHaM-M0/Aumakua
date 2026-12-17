@@ -138,7 +138,7 @@ if os.environ.get('LIVE_EXTERNAL') == 'true' or os.environ.get('LIVE_MUSIC') == 
     require_pass(music, 'realSearchReturnsSoundCloudAndDeezerTracksWithoutCallingPreviewFullAudio',
         'Live music discovery', 'SoundCloud and Deezer returned bounded real results; metadata is not download proof')
     require_pass(music, 'realSoundCloudTrackTransferProvesFullSourceQualityDurationAndEmbeddedTags',
-        'Live SoundCloud full-track acceptance', 'Actual source passed selected-tier bitrate, source-duration match, decode and title/artist/art readback; exact tier and bounded candidate counts are in Live provider outcome')
+        'Live SoundCloud full-track acceptance', 'Actual source passed measured selected-tier quality, duration, decode and tag checks; bounded candidate count and whether the live test explicitly selected a sub-256 tier are in Live provider outcome. This is not evidence that 320/256 was available if the reported tier is lower.')
     require_pass(music, 'realDeezerPreviewIsDecodedIfAdvertisedOtherwiseUnavailable',
         'Live Deezer preview acceptance', 'Fetched/decoded the live short preview if advertised; otherwise verified no preview was advertised. Full-track is never inferred from metadata.')
 for classname in ('FavoritesAndCapsuleTest', 'BrowserLoginVerifierTest', 'LoginCaptureIntegrationTest'):
