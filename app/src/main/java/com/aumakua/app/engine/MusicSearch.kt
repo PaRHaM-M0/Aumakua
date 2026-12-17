@@ -112,7 +112,8 @@ object MusicSearch {
             uri.userInfo != null || uri.port != -1 -> "authority"
             uri.host?.lowercase() != "cdnt-preview.dzcdn.net" &&
                 uri.host?.matches(Regex("cdns-preview-[a-z0-9-]+\\.dzcdn\\.net", RegexOption.IGNORE_CASE)) != true -> "host"
-            !uri.path.startsWith("/stream/") || !uri.path.endsWith(".mp3", true) -> "path"
+            !uri.path.startsWith("/stream/") -> "path-prefix"
+            !uri.path.endsWith(".mp3", true) -> "extension"
             else -> null
         }
     }
