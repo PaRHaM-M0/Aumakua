@@ -149,7 +149,9 @@ object PinterestBoards {
         val data = root.optJSONObject("data") ?: throw AppError.ExternalAccessBlocked("pinterest-widget-data")
         val board = data.optJSONObject("board") ?: return null
         val expected = board.optLong("pin_count", -1)
-        if (expected !in 1..50) return null
+        // The embed payload has no section cursors or assignments. Never use it as
+        // a complete substitute for a section-based board listing.
+        if (board.optInt("section_count") > 0 || expected !in 1..50) return null
         val id = board.optString("id")
         if (!id.matches(Regex("[0-9]+"))) throw AppError.ExternalAccessBlocked("pinterest-widget-board-id")
         val path = URI(link.url).path.trim('/')

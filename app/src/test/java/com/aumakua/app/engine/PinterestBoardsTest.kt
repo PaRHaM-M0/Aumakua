@@ -88,6 +88,12 @@ class PinterestBoardsTest {
         } catch (_: AppError.ExternalAccessBlocked) { }
     }
 
+    @Test fun `public embed is not a substitute for section-based board enumeration`() = runBlocking {
+        val root = widget(2, JSONArray().put(pin(1)).put(pin(2)))
+        root.getJSONObject("data").getJSONObject("board").put("section_count", 2)
+        assertNull(PinterestBoards.fromPublicEmbed(ServiceLinks.parse(full)!!, root) { error("Sectioned boards require full cursor enumeration") })
+    }
+
     @Test fun `unavailable empty embed entry is reported only when available count exactly matches`() = runBlocking {
         val missing = JSONObject().put("id", "3").put("images", JSONObject())
         val result = PinterestBoards.fromPublicEmbed(ServiceLinks.parse(full)!!,
