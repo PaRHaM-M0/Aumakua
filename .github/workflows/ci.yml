@@ -23,6 +23,10 @@ on:
         description: "Inspect exact user-reported Pinterest board and YouTube Short without credentials"
         type: boolean
         default: false
+      investigate_pinterest_enumeration:
+        description: "Inspect only fixed public Pinterest board/section counts and cursor traversal; no media downloads"
+        type: boolean
+        default: false
       investigate_profile_posts:
         description: "Credential-free normal Chromium public posts and downloaded-cover inspection"
         type: boolean
@@ -387,6 +391,8 @@ jobs:
             python3 -m pip install -q 'yt-dlp==2026.12.12' 'selenium>=4.27,<5'
             python3 tools/youtube_supported_client_probe.py | tee endpoint-schema.log
             python3 tools/youtube_browser_public_probe.py | tee -a endpoint-schema.log
+          elif [ "${{ inputs.investigate_pinterest_enumeration }}" = "true" ]; then
+            python3 tools/phone_feedback_probe.py | tee endpoint-schema.log
           elif [ "${{ inputs.investigate_external_links }}" = "true" ]; then
             python3 -m pip install -q 'yt-dlp==2026.12.12' 'pillow>=11,<13'
             python3 tools/phone_feedback_probe.py | tee endpoint-schema.log

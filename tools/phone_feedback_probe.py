@@ -1,21 +1,29 @@
-"""Fixed user-reported public Pinterest redirect/section contracts. No account,
-credential capture, arbitrary targets, proxies or challenge retries. Only structural
-fields are emitted; no CDN URLs, cookie values or redirect query values.
+"""Credential-free structural enumeration probe for the two fixed public Pinterest boards.
+No media downloads, proxies, challenge retries or secret/signed URL output. The probe
+records board/section counters and cursor traversal only; it never claims app transfer
+or ZIP acceptance.
 """
-import json
-import urllib.request
-import urllib.parse
-import urllib.error
 import http.cookiejar
+import json
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+class ProbeStop(Exception):
+    pass
+
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
+
 cookies = http.cookiejar.CookieJar()
 opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(cookies))
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+
 
 def get(url, extra_headers=None):
     headers = {'User-Agent': UA, 'Accept': 'application/json,text/html', 'Referer': 'https://www.pinterest.com/'}
@@ -28,102 +36,175 @@ def get(url, extra_headers=None):
     with response:
         body = response.read(8_000_001)
         if len(body) > 8_000_000:
-            raise ValueError('response-size')
+            raise ProbeStop('response-size-limit')
         return response.code, response.headers, body
 
+
 def main():
-    for short in ('66SqBdVxY', '35bsZ6sJQ'):
-        result = {'sample': short, 'authenticated': False, 'redirects': []}
-        url = 'https://pin.it/' + short
+    samples = (
+        ('five-section', 'https://pin.it/35bsZ6sJQ'),
+        ('mixed', 'https://www.pinterest.com/Parhamofficial/cool-crafts/'),
+    )
+    for label, start_url in samples:
+        result = {'sample': label, 'authenticated': False, 'redirects': []}
         try:
+            url = start_url
             for _ in range(6):
                 status, headers, body = get(url)
-                if status not in (301,302,303,307,308): break
+                if status not in (301, 302, 303, 307, 308):
+                    break
                 target = urllib.parse.urljoin(url, headers.get('Location', ''))
                 parts = urllib.parse.urlsplit(target)
-                result['redirects'].append({'status':status, 'host':parts.hostname,'path':parts.path,
-                    'query_keys': sorted(urllib.parse.parse_qs(parts.query))})
-                if parts.scheme != 'https' or parts.hostname not in ('pin.it','www.pinterest.com','pinterest.com','api.pinterest.com'):
-                    raise ValueError('unreviewed-redirect')
+                result['redirects'].append({'status': status, 'host': parts.hostname, 'path': parts.path})
+                if parts.scheme != 'https' or parts.hostname not in ('pin.it', 'www.pinterest.com', 'pinterest.com', 'api.pinterest.com'):
+                    raise ProbeStop('unreviewed-redirect')
                 url = target
-            result['status'] = status
-            if status == 429 or status >= 400:
-                raise ValueError('http-refusal-stopped')
+            result['http_status'] = status
+            if status in (301, 302, 303, 307, 308):
+                raise ProbeStop('redirect-limit')
+            if status >= 400:
+                raise ProbeStop(f'http-{status}')
             parts = urllib.parse.urlsplit(url)
             path = urllib.parse.unquote(parts.path).strip('/')
             result['resolved_path'] = path
             bits = path.split('/')
-            if len(bits) < 2: raise ValueError('not-board')
+            if len(bits) < 2:
+                raise ProbeStop('not-board-path')
             match = re.search(r'<script\b[^>]*\bid=["\']__PWS_DATA__["\'][^>]*>(.*?)</script>', body.decode('utf-8'), re.S)
             app_version = json.loads(match.group(1)).get('appVersion') if match else None
             result['app_version_present'] = bool(app_version)
-            def resource(name, opts):
-                query = urllib.parse.urlencode({'source_url':'/'+path+'/', 'data':json.dumps({'options':opts,'context':{}})})
-                headers = {'X-Requested-With':'XMLHttpRequest', 'X-Pinterest-AppState':'active',
-                           'Referer':urllib.parse.urlunsplit(('https','www.pinterest.com',parts.path,'','')),
-                           'X-Pinterest-PWS-Handler':'www/[username]/[slug].js'}
-                if app_version: headers['X-App-Version'] = app_version
+
+            def resource(name, options):
+                query = urllib.parse.urlencode({'source_url': '/' + path + '/',
+                    'data': json.dumps({'options': options, 'context': {}})})
+                request_headers = {'X-Requested-With': 'XMLHttpRequest', 'X-Pinterest-AppState': 'active',
+                    'Referer': urllib.parse.urlunsplit(('https', 'www.pinterest.com', parts.path, '', '')),
+                    'X-Pinterest-PWS-Handler': 'www/[username]/[slug].js'}
+                if app_version:
+                    request_headers['X-App-Version'] = app_version
                 csrf = next((c.value for c in cookies if c.name == 'csrftoken' and c.domain.endswith('pinterest.com')), None)
-                if csrf: headers['X-CSRFToken'] = csrf
-                status, _, data = get('https://www.pinterest.com/resource/'+name+'Resource/get/?'+query, headers)
-                if status >= 400: raise ValueError('resource-http-'+str(status))
-                root = json.loads(data)
+                if csrf:
+                    request_headers['X-CSRFToken'] = csrf
+                code, _, raw = get('https://www.pinterest.com/resource/' + name + 'Resource/get/?' + query, request_headers)
+                if code >= 400:
+                    raise ProbeStop(f'{name}-http-{code}')
+                root = json.loads(raw)
                 response = root.get('resource_response') or {}
-                if response.get('error'): raise ValueError('resource-refusal')
+                if response.get('error'):
+                    raise ProbeStop(f'{name}-resource-refusal')
                 paging = (root.get('resource') or {}).get('options') or {}
                 paging = dict(paging)
-                paging['bookmark'] = response.get('bookmark') or next(iter(response.get('bookmarks') or paging.get('bookmarks') or []), None)
+                paging['bookmark'] = response.get('bookmark') or next(
+                    iter(response.get('bookmarks') or paging.get('bookmarks') or []), None)
                 return response.get('data'), paging
-            board, _ = resource('Board', {'username':bits[0],'slug':bits[1],'field_set_key':'detailed'})
-            result['board'] = {k:board.get(k) for k in ('id','pin_count','section_count','url')}
-            sections = []
-            if board.get('section_count',0):
-                sections, _ = resource('BoardSections', {'board_id':board['id'],'page_size':100,'isPrefetch':False,'redux_normalize_feed':True})
-                result['sections'] = [{k:s.get(k) for k in ('id','slug','pin_count')} for s in sections]
-            identities = set()
-            board_url = '/' + path + '/'
-            # Probe each independent section feed before BoardFeed: one refused
-            # resource must not hide whether section-level pagination still works.
-            feeds = [('BoardSectionPins', {'board_id':board['id'],'board_url':board_url,
-                     'section_id':s['id'],'currentFilter':-1,'redux_normalize_feed':True}) for s in sections]
-            feeds.append(('BoardFeed', {'board_id':board['id'],'board_url':board_url}))
-            result['feeds'] = []
-            for name, identity in feeds:
-                seen_cursors, pins, dimensions, videos, pages = set(), set(), [], 0, 0
-                opts = dict(identity, field_set_key='react_grid_pin', prepend=False)
-                feed_result = {'resource':name,'section_id':identity.get('section_id'),'pages':0,'pins':0}
-                try:
-                    while True:
+
+            board_rows, _ = resource('Board', {'username': bits[0], 'slug': bits[1], 'field_set_key': 'detailed'})
+            if not isinstance(board_rows, dict) or not board_rows.get('id'):
+                raise ProbeStop('Board-shape-or-id')
+            board_id = board_rows['id']
+            expected = board_rows.get('pin_count')
+            section_expected = board_rows.get('section_count', 0)
+            if not isinstance(expected, int) or not isinstance(section_expected, int):
+                raise ProbeStop('board-count-missing')
+            result['board'] = {'id_present': bool(board_id), 'pin_count': expected,
+                               'section_count': section_expected}
+
+            sections, section_cursors = [], set()
+            section_cursor = None
+            section_pages = 0
+            section_stage = None
+            if section_expected > 0:
+                while True:
+                    opts = {'board_id': board_id, 'page_size': 100, 'board_url': '/' + path + '/',
+                            'isPrefetch': False, 'redux_normalize_feed': True}
+                    if section_cursor:
+                        opts['bookmarks'] = [section_cursor]
+                    try:
+                        rows, paging = resource('BoardSections', opts)
+                    except ProbeStop as error:
+                        section_stage = str(error)
+                        break
+                    section_pages += 1
+                    if not isinstance(rows, list):
+                        section_stage = 'BoardSections-shape'
+                        break
+                    for row in rows:
+                        if isinstance(row, dict) and row.get('id') and all(s.get('id') != row['id'] for s in sections):
+                            sections.append(row)
+                    next_cursor = paging.get('bookmark')
+                    if not next_cursor or next_cursor == '-end-' or str(next_cursor).startswith('Y2JOb25lO'):
+                        break
+                    if next_cursor in section_cursors or section_pages >= 20:
+                        section_stage = 'BoardSections-pagination-stalled-or-bound'
+                        break
+                    section_cursors.add(next_cursor)
+                    section_cursor = next_cursor
+            result['section_listing'] = {
+                'advertised': section_expected, 'seen': len(sections), 'pages': section_pages,
+                'cursors_consumed': len(section_cursors),
+                'complete': section_stage is None and len(sections) == section_expected,
+            }
+            if section_stage:
+                result['section_listing']['stopped_at'] = section_stage
+
+            identities, feeds = set(), []
+            feed_specs = [('BoardSectionPins', {'section_id': section.get('id'),
+                            'currentFilter': -1, 'redux_normalize_feed': True}, section)
+                          for section in sections]
+            feed_specs.append(('BoardFeed', {}, None))
+            for name, identity, section in feed_specs:
+                feed_result = {'resource': name, 'section_id_present': bool(section),
+                               'advertised_pins': section.get('pin_count') if section else None,
+                               'pages': 0, 'unique_pins': 0}
+                pins, cursors = set(), set()
+                opts = dict(identity, board_id=board_id, board_url='/' + path + '/',
+                            field_set_key='react_grid_pin', prepend=False)
+                if section:
+                    opts['section_id'] = section['id']
+                stage = None
+                while True:
+                    try:
                         rows, paging = resource(name, opts)
-                        pages += 1
-                        if not isinstance(rows, list): raise ValueError('feed-shape')
-                        for pin in rows:
-                            if pin.get('type') != 'pin': continue
-                            key = pin.get('id')
-                            if not key: raise ValueError('pin-id')
-                            pins.add(key)
-                            identities.add(key)
-                            variants = [v for v in (pin.get('images') or {}).values() if isinstance(v,dict)]
-                            dimensions.append(max((int(v.get('width') or 0)*int(v.get('height') or 0) for v in variants),default=0))
-                            videos += bool(pin.get('videos') or pin.get('is_video'))
-                        cursor = paging.get('bookmark')
-                        if not cursor or cursor == '-end-' or cursor.startswith('Y2JOb25lO'): break
-                        if cursor in seen_cursors or pages >= 20: raise ValueError('pagination-stalled-or-bound')
-                        seen_cursors.add(cursor)
-                        opts['bookmarks'] = [cursor]
-                    feed_result.update(result='enumerated',pages=pages,pins=len(pins),
-                        video_entries=videos,images_at_least_1mp=sum(d >= 1000000 for d in dimensions))
-                except Exception as error:
-                    feed_result.update(result='stopped',error_type=type(error).__name__)
-                    if isinstance(error,ValueError): feed_result['stage'] = str(error)[:100]
-                result['feeds'].append(feed_result)
-            result['unique_pins'] = len(identities)
-            complete_feeds = all(feed.get('result') == 'enumerated' for feed in result['feeds'])
-            result['result'] = 'enumerated' if complete_feeds and len(identities) >= board.get('pin_count',0) else 'incomplete'
+                    except ProbeStop as error:
+                        stage = str(error)
+                        break
+                    feed_result['pages'] += 1
+                    if not isinstance(rows, list):
+                        stage = name + '-shape'
+                        break
+                    for pin in rows:
+                        if isinstance(pin, dict) and pin.get('type') == 'pin' and pin.get('id'):
+                            pins.add(str(pin['id']))
+                            identities.add(str(pin['id']))
+                    cursor = paging.get('bookmark')
+                    if not cursor or cursor == '-end-' or str(cursor).startswith('Y2JOb25lO'):
+                        break
+                    if cursor in cursors or feed_result['pages'] >= 20:
+                        stage = name + '-pagination-stalled-or-bound'
+                        break
+                    cursors.add(cursor)
+                    opts['bookmarks'] = [cursor]
+                feed_result.update(unique_pins=len(pins), cursors_consumed=len(cursors),
+                                   result='stopped' if stage else 'enumerated')
+                if section and isinstance(section.get('pin_count'), int):
+                    feed_result['counter_matches'] = len(pins) == section['pin_count']
+                if stage:
+                    feed_result['stopped_at'] = stage
+                feeds.append(feed_result)
+            result['feeds'] = feeds
+            result['unique_board_pins'] = len(identities)
+            result['board_counter_matches'] = isinstance(expected, int) and len(identities) == expected
+            result['all_section_counters_match'] = all(
+                f.get('counter_matches', True) for f in feeds if f['resource'] == 'BoardSectionPins')
+            result['result'] = 'complete' if (
+                result['section_listing']['complete'] and result['board_counter_matches'] and
+                result['all_section_counters_match'] and all(f['result'] == 'enumerated' for f in feeds)
+            ) else 'incomplete'
         except Exception as error:
             result['result'] = 'stopped'
-            result['error_type'] = type(error).__name__
-            if isinstance(error,ValueError): result['stage'] = str(error)[:100]
-        print('::notice title=Phone Pinterest feedback::'+json.dumps(result), flush=True)
+            result['stopped_at'] = str(error)[:100] if isinstance(error, ProbeStop) else type(error).__name__
+        print('::notice title=Phone Pinterest enumeration::' + json.dumps(result), flush=True)
 
-if __name__ == '__main__': main()
+
+if __name__ == '__main__':
+    main()

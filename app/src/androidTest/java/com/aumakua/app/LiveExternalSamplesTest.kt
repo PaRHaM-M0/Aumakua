@@ -29,6 +29,10 @@ class LiveExternalSamplesTest {
             it.matches(Regex("[A-Za-z0-9:_=-]{1,180}")) &&
                 (it.startsWith("pinterest-") || it in setOf("external-http-403", "external-http-404", "external-http-429", "external-extractor-or-access"))
         }
+        is AppError.PublicAccessBlocked -> error.stage.takeIf {
+            it.matches(Regex("[A-Za-z0-9:_=-]{1,180}")) &&
+                (it.startsWith("pinterest-") || it in setOf("external-http-403", "external-http-404", "external-http-429"))
+        }
         else -> null
     }
 
@@ -167,7 +171,7 @@ class LiveExternalSamplesTest {
             }
             val code = pinterestFailureCode(e) ?: throw e
             InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
-                putString("stream", "Pinterest enumeration: board=$label stopped_at=$code complete=unknown; upstream/listing refusal; no transfer attempted")
+                putString("stream", "Pinterest enumeration: board=$label stopped_at=metadata:$code complete=unknown; classified upstream/listing refusal; no transfer attempted")
             })
             return@runBlocking
         }
