@@ -27,6 +27,9 @@ class MusicSearchLiveTest {
         var downloadDisabled = 0
         var formatsMissing = 0
         var sourceQualityMissing = 0
+        val sourceQualityAbrCounts = sortedMapOf<Int, Int>()
+        var sourceQualityOriginals = 0
+        var sourceQualityPreviewFormats = 0
         var qualityUnavailable = 0
         var missingMedia = 0
         searchLoop@ for (query in queries) {
@@ -40,11 +43,20 @@ class MusicSearchLiveTest {
                     // Never mask a rate limit or verification/challenge as an ordinary
                     // per-track refusal; only try the remaining bounded candidates for
                     // common disabled-download/no-eligible-format outcomes.
-                    when (e.stage) {
-                        "external-extractor-or-access" -> { metadataUnavailable++; extractorRefused++; continue }
-                        "download-disabled" -> { metadataUnavailable++; downloadDisabled++; continue }
-                        "soundcloud-320-source-unavailable" -> { metadataUnavailable++; sourceQualityMissing++; continue }
-                        "soundcloud-formats-missing" -> { metadataUnavailable++; formatsMissing++; continue }
+                    when {
+                        e.stage == "external-extractor-or-access" -> { metadataUnavailable++; extractorRefused++; continue }
+                        e.stage == "download-disabled" -> { metadataUnavailable++; downloadDisabled++; continue }
+                        e.stage.startsWith("soundcloud-320-source-unavailable") -> {
+                            metadataUnavailable++; sourceQualityMissing++
+                            Regex("max_abr=(\\d+):originals=(\\d+):previews=(\\d+)").find(e.stage)?.let { diagnostic ->
+                                val abr = diagnostic.groupValues[1].toInt()
+                                sourceQualityAbrCounts[abr] = (sourceQualityAbrCounts[abr] ?: 0) + 1
+                                sourceQualityOriginals += diagnostic.groupValues[2].toInt()
+                                sourceQualityPreviewFormats += diagnostic.groupValues[3].toInt()
+                            }
+                            continue
+                        }
+                        e.stage == "soundcloud-formats-missing" -> { metadataUnavailable++; formatsMissing++; continue }
                         else -> throw e
                     }
                 }
@@ -65,6 +77,8 @@ class MusicSearchLiveTest {
                 "metadata_refused=$metadataUnavailable; extractor_refused=$extractorRefused; " +
                 "download_disabled=$downloadDisabled; formats_missing=$formatsMissing; " +
                 "source_quality_missing=$sourceQualityMissing; " +
+                "quality_max_abr=${sourceQualityAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }}; " +
+                "quality_originals=$sourceQualityOriginals; quality_previews=$sourceQualityPreviewFormats; " +
                 "quality_unavailable=$qualityUnavailable; missing_media=$missingMedia; " +
                 "required=original/lossless-or-320kbps")
         val directory = java.io.File(context.cacheDir, "live-soundcloud-${java.util.UUID.randomUUID()}").apply { mkdirs() }

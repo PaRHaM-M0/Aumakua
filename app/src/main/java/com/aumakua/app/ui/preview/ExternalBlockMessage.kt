@@ -10,9 +10,9 @@ internal object ExternalBlockMessage {
     fun resource(service: ServiceLinks.Service?, stage: String): Int = when {
         service == ServiceLinks.Service.YOUTUBE && stage == "youtube-verification" ->
             R.string.youtube_verification_blocked
-        service == ServiceLinks.Service.SOUNDCLOUD && stage in setOf(
-            "soundcloud-320-source-unavailable", "soundcloud-formats-missing", "download-disabled", "external-extractor-or-access"
-        ) -> R.string.music_provider_unavailable
+        service == ServiceLinks.Service.SOUNDCLOUD && (stage.startsWith("soundcloud-320-source-unavailable") || stage in setOf(
+            "soundcloud-formats-missing", "download-disabled", "external-extractor-or-access"
+        )) -> R.string.music_provider_unavailable
         service == ServiceLinks.Service.PINTEREST && (stage.startsWith("pinterest-board-incomplete") ||
             stage.startsWith("pinterest-board-item-unavailable")) -> R.string.pinterest_board_not_complete
         service == ServiceLinks.Service.PINTEREST && stage.startsWith("pinterest-resource-http-") ->

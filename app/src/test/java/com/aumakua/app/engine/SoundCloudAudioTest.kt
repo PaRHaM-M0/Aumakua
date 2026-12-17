@@ -11,7 +11,10 @@ class SoundCloudAudioTest {
         try {
             SoundCloudAudio.parse(root("""[{"format_id":"hls_mp3_128","abr":128},{"format_id":"aac_256","abr":256}]"""))
             fail("Must not silently transcode or downgrade")
-        } catch (e: AppError.ExternalAccessBlocked) { assertEquals("soundcloud-320-source-unavailable", e.stage) }
+        } catch (e: AppError.ExternalAccessBlocked) {
+            assertTrue(e.stage.startsWith("soundcloud-320-source-unavailable"))
+            assertTrue(e.stage.contains("formats=2:max_abr=256:originals=0:previews=0"))
+        }
     }
     @Test fun `original lossless wins and 320 stream remains an explicit choice`() {
         val media = SoundCloudAudio.parse(root("""[{"format_id":"download","ext":"flac"},{"format_id":"mp3_320","abr":320}]"""))

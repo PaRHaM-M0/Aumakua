@@ -27,20 +27,28 @@ data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: Stri
                 throw AppError.ExternalAccessBlocked("live-or-protected-media")
             val id = root.optString("id").takeIf { it.matches(Regex("[0-9]+")) } ?: throw AppError.NotFound
             val list = root.optJSONArray("formats") ?: throw AppError.ExternalAccessBlocked("soundcloud-formats-missing")
+            var highestAdvertisedAbr = 0
+            var advertisedOriginals = 0
+            var excludedPreviews = 0
             val formats = (0 until list.length()).mapNotNull { index ->
                 val node = list.optJSONObject(index) ?: return@mapNotNull null
                 val formatId = node.optString("format_id")
-                if (!formatId.matches(Regex("[A-Za-z0-9_.-]+")) || node.optBoolean("has_drm") ||
-                    formatId.contains("preview", true) || node.optInt("preference") < -1 ||
-                    node.optString("url").contains("/preview/")) return@mapNotNull null
+                if (!formatId.matches(Regex("[A-Za-z0-9_.-]+")) || node.optBoolean("has_drm")) return@mapNotNull null
                 val original = formatId == "download"
+                val preview = formatId.contains("preview", true) || node.optInt("preference") < -1 ||
+                    node.optString("url").contains("/preview/")
+                if (preview) { excludedPreviews++; return@mapNotNull null }
                 val bitrate = node.optDouble("abr", 0.0).takeIf { it.isFinite() && it > 0 }?.toInt()
+                if (bitrate != null) highestAdvertisedAbr = maxOf(highestAdvertisedAbr, bitrate)
+                if (original) advertisedOriginals++
                 val lossless = original && node.optString("ext") in setOf("flac", "wav", "aiff", "aif")
                 if (!original && (bitrate ?: 0) < 320) return@mapNotNull null
                 if (original && !lossless && bitrate != null && bitrate < 320) return@mapNotNull null
                 SoundCloudFormat(formatId, bitrate, original, lossless)
             }
-            if (formats.isEmpty()) throw AppError.ExternalAccessBlocked("soundcloud-320-source-unavailable")
+            if (formats.isEmpty()) throw AppError.ExternalAccessBlocked(
+                "soundcloud-320-source-unavailable:formats=${list.length()}:max_abr=$highestAdvertisedAbr:" +
+                    "originals=$advertisedOriginals:previews=$excludedPreviews")
             val description = root.optString("description").takeUnless { it == "null" }.orEmpty()
             val thumbnails = root.optJSONArray("thumbnails")
             val original = thumbnails?.let { array -> (0 until array.length()).mapNotNull { array.optJSONObject(it) }

@@ -17,11 +17,13 @@ def safe_diagnostic(stack):
     soundcloud = re.search(
         r'No eligible SoundCloud candidate: queries=(\d+); searched=(\d+); '
         r'metadata_refused=(\d+); extractor_refused=(\d+); download_disabled=(\d+); '
-        r'formats_missing=(\d+); source_quality_missing=(\d+); quality_unavailable=(\d+); missing_media=(\d+); '
+        r'formats_missing=(\d+); source_quality_missing=(\d+); quality_max_abr=([0-9:,]+|none); '
+        r'quality_originals=(\d+); quality_previews=(\d+); quality_unavailable=(\d+); missing_media=(\d+); '
         r'required=original/lossless-or-320kbps', stack)
     if soundcloud:
         return ('SoundCloud candidates exhausted: queries={}; searched={}; metadata_refused={}; '
                 'extractor_refused={}; download_disabled={}; formats_missing={}; source_quality_missing={}; '
+                'quality_max_abr={}; quality_originals={}; quality_previews={}; '
                 'quality_unavailable={}; missing_media={}; required=original/lossless-or-320kbps').format(
             *soundcloud.groups())
     for marker in (

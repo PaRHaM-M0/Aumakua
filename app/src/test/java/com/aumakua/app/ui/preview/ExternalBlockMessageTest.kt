@@ -22,7 +22,8 @@ class ExternalBlockMessageTest {
 
     @Test fun `SoundCloud missing eligible source is explicitly unavailable`() {
         assertEquals(R.string.music_provider_unavailable,
-            ExternalBlockMessage.resource(ServiceLinks.Service.SOUNDCLOUD, "soundcloud-320-source-unavailable"))
+            ExternalBlockMessage.resource(ServiceLinks.Service.SOUNDCLOUD,
+                "soundcloud-320-source-unavailable:formats=2:max_abr=256:originals=0:previews=0"))
         assertEquals(R.string.music_provider_unavailable,
             ExternalBlockMessage.resource(ServiceLinks.Service.SOUNDCLOUD, "download-disabled"))
         assertEquals(R.string.external_access_error,

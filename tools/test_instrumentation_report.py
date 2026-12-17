@@ -17,12 +17,14 @@ class InstrumentationReportTest(unittest.TestCase):
 
     def test_soundcloud_diagnostic_exposes_only_bounded_counts(self):
         stack = ('java.lang.AssertionError: No eligible SoundCloud candidate: queries=2; searched=10; '
-                 'metadata_refused=10; extractor_refused=3; download_disabled=5; formats_missing=1; source_quality_missing=1; '
+                 'metadata_refused=10; extractor_refused=3; download_disabled=5; formats_missing=1; '
+                 'source_quality_missing=1; quality_max_abr=128:1; quality_originals=0; quality_previews=0; '
                  'quality_unavailable=0; missing_media=0; required=original/lossless-or-320kbps; '
                  'track=https://secret.invalid/?token=abc')
         result = safe_diagnostic(stack)
         self.assertEqual('SoundCloud candidates exhausted: queries=2; searched=10; metadata_refused=10; '
                          'extractor_refused=3; download_disabled=5; formats_missing=1; source_quality_missing=1; '
+                         'quality_max_abr=128:1; quality_originals=0; quality_previews=0; '
                          'quality_unavailable=0; missing_media=0; required=original/lossless-or-320kbps', result)
         self.assertNotIn('secret', result)
         self.assertNotIn('token', result)
