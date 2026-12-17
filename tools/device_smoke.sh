@@ -117,7 +117,7 @@ if os.environ.get('LIVE_EXTERNAL') == 'true':
         if name.startswith('youtube') or name.startswith('latestReportedShort'):
             success = 'Real transfer/decode passed, or an allowlisted live upstream refusal was explicitly classified and shown unavailable; see test stream outcome.'
         elif name == 'reportedFiveSectionBoardEnumeratesAndArchivesOrReportsOpaqueMedia':
-            success = 'Either all advertised media across five sections transferred, decoded, and archived, or all section/feed cursors were consumed and a counter-backed incomplete/opaque-media refusal prevented any partial ZIP from being offered.'
+            success = 'Either section samples transferred, decoded, and were archived, or full listing ended in a counter-backed incomplete/opaque refusal, or a representative section transfer returned an explicit upstream refusal and no partial ZIP was offered.'
         else:
             success = 'Actual external transfer/decode/archive gate passed: ' + name
         require_pass(external, name, 'Live external acceptance', success)

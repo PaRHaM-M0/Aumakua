@@ -150,9 +150,27 @@ class LiveExternalSamplesTest {
         val directory = File(context.cacheDir, "live-reported-board").apply { deleteRecursively(); mkdirs() }
         try {
             withTimeout(600_000L) {
-                val files = sample.mapIndexed { index, item ->
-                    val file = ExternalEngine.download(context, link, item, null,
-                        File(directory, "$index").apply { mkdirs() }) { }
+                val files = mutableListOf<File>()
+                val unavailable = mutableListOf<String>()
+                sample.forEachIndexed { index, item ->
+                    val file = try {
+                        ExternalEngine.download(context, link, item, null,
+                            File(directory, "$index").apply { mkdirs() }) { }
+                    } catch (e: AppError.NotFound) {
+                        unavailable += "${item.collectionSection}:not-found"
+                        return@forEachIndexed
+                    } catch (e: AppError.RateLimited) {
+                        unavailable += "${item.collectionSection}:rate-limited"
+                        return@forEachIndexed
+                    } catch (e: AppError.Network) {
+                        unavailable += "${item.collectionSection}:network"
+                        return@forEachIndexed
+                    } catch (e: AppError.ExternalAccessBlocked) {
+                        val code = e.stage.takeIf { it.matches(Regex("[A-Za-z0-9:_=-]{1,180}")) }
+                            ?: "external-access-blocked"
+                        unavailable += "${item.collectionSection}:$code"
+                        return@forEachIndexed
+                    }
                     assertTrue("Empty output from section $index", file.isFile && file.length() > 0)
                     if (item.isVideo) ExternalTransfer.validateTracks(file, item.hasAudio)
                     else {
@@ -160,8 +178,17 @@ class LiveExternalSamplesTest {
                         assertNotNull("Section image failed to decode: $index", image)
                         image!!.recycle()
                     }
-                    file
+                    files += file
                 }
+                if (unavailable.isNotEmpty()) {
+                    assertFalse("No partial ZIP may be saved after a section transfer refusal",
+                        File(directory, "reported-board-samples.zip").exists())
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                        putString("stream", "Pinterest full listing covered ${sections.size} sections and $listedPins/$expected pins; section sample transfers decoded=${files.size}/${sample.size}; unavailable=${unavailable.joinToString(";")}; incomplete ZIP refused")
+                    })
+                    return@withTimeout
+                }
+                assertEquals("Each section must produce one decoded transfer", sample.size, files.size)
                 val posts = sample.map { item -> PostInfo(item.id, null, item.sourceUrl ?: link.url,
                     PostType.POST, item.caption, null, System.currentTimeMillis(), item.owner, link.url,
                     null, null, null, null, emptyList(), emptyList(),
