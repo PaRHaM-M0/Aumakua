@@ -56,7 +56,7 @@ def convert(text):
     pending_streams = []
     stream_prefixes = (
         'Pinterest cursors consumed:', 'Pinterest enumeration:', 'Pinterest transfer:', 'Pinterest full listing covered',
-        'Pinterest metadata returned', 'Pinterest listing pipeline unavailable',
+        'Pinterest metadata returned', 'Pinterest listing pipeline unavailable', 'Pinterest archive:',
         'Blue board listing:', 'Blue board listing unavailable:',
         'Mixed Pinterest board listing:', 'Mixed Pinterest board video thumbnail unavailable:',
         'SoundCloud transfer validated:',

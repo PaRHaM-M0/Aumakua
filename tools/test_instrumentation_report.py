@@ -73,6 +73,7 @@ class InstrumentationReportTest(unittest.TestCase):
             'Pinterest enumeration: board=five-section expected=501 seen=501 sections=5 section_labels=5 section_pages=1 section_cursors=0 feed_pages=6 feed_cursors=4 complete=true; no transfer attempted',
             'Pinterest enumeration: board=five-section stopped_at=metadata:external-http-403 complete=unknown; upstream/listing refusal; no transfer attempted',
             'Pinterest transfer: board=mixed enumerated=18/18 transferred_decoded=18/18 bytes=1024 photos=10 videos=8; no ZIP created',
+            'Pinterest archive: full_short_same_board=true expected=18 enumerated=18 transferred_decoded=18/18 zip_media_entries=18 unique_media_hashes=18 zip_bytes=1234 readback_hashes=verified; complete ZIP created',
         ):
             with self.subTest(stream=stream):
                 text = run().replace('INSTRUMENTATION_STATUS_CODE: 1\n',
