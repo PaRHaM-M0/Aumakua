@@ -349,6 +349,8 @@
     <string name="storage_explanation">آرشیو فقط مشخصات و مسیر خروجی را نگه می‌دارد، نه کپی دوم رسانه. موتور دانلود یک‌بار آماده می‌شود. فایل موقتِ دانلود کامل پاک می‌شود؛ فایل دانلود متوقف‌شده برای ادامه باقی می‌ماند. فایل تلاش ناموفق پس از ۲۴ ساعت پاک می‌شود. پاک‌سازی به خروجی‌ها، ورود حساب و دانلودهای متوقف‌شده دست نمی‌زند.</string>
     <string name="storage_clean">پاک‌سازی کش و فایل تلاش‌های ناموفق</string>
     <string name="pinterest_board_not_complete">برد پیدا شد، اما پینترست رسانهٔ همهٔ مواردش را ارائه نکرد. ZIP ناقص ذخیره نشده است.</string>
+    <string name="pinterest_board_access_refused">پینترست فهرست کامل برد را نپذیرفت. مجموعهٔ ناقص به‌عنوان برد کامل نمایش داده یا دانلود نمی‌شود.</string>
+    <string name="youtube_verification_blocked">یوتیوب برای این درخواست تأیید هویت خواسته است. اوماکوا این بررسی را دور نمی‌زند؛ از برنامه یا سایت رسمی یوتیوب استفاده کنید یا بعداً دوباره تلاش کنید.</string>
     <string name="profile_download_entire">Download all posts</string>
     <string name="profile_archive_scan">دریافت فهرست تمام پست‌ها · @%1$s</string>
     <string name="account_public_access_title">دریافت محتوای عمومی اینستاگرام با حساب من</string>

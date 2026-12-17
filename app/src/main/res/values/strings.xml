@@ -349,6 +349,8 @@
     <string name="storage_explanation">Archive stores metadata and output links, not a second media copy. The engine is installed once. Completed staging is removed; paused downloads are kept for resume. Failed transfer files expire after 24 hours. Cleaning preserves your downloads, login and paused tasks.</string>
     <string name="storage_clean">Clean cache and failed transfer files</string>
     <string name="pinterest_board_not_complete">The board was found, but Pinterest did not supply all its media. An incomplete ZIP has not been saved.</string>
+    <string name="pinterest_board_access_refused">Pinterest refused the full board listing. A partial collection will not be presented as complete or downloaded as a full board.</string>
+    <string name="youtube_verification_blocked">YouTube requested verification for this request. Aumakua will not bypass that check; try the official YouTube app/site or retry later.</string>
     <string name="profile_download_entire">Download all posts</string>
     <string name="profile_archive_scan">Discover all posts · @%1$s</string>
     <string name="account_public_access_title">Use my account for public Instagram content</string>

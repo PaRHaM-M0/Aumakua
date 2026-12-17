@@ -23,6 +23,7 @@ class MusicSearchLiveTest {
         var searchedCandidates = 0
         var metadataUnavailable = 0
         var extractorRefused = 0
+        var downloadDisabled = 0
         var formatsMissing = 0
         var sourceQualityMissing = 0
         var qualityUnavailable = 0
@@ -40,6 +41,7 @@ class MusicSearchLiveTest {
                     // common disabled-download/no-eligible-format outcomes.
                     when (e.stage) {
                         "external-extractor-or-access" -> { metadataUnavailable++; extractorRefused++; continue }
+                        "soundcloud-download-disabled" -> { metadataUnavailable++; downloadDisabled++; continue }
                         "soundcloud-320-source-unavailable" -> { metadataUnavailable++; sourceQualityMissing++; continue }
                         "soundcloud-formats-missing" -> { metadataUnavailable++; formatsMissing++; continue }
                         else -> throw e
@@ -60,7 +62,8 @@ class MusicSearchLiveTest {
         val candidate = selected ?: throw AssertionError(
             "No eligible SoundCloud candidate: queries=${queries.size}; searched=$searchedCandidates; " +
                 "metadata_refused=$metadataUnavailable; extractor_refused=$extractorRefused; " +
-                "formats_missing=$formatsMissing; source_quality_missing=$sourceQualityMissing; " +
+                "download_disabled=$downloadDisabled; formats_missing=$formatsMissing; " +
+                "source_quality_missing=$sourceQualityMissing; " +
                 "quality_unavailable=$qualityUnavailable; missing_media=$missingMedia; " +
                 "required=original/lossless-or-320kbps")
         val directory = java.io.File(context.cacheDir, "live-soundcloud-${java.util.UUID.randomUUID()}").apply { mkdirs() }

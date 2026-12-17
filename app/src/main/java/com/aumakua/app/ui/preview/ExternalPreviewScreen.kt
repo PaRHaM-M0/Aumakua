@@ -137,9 +137,8 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
             error?.let { e -> item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(when (e) {
-                    is AppError.ExternalAccessBlocked -> (if (e.stage.startsWith("pinterest-board-item-unavailable") ||
-                        e.stage.startsWith("pinterest-board-incomplete")) stringResource(R.string.pinterest_board_not_complete)
-                        else stringResource(R.string.external_access_error)) + "\n" +
+                    is AppError.ExternalAccessBlocked -> stringResource(
+                        ExternalBlockMessage.resource(link?.service, e.stage)) + "\n" +
                         stringResource(R.string.external_diagnostic_code, e.stage)
                     is AppError.InvalidLink -> stringResource(R.string.external_invalid_link)
                     else -> errorMessage(e)

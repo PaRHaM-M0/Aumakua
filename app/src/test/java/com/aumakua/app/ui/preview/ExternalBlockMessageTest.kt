@@ -1,0 +1,31 @@
+package com.aumakua.app.ui.preview
+
+import com.aumakua.app.R
+import com.aumakua.app.engine.ServiceLinks
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ExternalBlockMessageTest {
+    @Test fun `verification refusals are not described as extractor failures`() {
+        assertEquals(R.string.youtube_verification_blocked,
+            ExternalBlockMessage.resource(ServiceLinks.Service.YOUTUBE, "youtube-verification"))
+    }
+
+    @Test fun `Pinterest full-list refusals explicitly reject partial-as-complete`() {
+        assertEquals(R.string.pinterest_board_access_refused,
+            ExternalBlockMessage.resource(ServiceLinks.Service.PINTEREST, "pinterest-resource-http-403"))
+        assertEquals(R.string.pinterest_board_not_complete,
+            ExternalBlockMessage.resource(ServiceLinks.Service.PINTEREST, "pinterest-board-incomplete:expected=501:seen=186"))
+        assertEquals(R.string.pinterest_board_not_complete,
+            ExternalBlockMessage.resource(ServiceLinks.Service.PINTEREST, "pinterest-board-item-unavailable:cause=pinterest-resource-http-403"))
+    }
+
+    @Test fun `SoundCloud missing eligible source is explicitly unavailable`() {
+        assertEquals(R.string.music_provider_unavailable,
+            ExternalBlockMessage.resource(ServiceLinks.Service.SOUNDCLOUD, "soundcloud-320-source-unavailable"))
+        assertEquals(R.string.music_provider_unavailable,
+            ExternalBlockMessage.resource(ServiceLinks.Service.SOUNDCLOUD, "soundcloud-download-disabled"))
+        assertEquals(R.string.external_access_error,
+            ExternalBlockMessage.resource(ServiceLinks.Service.YOUTUBE, "some-unclassified-stage"))
+    }
+}
