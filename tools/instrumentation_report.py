@@ -9,11 +9,26 @@ from pathlib import Path
 
 
 def safe_diagnostic(stack):
-    # Allow only the app's generated stage codes, never arbitrary exception text,
-    # request URLs, cookie strings or upstream HTML.
+    # Allow generated app stage codes and narrowly-shaped diagnostic counters only;
+    # never expose URLs, track names, cookies, signed query strings or upstream HTML.
     match = re.search(r'(?:stage=|PublicAccessBlocked: |ExternalAccessBlocked: |code=)([a-z0-9:_=-]+)', stack)
     if match:
         return 'Device failure code=' + match[1][:160]
+    soundcloud = re.search(
+        r'No eligible SoundCloud candidate: queries=(\d+); searched=(\d+); '
+        r'metadata_refused=(\d+); quality_unavailable=(\d+); missing_media=(\d+); '
+        r'required=original/lossless-or-320kbps', stack)
+    if soundcloud:
+        return 'SoundCloud candidates exhausted: queries={}; searched={}; metadata_refused={}; quality_unavailable={}; missing_media={}; required=original/lossless-or-320kbps'.format(
+            *soundcloud.groups())
+    for marker in (
+        'soundcloud-output-empty', 'soundcloud-duration-not-full',
+        'soundcloud-title-tag-missing', 'soundcloud-artist-tag-missing',
+        'soundcloud-artwork-tag-missing', 'soundcloud-audio-decode-failed',
+        'soundcloud-output-not-readable',
+    ):
+        if marker in stack:
+            return 'Device assertion=' + marker
     name = stack.split(':', 1)[0].split('(', 1)[0]
     return name if re.fullmatch(r'[A-Za-z0-9_.$]+', name) else 'Device assertion failed; inspect instrumentation log'
 

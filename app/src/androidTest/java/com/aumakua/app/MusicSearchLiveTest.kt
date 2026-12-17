@@ -61,16 +61,20 @@ class MusicSearchLiveTest {
         try {
             val (link, media, format) = candidate
             val file = ExternalEngine.download(context, link, media, format.kbps, directory) { }
-            assertTrue(file.isFile && file.length() > 0)
+            assertTrue("soundcloud-output-empty", file.isFile && file.length() > 0)
             com.aumakua.app.work.ExternalTransfer.validateAudio(file, format)
             val retriever = android.media.MediaMetadataRetriever()
             try {
                 retriever.setDataSource(file.path)
-                assertTrue("A 30-second preview must never pass as the requested full track",
-                    (retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) > 30_000L)
-                assertFalse(retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE).isNullOrBlank())
-                assertFalse(retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST).isNullOrBlank())
-                assertTrue("Source artwork was advertised but no embedded cover was read back",
+                val duration = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                assertTrue("soundcloud-duration-not-full", duration > 30_000L)
+                assertFalse("soundcloud-title-tag-missing",
+                    retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE).isNullOrBlank())
+                assertFalse("soundcloud-artist-tag-missing",
+                    retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST).isNullOrBlank())
+                // Some providers do not advertise artwork for every track. Require an
+                // embedded cover only when source metadata actually supplied one.
+                if (media.thumbnail != null) assertTrue("soundcloud-artwork-tag-missing",
                     retriever.embeddedPicture?.isNotEmpty() == true)
             } finally { retriever.release() }
         } finally { directory.deleteRecursively() }

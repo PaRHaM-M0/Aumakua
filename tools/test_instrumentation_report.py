@@ -15,6 +15,20 @@ class InstrumentationReportTest(unittest.TestCase):
                          safe_diagnostic('PublicAccessBlocked(stage=public-profile-http-403)'))
         self.assertNotIn('https', safe_diagnostic('java.lang.Exception: https://example.com/?secret=x'))
 
+    def test_soundcloud_diagnostic_exposes_only_bounded_counts(self):
+        stack = ('java.lang.AssertionError: No eligible SoundCloud candidate: queries=2; searched=10; '
+                 'metadata_refused=7; quality_unavailable=2; missing_media=1; '
+                 'required=original/lossless-or-320kbps; track=https://secret.invalid/?token=abc')
+        result = safe_diagnostic(stack)
+        self.assertEqual('SoundCloud candidates exhausted: queries=2; searched=10; metadata_refused=7; '
+                         'quality_unavailable=2; missing_media=1; required=original/lossless-or-320kbps', result)
+        self.assertNotIn('secret', result)
+        self.assertNotIn('token', result)
+
+    def test_soundcloud_assertion_markers_are_safe_and_specific(self):
+        self.assertEqual('Device assertion=soundcloud-duration-not-full',
+                         safe_diagnostic('java.lang.AssertionError: soundcloud-duration-not-full'))
+
     def test_success(self):
         self.assertTrue(convert(run())[1])
 
