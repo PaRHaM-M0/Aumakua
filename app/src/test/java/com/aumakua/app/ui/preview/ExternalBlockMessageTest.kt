@@ -18,6 +18,9 @@ class ExternalBlockMessageTest {
             ExternalBlockMessage.resource(ServiceLinks.Service.PINTEREST, "pinterest-board-incomplete:expected=501:seen=186"))
         assertEquals(R.string.pinterest_board_not_complete,
             ExternalBlockMessage.resource(ServiceLinks.Service.PINTEREST, "pinterest-board-item-unavailable:cause=pinterest-resource-http-403"))
+        assertEquals(R.string.pinterest_board_not_complete,
+            ExternalBlockMessage.resource(ServiceLinks.Service.PINTEREST,
+                "pinterest-board-opaque-media-unavailable:expected=501:seen=501:pages=10:sections=5:opaque=3"))
     }
 
     @Test fun `SoundCloud missing eligible source is explicitly unavailable`() {

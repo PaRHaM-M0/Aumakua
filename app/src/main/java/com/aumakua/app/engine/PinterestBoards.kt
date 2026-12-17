@@ -25,6 +25,7 @@ object PinterestBoards {
         val output = mutableListOf<ExternalMedia>()
         val seenPins = mutableSetOf<String>()
         val sections = mutableListOf<JSONObject>()
+        var opaqueMediaUnavailable = 0
         if (board.optInt("section_count") > 0) {
             val sectionCursors = mutableSetOf<String>()
             var sectionCursor: String? = null
@@ -90,10 +91,17 @@ object PinterestBoards {
                     val numeric = pinId.all { it.isDigit() }
                     val source = if (numeric) "https://www.pinterest.com/pin/$pinId/" else "${link.url}#pin=$pinId"
                     val embedded = PinterestPublic.embeddedLink(pin)
-                    val media = PinterestPublic.parseFeedMedia(pin, pinId) ?: if (embedded != null)
+                    val served = PinterestPublic.parseFeedMedia(pin, pinId)
+                    if (served == null && embedded == null && !numeric) {
+                        // Continue consuming independent section/feed cursors so the final
+                        // refusal can distinguish a fully enumerated board with opaque media
+                        // from an early/truncated listing. Never fabricate a media item.
+                        opaqueMediaUnavailable++
+                        continue
+                    }
+                    val media = served ?: if (embedded != null)
                         video(embedded.url).map { it.copy(id = "$pinId:${it.id}", embeddedUrl = embedded.url, embeddedId = it.id) }
-                        else if (numeric) video(source)
-                        else throw AppError.ExternalAccessBlocked("pinterest-board-opaque-media-unavailable")
+                        else video(source)
                     if (media.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-board-empty-pin")
                     output += media.map { it.copy(sourceUrl = source, collectionName = name,
                         collectionOwner = parts[0], collectionId = id,
@@ -119,6 +127,9 @@ object PinterestBoards {
                 collectionOwner = parts[0], collectionId = id) }
             throw AppError.ExternalAccessBlocked("pinterest-board-incomplete:expected=$expected:seen=${seenPins.size}:pages=$totalPages:widget=$listed")
         }
+        if (opaqueMediaUnavailable > 0) throw AppError.ExternalAccessBlocked(
+            "pinterest-board-opaque-media-unavailable:expected=$expected:seen=${seenPins.size}:pages=$totalPages:" +
+                "sections=${sections.size}:opaque=$opaqueMediaUnavailable")
         if (output.isEmpty()) throw AppError.NotFound
         return output
     }

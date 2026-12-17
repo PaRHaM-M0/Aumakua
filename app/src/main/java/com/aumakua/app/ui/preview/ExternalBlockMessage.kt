@@ -14,7 +14,8 @@ internal object ExternalBlockMessage {
             "soundcloud-formats-missing", "download-disabled", "external-extractor-or-access"
         )) -> R.string.music_provider_unavailable
         service == ServiceLinks.Service.PINTEREST && (stage.startsWith("pinterest-board-incomplete") ||
-            stage.startsWith("pinterest-board-item-unavailable")) -> R.string.pinterest_board_not_complete
+            stage.startsWith("pinterest-board-item-unavailable") ||
+            stage.startsWith("pinterest-board-opaque-media-unavailable")) -> R.string.pinterest_board_not_complete
         service == ServiceLinks.Service.PINTEREST && stage.startsWith("pinterest-resource-http-") ->
             R.string.pinterest_board_access_refused
         else -> R.string.external_access_error

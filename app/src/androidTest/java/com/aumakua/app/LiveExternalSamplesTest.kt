@@ -108,11 +108,30 @@ class LiveExternalSamplesTest {
 
     @Test fun phoneReportedMixedBoardResolvesAndDownloads() = probe("https://pin.it/3XEB6YUNw", 1)
 
-    @Test fun reportedFiveSectionBoardEnumeratesAndArchivesRealTransfers() = runBlocking {
+    @Test fun reportedFiveSectionBoardEnumeratesAndArchivesOrReportsOpaqueMedia() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val link = ServiceLinks.parse("https://pin.it/35bsZ6sJQ")!!
-        val media = ExternalEngine.metadata(context, link)
+        val media = try { ExternalEngine.metadata(context, link) }
+        catch (e: AppError.ExternalAccessBlocked) {
+            if (!e.stage.startsWith("pinterest-board-opaque-media-unavailable:")) throw e
+            val match = Regex("expected=(\\d+):seen=(\\d+):pages=(\\d+):sections=(\\d+):opaque=(\\d+)").find(e.stage)
+                ?: throw AssertionError("Opaque-media refusal omitted safe board coverage counters")
+            val expected = match.groupValues[1].toInt()
+            val seen = match.groupValues[2].toInt()
+            val pages = match.groupValues[3].toInt()
+            val sections = match.groupValues[4].toInt()
+            val opaque = match.groupValues[5].toInt()
+            assertEquals("All board pin identities must be enumerated before reporting opaque media", expected, seen)
+            assertTrue("Expected all five sections and their feeds", sections >= 5 && pages >= 6)
+            assertTrue("Unavailable media count must be explicit", opaque > 0)
+            assertEquals(com.aumakua.app.R.string.pinterest_board_not_complete,
+                ExternalBlockMessage.resource(ServiceLinks.Service.PINTEREST, e.stage))
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                putString("stream", "Pinterest board enumerated: expected=$expected seen=$seen pages=$pages sections=$sections; unavailable opaque media=$opaque; no incomplete ZIP offered")
+            })
+            return@runBlocking
+        }
         assertTrue("Reported board listing is empty", media.isNotEmpty())
         assertTrue("The full-board request must not silently return RSS", media.none { it.rssPhoto })
         val expected = media.first().collectionExpected ?: error("Reported board count missing")

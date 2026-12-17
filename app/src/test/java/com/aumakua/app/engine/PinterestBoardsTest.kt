@@ -274,7 +274,50 @@ class PinterestBoardsTest {
             }, { error("Do not refetch opaque pin") })
             fail("Unavailable video must not become a thumbnail")
         } catch (e: AppError.ExternalAccessBlocked) {
-            assertEquals("pinterest-board-opaque-media-unavailable", e.stage)
+            assertTrue(e.stage.startsWith("pinterest-board-opaque-media-unavailable"))
+        }
+    }
+    @Test fun `opaque media refusal comes only after all advertised feed cursors are consumed`() = runBlocking {
+        val opaque = pin(1).put("id", "e1_" + "A".repeat(52))
+        var pages = 0
+        try {
+            PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
+                if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2))
+                else {
+                    pages++
+                    if (pages == 1) JSONObject().put("data", JSONArray().put(opaque)).put("bookmark", "page-two")
+                    else JSONObject().put("data", JSONArray().put(pin(2))).put("bookmark", "-end-")
+                }
+            }, { error("No opaque refetch expected") })
+            fail("Opaque media must not be presented as a complete board")
+        } catch (e: AppError.ExternalAccessBlocked) {
+            assertEquals(2, pages)
+            assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=2:sections=0:opaque=1", e.stage)
+        }
+    }
+    @Test fun `opaque pin in one section does not prevent other section feeds being enumerated`() = runBlocking {
+        val opaque = pin(1).put("id", "e1_" + "A".repeat(52))
+        var feedPages = 0
+        try {
+            PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, options ->
+                when (name) {
+                    "Board" -> JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2).put("section_count", 2))
+                    "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject().put("id", "10").put("title", "A").put("pin_count", 1))
+                        .put(JSONObject().put("id", "11").put("title", "B").put("pin_count", 1)))
+                    "BoardFeed" -> { feedPages++; JSONObject().put("data", JSONArray()).put("bookmark", "-end-") }
+                    "BoardSectionPins" -> {
+                        feedPages++
+                        val section = options.getString("section_id")
+                        val row = if (section == "10") opaque else pin(2)
+                        JSONObject().put("data", JSONArray().put(row)).put("bookmark", "-end-")
+                    }
+                    else -> error("Unexpected Pinterest resource $name")
+                }
+            }, { error("No pin-page refetch expected") })
+            fail("Opaque media must block complete-board export")
+        } catch (e: AppError.ExternalAccessBlocked) {
+            assertEquals(3, feedPages)
+            assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=3:sections=2:opaque=1", e.stage)
         }
     }
     @Test fun `pagination cursor survives full resource envelope and array variants`() {

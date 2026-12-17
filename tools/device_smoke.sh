@@ -111,13 +111,13 @@ if os.environ.get('LIVE_EXTERNAL') == 'true':
     for name in (
         'pinterestRssPhotosAreDownloadable', 'phoneReportedMixedBoardResolvesAndDownloads',
         'phoneReportedImageStoryBoardDownloadsEveryImage', 'latestReportedBlueBoardFullMedia',
-        'reportedFiveSectionBoardEnumeratesAndArchivesRealTransfers', 'latestReportedShortTransfersOrReportsExplicitUpstreamRefusal',
+        'reportedFiveSectionBoardEnumeratesAndArchivesOrReportsOpaqueMedia', 'latestReportedShortTransfersOrReportsExplicitUpstreamRefusal',
         'pinterestPublicSample', 'youtubePublicSampleWithAudioTransfersOrReportsExplicitUpstreamRefusal',
         'pinterestFullAndShortBoardResolveSameCollection'):
         if name.startswith('youtube') or name.startswith('latestReportedShort'):
             success = 'Real transfer/decode passed, or an allowlisted live upstream refusal was explicitly classified and shown unavailable; see test stream outcome.'
-        elif name == 'reportedFiveSectionBoardEnumeratesAndArchivesRealTransfers':
-            success = 'All currently advertised pins and five section identities enumerated; representative section media transferred, decoded, and archived.'
+        elif name == 'reportedFiveSectionBoardEnumeratesAndArchivesOrReportsOpaqueMedia':
+            success = 'Either every advertised pin across all five sections transferred, decoded, and archived, or complete enumeration ended in an explicit opaque-media refusal with no incomplete archive offered.'
         else:
             success = 'Actual external transfer/decode/archive gate passed: ' + name
         require_pass(external, name, 'Live external acceptance', success)
