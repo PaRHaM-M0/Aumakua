@@ -61,7 +61,7 @@ reports = list(Path('app/build/outputs/androidTest-results').rglob('TEST-*.xml')
 cases_all = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')]
 for case in cases_all:
     if case.get('name') in {'reportedFiveSectionBoardEnumeratesAndArchivesOrReportsOpaqueMedia',
-                            'latestReportedBlueBoardFullMedia'}:
+                            'latestReportedBlueBoardFullMedia', 'pinterestFullAndShortBoardResolveSameCollection'}:
         outcome = case.findtext('system-out')
         if outcome:
             safe = outcome.replace('%', '%25').replace('\r', '').replace('\n', ' ')
@@ -127,6 +127,8 @@ if os.environ.get('LIVE_EXTERNAL') == 'true':
             success = 'Either each representative section transfer decoded and was archived after all five sections were enumerated, a counter-backed listing/transfer refusal prevented a partial ZIP, or an upstream metadata refusal was explicitly reported with board coverage unproven and no ZIP offered.'
         elif name == 'latestReportedBlueBoardFullMedia':
             success = 'Either every enumerated Blue-board item transferred, decoded, and was archived, or a classified upstream refusal was recorded and no partial ZIP was offered.'
+        elif name == 'pinterestFullAndShortBoardResolveSameCollection':
+            success = 'Either full/short identity matched and every mixed-board item transferred, decoded, and was archived, or a classified upstream refusal was recorded with no partial ZIP.'
         else:
             success = 'Actual external transfer/decode/archive gate passed: ' + name
         require_pass(external, name, 'Live external acceptance', success)

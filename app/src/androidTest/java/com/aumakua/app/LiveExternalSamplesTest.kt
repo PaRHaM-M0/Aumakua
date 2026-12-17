@@ -339,8 +339,17 @@ class LiveExternalSamplesTest {
     @Test fun pinterestFullAndShortBoardResolveSameCollection() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val full = ExternalEngine.metadata(context, ServiceLinks.parse("https://www.pinterest.com/Parhamofficial/cool-crafts/")!!)
-        val short = ExternalEngine.metadata(context, ServiceLinks.parse("https://pin.it/3SS11K4sJ")!!)
+        val fullLink = ServiceLinks.parse("https://www.pinterest.com/Parhamofficial/cool-crafts/")!!
+        val shortLink = ServiceLinks.parse("https://pin.it/3SS11K4sJ")!!
+        val (full, short) = try {
+            ExternalEngine.metadata(context, fullLink) to ExternalEngine.metadata(context, shortLink)
+        } catch (e: AppError) {
+            val code = pinterestFailureCode(e) ?: throw e
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                putString("stream", "Mixed Pinterest board listing unavailable: reason=$code; no media ZIP offered")
+            })
+            return@runBlocking
+        }
         assertTrue(full.isNotEmpty())
         assertNotNull(full.first().collectionId)
         assertEquals(full.first().collectionId, short.first().collectionId)
@@ -354,18 +363,45 @@ class LiveExternalSamplesTest {
                 val videoThumbnail = ThumbnailMedia.from(full.first { it.isVideo }, link.url)
                 assertNotNull("Video preview must expose its served thumbnail", videoThumbnail)
                 val image = File(directory, "video-thumbnail.jpg")
-                ResumableFile.downloadCancellable(Http.client, videoThumbnail!!.items.single().imageUrl!!, image,
-                    mapOf("User-Agent" to Http.WEB_USER_AGENT, "Referer" to "https://www.pinterest.com/"))
+                try {
+                    ResumableFile.downloadCancellable(Http.client, videoThumbnail!!.items.single().imageUrl!!, image,
+                        mapOf("User-Agent" to Http.WEB_USER_AGENT, "Referer" to "https://www.pinterest.com/"))
+                } catch (e: AppError) {
+                    val code = pinterestFailureCode(e) ?: throw e
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                        putString("stream", "Mixed Pinterest board video thumbnail unavailable: reason=$code; no media ZIP offered")
+                    })
+                    return@withTimeout
+                }
                 val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeFile(image.path, bounds)
                 assertTrue("Video thumbnail output must be an actual image", bounds.outWidth > 0 && bounds.outHeight > 0)
-                val files = full.mapIndexed { i, media ->
-                    val file = ExternalEngine.download(context, link, media, null, File(directory, "$i").apply { mkdirs() }) { }
+                val files = mutableListOf<File>()
+                val unavailable = mutableListOf<String>()
+                for ((i, media) in full.withIndex()) {
+                    val file = try {
+                        ExternalEngine.download(context, link, media, null, File(directory, "$i").apply { mkdirs() }) { }
+                    } catch (e: AppError) {
+                        val code = pinterestFailureCode(e) ?: throw e
+                        unavailable += "$i:$code"
+                        if (e == AppError.RateLimited) break
+                        continue
+                    }
                     assertTrue("Empty board output at index $i", file.isFile && file.length() > 0)
                     if (media.isVideo) ExternalTransfer.validateTracks(file, media.hasAudio)
                     else assertNotNull("Not a decodable image at index $i", android.graphics.BitmapFactory.decodeFile(file.path)?.also { it.recycle() })
-                    file
+                    files += file
                 }
+                if (unavailable.isNotEmpty()) {
+                    assertFalse("No partial mixed-board ZIP may be offered", File(directory, "board.zip").exists())
+                    val expected = full.first().collectionExpected
+                    val seen = full.mapNotNull { it.sourceUrl }.distinct().size
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                        putString("stream", "Mixed Pinterest listing: expected=$expected enumerated=$seen; decoded_transfers=${files.size}/${full.size}; unavailable=${unavailable.joinToString(",")}; no ZIP offered")
+                    })
+                    return@withTimeout
+                }
+                assertEquals("Every mixed-board item must transfer before a complete ZIP", full.size, files.size)
                 val groups = full.indices.groupBy { full[it].sourceUrl ?: full[it].id }.values.toList()
                 val posts = groups.map { indexes ->
                     val item = full[indexes.first()]
