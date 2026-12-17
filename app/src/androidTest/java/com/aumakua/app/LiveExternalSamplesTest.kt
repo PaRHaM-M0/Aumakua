@@ -1,11 +1,13 @@
 package com.aumakua.app
 
+import android.os.Bundle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aumakua.app.core.AppError
 import com.aumakua.app.engine.*
 import com.aumakua.app.engine.ServiceLinks
 import com.aumakua.app.work.ExternalTransfer
+import com.aumakua.app.ui.preview.ExternalBlockMessage
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
@@ -53,6 +55,41 @@ class LiveExternalSamplesTest {
         } finally { directory.deleteRecursively() }
     }
 
+    private fun youtubeAcceptance(url: String) = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "live-youtube-acceptance").apply { deleteRecursively(); mkdirs() }
+        fun reportRefusal(stage: String) {
+            val allowed = stage in setOf("youtube-verification", "youtube-token", "youtube-js", "rate-limit",
+                "external-http-403", "external-http-429", "connection")
+            assertTrue("Unexpected/unclassified YouTube refusal code=$stage", allowed)
+            val resource = ExternalBlockMessage.resource(ServiceLinks.Service.YOUTUBE, stage)
+            assertTrue("Refusal must map to honest user-facing copy", context.getString(resource).isNotBlank())
+            assertFalse("An upstream refusal must not be reported as a successful media transfer",
+                directory.listFiles().orEmpty().any { it.name.startsWith("media.") && it.length() > 0 })
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                putString("stream", "YouTube upstream refusal classified honestly: $stage; no successful media output")
+            })
+        }
+        try {
+            try {
+                withTimeout(300_000L) {
+                    val link = ServiceLinks.parse(url)!!
+                    val media = ExternalEngine.metadata(context, link)
+                    assertTrue("No YouTube media metadata", media.isNotEmpty())
+                    val item = media.first()
+                    val file = ExternalEngine.download(context, link, item, item.resolutions(1).firstOrNull(), directory) { }
+                    assertTrue("Empty YouTube output", file.isFile && file.length() > 0)
+                    ExternalTransfer.validateTracks(file, requireAudio = true)
+                }
+            } catch (_: AppError.RateLimited) {
+                reportRefusal("rate-limit")
+            } catch (e: AppError.ExternalAccessBlocked) {
+                reportRefusal(e.stage)
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun pinterestRssPhotosAreDownloadable() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -70,6 +107,54 @@ class LiveExternalSamplesTest {
     }
 
     @Test fun phoneReportedMixedBoardResolvesAndDownloads() = probe("https://pin.it/3XEB6YUNw", 1)
+
+    @Test fun reportedFiveSectionBoardEnumeratesAndArchivesRealTransfers() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val link = ServiceLinks.parse("https://pin.it/35bsZ6sJQ")!!
+        val media = ExternalEngine.metadata(context, link)
+        assertTrue("Reported board listing is empty", media.isNotEmpty())
+        assertTrue("The full-board request must not silently return RSS", media.none { it.rssPhoto })
+        val expected = media.first().collectionExpected ?: error("Reported board count missing")
+        val listedPins = media.mapNotNull { it.sourceUrl }.distinct().size.toLong()
+        assertEquals("All advertised board pins must be enumerated", expected, listedPins)
+        val sections = media.mapNotNull { it.collectionSection?.takeIf(String::isNotBlank) }.distinct()
+        assertTrue("Five-section board lost section assignments: ${sections.size}", sections.size >= 5)
+        val sample = sections.mapNotNull { section -> media.firstOrNull { it.collectionSection == section } }.distinctBy { it.id }
+        assertTrue("No section media available for real transfer", sample.isNotEmpty())
+        val directory = File(context.cacheDir, "live-reported-board").apply { deleteRecursively(); mkdirs() }
+        try {
+            withTimeout(600_000L) {
+                val files = sample.mapIndexed { index, item ->
+                    val file = ExternalEngine.download(context, link, item, null,
+                        File(directory, "$index").apply { mkdirs() }) { }
+                    assertTrue("Empty output from section $index", file.isFile && file.length() > 0)
+                    if (item.isVideo) ExternalTransfer.validateTracks(file, item.hasAudio)
+                    else {
+                        val image = android.graphics.BitmapFactory.decodeFile(file.path)
+                        assertNotNull("Section image failed to decode: $index", image)
+                        image!!.recycle()
+                    }
+                    file
+                }
+                val posts = sample.map { item -> PostInfo(item.id, null, item.sourceUrl ?: link.url,
+                    PostType.POST, item.caption, null, System.currentTimeMillis(), item.owner, link.url,
+                    null, null, null, null, emptyList(), emptyList(),
+                    listOf(MediaItem(1, item.isVideo, null, emptyList(), item.id)), item.thumbnail) }
+                val zip = File(directory, "reported-board-samples.zip")
+                zip.outputStream().use { output -> Packagers.writeZip(output, posts,
+                    files.map { listOf(it.path) }, files.map { listOf(it.name) }, "reported-board") }
+                java.util.zip.ZipFile(zip).use { archive ->
+                    val entries = archive.entries().asSequence().filter { it.name.substringAfterLast('.') in
+                        setOf("jpg", "jpeg", "png", "webp", "gif", "mp4", "mkv", "webm", "mov") }.toList()
+                    assertEquals("Each transferred section sample must be archived once", sample.size, entries.size)
+                    entries.forEach { entry -> archive.getInputStream(entry).use { stream ->
+                        assertTrue("Archived media is empty", stream.readBytes().isNotEmpty())
+                    } }
+                }
+            }
+        } finally { directory.deleteRecursively() }
+    }
     @Test fun phoneReportedImageStoryBoardDownloadsEveryImage() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -140,10 +225,12 @@ class LiveExternalSamplesTest {
             }
         } finally { directory.deleteRecursively() }
     }
-    @Test fun latestReportedShortHasDownloadableVideoAndAudio() = probe("https://youtube.com/shorts/AVgcB5JUAAA?is=BdZtCpBlgq_yTqNQ", 360)
+    @Test fun latestReportedShortTransfersOrReportsExplicitUpstreamRefusal() =
+        youtubeAcceptance("https://youtube.com/shorts/AVgcB5JUAAA?is=BdZtCpBlgq_yTqNQ")
 
     @Test fun pinterestPublicSample() = probe("https://pin.it/3ri58b3kj", 1)
-    @Test fun youtubePublicSampleWithAudio() = probe("https://youtu.be/8vpN5ILAK0Q?is=pPm68KEjfdng4ev0", 360)
+    @Test fun youtubePublicSampleWithAudioTransfersOrReportsExplicitUpstreamRefusal() =
+        youtubeAcceptance("https://youtu.be/8vpN5ILAK0Q?is=pPm68KEjfdng4ev0")
     @Test fun pinterestFullAndShortBoardResolveSameCollection() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext

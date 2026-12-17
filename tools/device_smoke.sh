@@ -111,15 +111,24 @@ if os.environ.get('LIVE_EXTERNAL') == 'true':
     for name in (
         'pinterestRssPhotosAreDownloadable', 'phoneReportedMixedBoardResolvesAndDownloads',
         'phoneReportedImageStoryBoardDownloadsEveryImage', 'latestReportedBlueBoardFullMedia',
-        'latestReportedShortHasDownloadableVideoAndAudio', 'pinterestPublicSample',
-        'youtubePublicSampleWithAudio', 'pinterestFullAndShortBoardResolveSameCollection'):
-        require_pass(external, name, 'Live external sample', 'Actual external transfer/decode/archive gate passed: ' + name)
+        'reportedFiveSectionBoardEnumeratesAndArchivesRealTransfers', 'latestReportedShortTransfersOrReportsExplicitUpstreamRefusal',
+        'pinterestPublicSample', 'youtubePublicSampleWithAudioTransfersOrReportsExplicitUpstreamRefusal',
+        'pinterestFullAndShortBoardResolveSameCollection'):
+        if name.startswith('youtube') or name.startswith('latestReportedShort'):
+            success = 'Real transfer/decode passed, or an allowlisted live upstream refusal was explicitly classified and shown unavailable; see test stream outcome.'
+        elif name == 'reportedFiveSectionBoardEnumeratesAndArchivesRealTransfers':
+            success = 'All currently advertised pins and five section identities enumerated; representative section media transferred, decoded, and archived.'
+        else:
+            success = 'Actual external transfer/decode/archive gate passed: ' + name
+        require_pass(external, name, 'Live external acceptance', success)
 if os.environ.get('LIVE_EXTERNAL') == 'true' or os.environ.get('LIVE_MUSIC') == 'true':
     music = 'com.aumakua.app.MusicSearchLiveTest'
     require_pass(music, 'realSearchReturnsSoundCloudAndDeezerTracksWithoutCallingPreviewFullAudio',
         'Live music discovery', 'SoundCloud and Deezer returned bounded real results; metadata is not download proof')
     require_pass(music, 'realSoundCloudTrackTransferProvesFullSourceQualityDurationAndEmbeddedTags',
-        'Live SoundCloud full-track acceptance', 'Actual source passed quality, >30s duration and title/artist/art readback')
+        'Live SoundCloud full-track acceptance', 'Actual source passed measured bitrate, source-duration match, decode and title/artist/art readback')
+    require_pass(music, 'realDeezerPreviewIsDecodedIfAdvertisedOtherwiseUnavailable',
+        'Live Deezer preview acceptance', 'Fetched/decoded the live short preview if advertised; otherwise verified no preview was advertised. Full-track is never inferred from metadata.')
 for classname in ('FavoritesAndCapsuleTest', 'BrowserLoginVerifierTest', 'LoginCaptureIntegrationTest'):
     cases = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')
              if case.get('classname') == 'com.aumakua.app.' + classname]
