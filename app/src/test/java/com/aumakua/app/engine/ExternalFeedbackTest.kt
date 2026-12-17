@@ -38,7 +38,7 @@ class ExternalFeedbackTest {
         assertEquals("youtube-verification", ExternalFailure.classify("Sign in to confirm you're not a bot https://secret.test?token=secret"))
         assertEquals("youtube-token", ExternalFailure.classify("Missing PO Token https://example.test?token=secret"))
         assertEquals("external-http-403", ExternalFailure.classify("HTTP Error 403: Forbidden https://secret.test?token=secret"))
-        assertEquals("soundcloud-download-disabled", ExternalFailure.classify("This track is not available for download"))
+        assertEquals("download-disabled", ExternalFailure.classify("This track is not available for download"))
         assertEquals("external-extractor-or-access", ExternalFailure.classify("unknown https://secret.test"))
     }
 }

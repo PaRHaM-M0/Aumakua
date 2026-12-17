@@ -11,7 +11,7 @@ object ExternalFailure {
             "sign in to confirm" in text || "not a bot" in text -> "youtube-verification"
             "javascript" in text || "challenge solving" in text || "js runtime" in text || "nsig" in text -> "youtube-js"
             "requested format is not available" in text -> "format-unavailable"
-            ("track is not available for download" in text || "not downloadable" in text) -> "soundcloud-download-disabled"
+            ("track is not available for download" in text || "not downloadable" in text) -> "download-disabled"
             "unsupported url" in text -> "unsupported-url"
             "429" in text || "too many requests" in text -> "rate-limit"
             httpStatus != null -> "external-http-$httpStatus"

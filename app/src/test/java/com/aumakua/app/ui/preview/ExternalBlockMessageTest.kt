@@ -24,7 +24,7 @@ class ExternalBlockMessageTest {
         assertEquals(R.string.music_provider_unavailable,
             ExternalBlockMessage.resource(ServiceLinks.Service.SOUNDCLOUD, "soundcloud-320-source-unavailable"))
         assertEquals(R.string.music_provider_unavailable,
-            ExternalBlockMessage.resource(ServiceLinks.Service.SOUNDCLOUD, "soundcloud-download-disabled"))
+            ExternalBlockMessage.resource(ServiceLinks.Service.SOUNDCLOUD, "download-disabled"))
         assertEquals(R.string.external_access_error,
             ExternalBlockMessage.resource(ServiceLinks.Service.YOUTUBE, "some-unclassified-stage"))
     }

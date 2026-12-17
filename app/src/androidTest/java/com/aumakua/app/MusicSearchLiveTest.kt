@@ -42,7 +42,7 @@ class MusicSearchLiveTest {
                     // common disabled-download/no-eligible-format outcomes.
                     when (e.stage) {
                         "external-extractor-or-access" -> { metadataUnavailable++; extractorRefused++; continue }
-                        "soundcloud-download-disabled" -> { metadataUnavailable++; downloadDisabled++; continue }
+                        "download-disabled" -> { metadataUnavailable++; downloadDisabled++; continue }
                         "soundcloud-320-source-unavailable" -> { metadataUnavailable++; sourceQualityMissing++; continue }
                         "soundcloud-formats-missing" -> { metadataUnavailable++; formatsMissing++; continue }
                         else -> throw e
