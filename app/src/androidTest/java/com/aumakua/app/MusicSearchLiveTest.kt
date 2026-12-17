@@ -13,7 +13,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class MusicSearchLiveTest {
     @Test fun realSoundCloudTrackTransferProvesFullSourceQualityDurationAndEmbeddedTags() = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
+            InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         // Daft Punk is the reported music-search case, but its public uploads may
         // intentionally disable source downloads. Include one creator-music catalog
@@ -90,7 +91,8 @@ class MusicSearchLiveTest {
     }
 
     @Test fun realSearchReturnsSoundCloudAndDeezerTracksWithoutCallingPreviewFullAudio() = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
+            InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val results = MusicSearch.search(context, "Daft Punk")
         for (service in listOf(MusicSearch.Service.SOUNDCLOUD, MusicSearch.Service.DEEZER)) {

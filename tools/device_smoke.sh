@@ -16,7 +16,8 @@ if [ "${LIVE_ANONYMOUS:-false}" = "true" ]; then args+=("-Pandroid.testInstrumen
 if [ "${LIVE_LOGIN_FORM:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveLoginForm=true"); fi
 if [ "${LIVE_PUBLIC:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.livePublic=true"); fi
 if [ "${LIVE_EXTERNAL:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveExternal=true"); fi
-echo "::notice title=Live acceptance inputs::profile_posts=${LIVE_PROFILE_POSTS:-false} reported=${LIVE_REPORTED:-false} anonymous=${LIVE_ANONYMOUS:-false} public=${LIVE_PUBLIC:-false} external=${LIVE_EXTERNAL:-false} login_form=${LIVE_LOGIN_FORM:-false}"
+if [ "${LIVE_MUSIC:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveMusic=true"); fi
+echo "::notice title=Live acceptance inputs::profile_posts=${LIVE_PROFILE_POSTS:-false} reported=${LIVE_REPORTED:-false} anonymous=${LIVE_ANONYMOUS:-false} public=${LIVE_PUBLIC:-false} external=${LIVE_EXTERNAL:-false} music=${LIVE_MUSIC:-false} login_form=${LIVE_LOGIN_FORM:-false}"
 if [ -n "${PREBUILT_APKS:-}" ]; then
   app="$PREBUILT_APKS/debug/app-debug.apk"
   tests="$PREBUILT_APKS/androidTest/debug/app-debug-androidTest.apk"
@@ -25,7 +26,7 @@ if [ -n "${PREBUILT_APKS:-}" ]; then
     result=1
   else
     timeout 720s adb shell am instrument -w -r \
-      -e liveProfilePosts "${LIVE_PROFILE_POSTS:-false}" -e liveReported "${LIVE_REPORTED:-false}" -e liveLoginForm "${LIVE_LOGIN_FORM:-false}" -e liveAnonymous "${LIVE_ANONYMOUS:-false}" -e livePublic "${LIVE_PUBLIC:-false}" -e liveExternal "${LIVE_EXTERNAL:-false}" \
+      -e liveProfilePosts "${LIVE_PROFILE_POSTS:-false}" -e liveReported "${LIVE_REPORTED:-false}" -e liveLoginForm "${LIVE_LOGIN_FORM:-false}" -e liveAnonymous "${LIVE_ANONYMOUS:-false}" -e livePublic "${LIVE_PUBLIC:-false}" -e liveExternal "${LIVE_EXTERNAL:-false}" -e liveMusic "${LIVE_MUSIC:-false}" \
       "$app_id.test/androidx.test.runner.AndroidJUnitRunner" \
       > device-smoke/instrumentation.log 2>&1
     result=$?
@@ -113,6 +114,7 @@ if os.environ.get('LIVE_EXTERNAL') == 'true':
         'latestReportedShortHasDownloadableVideoAndAudio', 'pinterestPublicSample',
         'youtubePublicSampleWithAudio', 'pinterestFullAndShortBoardResolveSameCollection'):
         require_pass(external, name, 'Live external sample', 'Actual external transfer/decode/archive gate passed: ' + name)
+if os.environ.get('LIVE_EXTERNAL') == 'true' or os.environ.get('LIVE_MUSIC') == 'true':
     music = 'com.aumakua.app.MusicSearchLiveTest'
     require_pass(music, 'realSearchReturnsSoundCloudAndDeezerTracksWithoutCallingPreviewFullAudio',
         'Live music discovery', 'SoundCloud and Deezer returned bounded real results; metadata is not download proof')
