@@ -153,7 +153,7 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                                 Text(stringResource(when (track.service) {
                                     MusicSearch.Service.SOUNDCLOUD -> R.string.music_check_full
-                                    MusicSearch.Service.DEEZER -> R.string.music_preview_note
+                                    MusicSearch.Service.DEEZER -> if (track.previewUrl != null) R.string.music_preview_note else R.string.music_preview_no_source
                                     MusicSearch.Service.SPOTIFY -> R.string.music_metadata_only
                                 }), style = MaterialTheme.typography.labelSmall)
                             }
@@ -162,10 +162,11 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
                                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                                 MusicSearch.Service.DEEZER -> TextButton(onClick = {
                                     if (previewId == track.id) stopPreview() else startPreview(track)
-                                }, enabled = busyId == null) {
+                                }, enabled = busyId == null && track.previewUrl != null) {
                                     Text(stringResource(when {
                                         preparingPreviewId == track.id -> R.string.music_preview_loading
                                         previewId == track.id -> R.string.music_preview_stop
+                                        track.previewUrl == null -> R.string.music_preview_no_source_action
                                         else -> R.string.music_preview_play
                                     }), maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }

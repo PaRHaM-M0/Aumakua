@@ -450,5 +450,7 @@
     <string name="music_preview_stop">توقف پیش‌نمایش</string>
     <string name="music_preview_loading">درحال بارگذاری…</string>
     <string name="music_preview_unavailable">این پیش‌نمایش کوتاه در دسترس نیست؛ دانلود آهنگ کامل ارائه نمی‌شود.</string>
+    <string name="music_preview_no_source">پیش‌نمایش در دسترس نیست · آهنگ کامل هم موجود نیست</string>
+    <string name="music_preview_no_source_action">در دسترس نیست</string>
     <string name="preview_collaborators">همکاران: %1$s</string>
 </resources>

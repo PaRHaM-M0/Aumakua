@@ -15,7 +15,7 @@ import java.io.InputStream
 object MusicSearch {
     enum class Service { SOUNDCLOUD, DEEZER, SPOTIFY }
     data class Track(val service: Service, val id: String, val title: String, val artist: String,
-        val cover: String?, val url: String, val previewUrl: String? = null)
+        val cover: String?, val url: String, val previewUrl: String? = null, val previewAdvertised: Boolean = previewUrl != null)
     data class Result(val service: Service, val tracks: List<Track>, val issue: String? = null)
     private val client = Http.client.newBuilder().cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(false).followSslRedirects(false).callTimeout(25, TimeUnit.SECONDS).build()
@@ -47,20 +47,37 @@ object MusicSearch {
         } }.awaitAll()
     }
 
-    private fun deezer(query: String, linked: Boolean): List<Track> {
+    private suspend fun deezer(query: String, linked: Boolean): List<Track> = withContext(Dispatchers.IO) {
         val endpoint = if (linked) {
             val path = URI(query).path
             val id = Regex("/(?:[a-z]{2}/)?track/([0-9]+)/?").matchEntire(path)?.groupValues?.get(1)
-                ?: return emptyList()
+                ?: return@withContext emptyList()
             "https://api.deezer.com/track/$id".toHttpUrl()
         } else "https://api.deezer.com/search".toHttpUrl().newBuilder()
             .addQueryParameter("q", query).addQueryParameter("limit", "5").build()
-        client.newCall(Request.Builder().url(endpoint).header("Accept", "application/json").build()).execute().use { response ->
+        val tracks = client.newCall(Request.Builder().url(endpoint).header("Accept", "application/json").build()).execute().use { response ->
             check(response.isSuccessful)
             val text = response.body?.byteStream()?.use { it.readBytesBounded(2 * 1024 * 1024) }?.toString(Charsets.UTF_8) ?: error("body")
-            return parseDeezer(JSONObject(text), linked)
+            parseDeezer(JSONObject(text), linked)
+        }
+        if (linked) tracks else coroutineScope {
+            tracks.map { track -> async {
+                if (track.previewUrl != null) track else enrichDeezerPreview(track)
+            } }.awaitAll()
         }
     }
+
+    /** The search endpoint may omit preview URLs; resolve only the same public track ID. */
+    private fun enrichDeezerPreview(track: Track): Track = runCatching {
+        val endpoint = "https://api.deezer.com/track/${track.id}".toHttpUrl()
+        client.newCall(Request.Builder().url(endpoint).header("Accept", "application/json").build()).execute().use { response ->
+            if (!response.isSuccessful) return@runCatching track
+            val text = response.body?.byteStream()?.use { it.readBytesBounded(512 * 1024) }?.toString(Charsets.UTF_8)
+                ?: return@runCatching track
+            val detail = parseDeezer(JSONObject(text), single = true).singleOrNull()
+            track.copy(previewUrl = detail?.previewUrl, previewAdvertised = detail?.previewAdvertised ?: track.previewAdvertised)
+        }
+    }.getOrDefault(track)
 
     internal fun parseDeezer(root: JSONObject, single: Boolean = false): List<Track> {
         if (root.has("error")) error("Deezer refused search")
@@ -70,10 +87,11 @@ object MusicSearch {
         return data.mapNotNull { row ->
             val id = row.optString("id").takeIf { it.matches(Regex("[0-9]+")) } ?: return@mapNotNull null
             val title = row.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
+            val rawPreview = row.optString("preview").takeUnless { it.isBlank() || it == "null" }.orEmpty()
             Track(Service.DEEZER, id, title, row.optJSONObject("artist")?.optString("name").orEmpty(),
                 row.optJSONObject("album")?.let { it.optString("cover_xl").ifBlank { it.optString("cover_big") } }
                     ?.takeIf { it.startsWith("https://") }, "https://www.deezer.com/track/$id",
-                row.optString("preview").takeIf(::isValidDeezerPreview))
+                rawPreview.takeIf(::isValidDeezerPreview), rawPreview.isNotEmpty())
         }.distinctBy { it.id }
     }
 

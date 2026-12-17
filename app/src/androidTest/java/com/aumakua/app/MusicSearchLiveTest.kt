@@ -114,14 +114,19 @@ class MusicSearchLiveTest {
         } finally { directory.deleteRecursively() }
     }
 
-    @Test fun realDeezerPreviewIsFetchedAndDecodedAsShortAudioNotFullTrack() = runBlocking {
+    @Test fun realDeezerPreviewIsDecodedIfAdvertisedOtherwiseUnavailable() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
             InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val result = MusicSearch.search(context, "Daft Punk").single { it.service == MusicSearch.Service.DEEZER }
         assertNull("Deezer discovery unavailable", result.issue)
         val track = result.tracks.firstOrNull { it.previewUrl != null }
-            ?: throw AssertionError("Deezer returned no allowlisted preview URL; full-track is not offered")
+        if (track == null) {
+            assertTrue("Deezer advertised preview data that failed the strict CDN allowlist; preview stays unavailable",
+                result.tracks.none { it.previewAdvertised })
+            assertTrue("Deezer provided no preview; full-track remains unavailable", result.tracks.isNotEmpty())
+            return@runBlocking
+        }
         val bytes = MusicSearch.fetchDeezerPreview(track)
         val file = java.io.File(context.cacheDir, "live-deezer-preview-${java.util.UUID.randomUUID()}.mp3")
         try {

@@ -97,7 +97,7 @@ on:
         type: boolean
         default: false
       live_music:
-        description: "Run only real SoundCloud/Deezer discovery and SoundCloud full-track acceptance; skips YouTube/Pinterest probes"
+        description: "Run real SoundCloud full-track and Deezer short-preview acceptance; skips YouTube/Pinterest probes"
         type: boolean
         default: false
 

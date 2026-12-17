@@ -450,5 +450,7 @@
     <string name="music_preview_stop">Stop preview</string>
     <string name="music_preview_loading">Loading…</string>
     <string name="music_preview_unavailable">This short preview is unavailable; no full-track download is offered.</string>
+    <string name="music_preview_no_source">No preview available · full track unavailable</string>
+    <string name="music_preview_no_source_action">Unavailable</string>
     <string name="preview_collaborators">Collaborators: %1$s</string>
 </resources>
