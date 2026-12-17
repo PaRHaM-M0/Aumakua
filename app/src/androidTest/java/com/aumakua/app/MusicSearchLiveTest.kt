@@ -22,6 +22,9 @@ class MusicSearchLiveTest {
         var selected: Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>? = null
         var searchedCandidates = 0
         var metadataUnavailable = 0
+        var extractorRefused = 0
+        var formatsMissing = 0
+        var sourceQualityMissing = 0
         var qualityUnavailable = 0
         var missingMedia = 0
         searchLoop@ for (query in queries) {
@@ -35,11 +38,12 @@ class MusicSearchLiveTest {
                     // Never mask a rate limit or verification/challenge as an ordinary
                     // per-track refusal; only try the remaining bounded candidates for
                     // common disabled-download/no-eligible-format outcomes.
-                    if (e.stage == "external-extractor-or-access" ||
-                        e.stage == "soundcloud-320-source-unavailable" || e.stage == "soundcloud-formats-missing") {
-                        metadataUnavailable++
-                        continue
-                    } else throw e
+                    when (e.stage) {
+                        "external-extractor-or-access" -> { metadataUnavailable++; extractorRefused++; continue }
+                        "soundcloud-320-source-unavailable" -> { metadataUnavailable++; sourceQualityMissing++; continue }
+                        "soundcloud-formats-missing" -> { metadataUnavailable++; formatsMissing++; continue }
+                        else -> throw e
+                    }
                 }
                 catch (e: com.aumakua.app.core.AppError.NotFound) { missingMedia++; continue }
                 if (media == null) { missingMedia++; continue }
@@ -55,8 +59,10 @@ class MusicSearchLiveTest {
         }
         val candidate = selected ?: throw AssertionError(
             "No eligible SoundCloud candidate: queries=${queries.size}; searched=$searchedCandidates; " +
-                "metadata_refused=$metadataUnavailable; quality_unavailable=$qualityUnavailable; " +
-                "missing_media=$missingMedia; required=original/lossless-or-320kbps")
+                "metadata_refused=$metadataUnavailable; extractor_refused=$extractorRefused; " +
+                "formats_missing=$formatsMissing; source_quality_missing=$sourceQualityMissing; " +
+                "quality_unavailable=$qualityUnavailable; missing_media=$missingMedia; " +
+                "required=original/lossless-or-320kbps")
         val directory = java.io.File(context.cacheDir, "live-soundcloud-${java.util.UUID.randomUUID()}").apply { mkdirs() }
         try {
             val (link, media, format) = candidate
