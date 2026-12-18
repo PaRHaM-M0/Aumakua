@@ -192,28 +192,22 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
         }
     }
     lowerQualityRequest?.let { request ->
-        AlertDialog(
-            onDismissRequest = { lowerQualityRequest = null },
-            title = { Text(stringResource(R.string.music_lower_quality_title)) },
-            text = { Text(stringResource(R.string.music_lower_quality_message, request.kbps)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    lowerQualityRequest = null
-                    busyId = request.url
-                    scope.launch {
-                        try {
-                            com.aumakua.app.work.DownloadLauncher.launchExternal(container, request.url,
-                                request.title, setOf(request.mediaId), mapOf(request.mediaId to request.kbps), false)
-                            onDownloads()
-                        } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { message = providerError }
-                        finally { busyId = null }
-                    }
-                }) { Text(stringResource(R.string.music_lower_quality_download, request.kbps)) }
+        MusicLowerQualityDialog(
+            kbps = request.kbps,
+            onDismiss = { lowerQualityRequest = null },
+            onConfirm = {
+                lowerQualityRequest = null
+                busyId = request.url
+                scope.launch {
+                    try {
+                        com.aumakua.app.work.DownloadLauncher.launchExternal(container, request.url,
+                            request.title, setOf(request.mediaId), mapOf(request.mediaId to request.kbps), false)
+                        onDownloads()
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { message = providerError }
+                    finally { busyId = null }
+                }
             },
-            dismissButton = {
-                TextButton(onClick = { lowerQualityRequest = null }) { Text(stringResource(android.R.string.cancel)) }
-            }
         )
     }
 }
