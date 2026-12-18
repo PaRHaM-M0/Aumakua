@@ -150,7 +150,7 @@ class MusicSearchLiveTest {
                 }
                 InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
                     putString("stream", "SoundCloud transfer validated: tier=$sourceTier output=$outputBitrate; " +
-                        "minimum_source_kbps=${SoundCloudAudio.MIN_ACCEPTED_SOURCE_KBPS}; candidates=$searchedCandidates eligible=${eligible.size}; "
+                        "minimum_source_kbps=${SoundCloudAudio.MIN_ACCEPTED_SOURCE_KBPS}; candidates=$searchedCandidates eligible=${eligible.size}; " +
                         "metadata_refused=$metadataUnavailable extractor_refused=$extractorRefused " +
                         "download_disabled=$downloadDisabled formats_missing=$formatsMissing " +
                         "source_quality_missing=$sourceQualityMissing quality_unavailable=$qualityUnavailable " +
