@@ -188,7 +188,7 @@ object ExternalEngine {
         }
 
     suspend fun searchSoundCloud(context: Context, query: String, resultLimit: Int = 5): List<MusicSearch.Track> = mutex.withLock {
-        require(resultLimit in 1..10) { "SoundCloud search result limit must be between 1 and 10" }
+        require(resultLimit in 1..50) { "SoundCloud search result limit must be between 1 and 50" }
         withContext(Dispatchers.IO) {
             init(context)
             val link = ServiceLinks.parse(query)?.takeIf { it.service == ServiceLinks.Service.SOUNDCLOUD }

@@ -35,11 +35,12 @@ class MusicSearchTest {
     }
     @Test fun `soundcloud parser supports wider bounded probes without changing UI default`() {
         val entries = org.json.JSONArray()
-        for (id in 1..10) entries.put(org.json.JSONObject().put("id", id.toString())
+        for (id in 1..50) entries.put(org.json.JSONObject().put("id", id.toString())
             .put("title", "Track $id").put("url", "https://soundcloud.com/artist/track-$id"))
         val root = JSONObject().put("entries", entries)
         assertEquals(5, MusicSearch.parseSoundCloud(root).size)
         assertEquals(10, MusicSearch.parseSoundCloud(root, 10).size)
-        assertThrows(IllegalArgumentException::class.java) { MusicSearch.parseSoundCloud(root, 11) }
+        assertEquals(50, MusicSearch.parseSoundCloud(root, 50).size)
+        assertThrows(IllegalArgumentException::class.java) { MusicSearch.parseSoundCloud(root, 51) }
     }
 }

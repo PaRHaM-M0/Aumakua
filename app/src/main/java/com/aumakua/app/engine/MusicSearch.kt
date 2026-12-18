@@ -135,7 +135,7 @@ object MusicSearch {
     }
 
     internal fun parseSoundCloud(root: JSONObject, limit: Int = 5): List<Track> {
-        require(limit in 1..10) { "SoundCloud search result limit must be between 1 and 10" }
+        require(limit in 1..50) { "SoundCloud search result limit must be between 1 and 50" }
         val entries = root.optJSONArray("entries") ?: return emptyList()
         return (0 until minOf(limit, entries.length())).mapNotNull { i ->
             val row = entries.optJSONObject(i) ?: return@mapNotNull null

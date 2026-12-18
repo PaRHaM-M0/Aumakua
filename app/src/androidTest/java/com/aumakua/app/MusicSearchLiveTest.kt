@@ -16,16 +16,16 @@ class MusicSearchLiveTest {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
             InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        // Probe tracks whose creators advertise free/original downloads. yt-dlp
-        // exposes these as SoundCloud's official `download` format, which has no ABR
-        // field; the app estimates a candidate tier from content-length/duration and
-        // MUST validate the downloaded audio bitrate before accepting it. Search terms
-        // are not proof of permission or quality. Keep the sample bounded at 50.
-        val queries = listOf(
-            "free download", "free download mp3", "download WAV", "download original", "downloadable",
-            "Daft Punk", "Kevin MacLeod", "Scott Buckley", "Chris Zabriskie", "Audionautix"
+        // Search more deeply for tracks explicitly advertised as free/downloadable,
+        // while retaining known playable fallback candidates. yt-dlp exposes a
+        // creator-authorized original as SoundCloud's `download` format (no ABR); the
+        // app estimates a candidate tier from content-length/duration and MUST verify
+        // the actual downloaded bitrate before accepting it. Search terms prove
+        // neither permission nor quality. Total bounded search budget: 50 results.
+        val queryLimits = listOf(
+            "free download" to 25, "download original" to 15,
+            "Daft Punk" to 5, "Kevin MacLeod" to 5
         )
-        val candidateLimit = 5
         val eligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
         val lowerTierEligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
         var lowerTierOnly = 0
@@ -45,8 +45,8 @@ class MusicSearchLiveTest {
         var candidatesWithLossless = 0
         var qualityUnavailable = 0
         var missingMedia = 0
-        for (query in queries) {
-            val tracks = ExternalEngine.searchSoundCloud(context, query, candidateLimit)
+        for ((query, resultLimit) in queryLimits) {
+            val tracks = ExternalEngine.searchSoundCloud(context, query, resultLimit)
             for (track in tracks) {
                 searchedCandidates++
                 val link = ServiceLinks.parse(track.url) ?: continue
@@ -111,7 +111,7 @@ class MusicSearchLiveTest {
         val candidate = candidatePool.maxWithOrNull(compareBy<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>(
             { tier(it.third) }, { it.third.kbps ?: 0 }))
             ?: throw AssertionError(
-                "No eligible SoundCloud candidate: queries=${queries.size}; results_limit=${candidateLimit}_per_query; searched=$searchedCandidates; " +
+                "No eligible SoundCloud candidate: query_buckets=${queryLimits.size}; results_requested=${queryLimits.sumOf { it.second }}; searched=$searchedCandidates; "
                     "metadata_refused=$metadataUnavailable; extractor_refused=$extractorRefused; " +
                     "download_disabled=$downloadDisabled; formats_missing=$formatsMissing; " +
                     "source_quality_missing=$sourceQualityMissing; " +
