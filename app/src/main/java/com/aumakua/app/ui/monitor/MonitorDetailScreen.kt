@@ -109,7 +109,7 @@ class MonitorDetailViewModel(
                 return@launch
             }
             try {
-                val posts = container.sessionApi.recentPosts(page.username, 12)
+                val posts = withContext(Dispatchers.IO) { container.sessionApi.allPosts(page.username) }
                 val stories = runCatching { container.sessionApi.activeStories(page.username) }
                     .getOrDefault(emptyList())
                 val highlights = runCatching { container.sessionApi.highlights(page.username) }
@@ -240,6 +240,7 @@ fun MonitorDetailScreen(
     var highlightDialog by remember { mutableStateOf<SessionApi.Highlight?>(null) }
 
     LaunchedEffect(pageId) { vm.load() }
+    com.aumakua.app.ui.components.PageReloadEffect(state is MonitorDetailViewModel.State.Loading) { vm.load() }
     LaunchedEffect(started) {
         if (started) onDownloadStarted()
     }
@@ -330,26 +331,9 @@ fun MonitorDetailScreen(
                             title = stringResource(R.string.archive_type_post),
                             action = {
                                 if (s.posts.isNotEmpty()) {
-                                    FilterChip(
-                                        selected = selectedPosts.size == s.posts.size,
-                                        onClick = {
-                                            selectedPosts =
-                                                if (selectedPosts.size == s.posts.size) {
-                                                    emptySet()
-                                                } else {
-                                                    s.posts.mapIndexed { i, _ -> i }.toSet()
-                                                }
-                                        },
-                                        label = {
-                                            Text(
-                                                if (selectedPosts.size == s.posts.size) {
-                                                    stringResource(R.string.clear_selection)
-                                                } else {
-                                                    stringResource(R.string.select_all)
-                                                },
-                                            )
-                                        },
-                                    )
+                                    com.aumakua.app.ui.components.SelectionActions(
+                                        { selectedPosts = s.posts.indices.toSet() },
+                                        { selectedPosts = emptySet() }, selectedPosts.isNotEmpty())
                                 }
                             },
                         )
@@ -399,7 +383,7 @@ fun MonitorDetailScreen(
                                 enabled = selectedPosts.isNotEmpty(),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(stringResource(R.string.preview_download_selected))
+                                Text(stringResource(R.string.preview_download_selected) + " (${selectedPosts.sumOf { s.posts.getOrNull(it)?.items?.size ?: 0 }})")
                             }
                         }
                     }
@@ -478,7 +462,7 @@ fun MonitorDetailScreen(
                                 enabled = selectedStories.isNotEmpty(),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(stringResource(R.string.preview_download_selected))
+                                Text(stringResource(R.string.preview_download_selected) + " (${selectedStories.size})")
                             }
                         }
                     }
@@ -560,11 +544,7 @@ fun MonitorDetailScreen(
 
 @Composable
 private fun SectionHeader(title: String, action: @Composable () -> Unit = {}) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         action()
     }
@@ -645,6 +625,8 @@ private fun HighlightItemsDialog(
                 } else if (list.isEmpty()) {
                     Text(stringResource(R.string.empty_generic))
                 } else {
+                    com.aumakua.app.ui.components.SelectionActions(
+                        { selected = list.indices.toSet() }, { selected = emptySet() }, selected.isNotEmpty())
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
                         modifier = Modifier
@@ -667,21 +649,6 @@ private fun HighlightItemsDialog(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                selected =
-                                    if (selected.size == list.size) emptySet()
-                                    else list.mapIndexed { i, _ -> i }.toSet()
-                            },
-                        ) {
-                            Text(
-                                if (selected.size == list.size) {
-                                    stringResource(R.string.clear_selection)
-                                } else {
-                                    stringResource(R.string.select_all)
-                                },
-                            )
-                        }
                         Button(
                             onClick = {
                                 val chosen = selected.sorted().mapNotNull { list.getOrNull(it) }
@@ -692,7 +659,7 @@ private fun HighlightItemsDialog(
                             },
                             enabled = selected.isNotEmpty(),
                         ) {
-                            Text(stringResource(R.string.preview_download_selected))
+                            Text(stringResource(R.string.preview_download_selected) + " (${selected.sumOf { list.getOrNull(it)?.items?.size ?: 0 }})")
                         }
                     }
                 }

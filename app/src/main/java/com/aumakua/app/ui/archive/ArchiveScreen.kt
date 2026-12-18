@@ -5,6 +5,11 @@ package com.aumakua.app.ui.archive
 import android.content.ContentValues
 import android.content.Intent
 import android.provider.MediaStore
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -16,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,6 +32,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CheckCircle
@@ -72,7 +83,6 @@ import com.aumakua.app.core.DateTimeFormat
 import com.aumakua.app.data.db.ArchiveEntity
 import com.aumakua.app.di.AppContainer
 import com.aumakua.app.ui.components.EmptyState
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -80,7 +90,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
 class ArchiveViewModel(private val container: AppContainer) : ViewModel() {
@@ -162,9 +171,13 @@ private fun <A, B, C, R> kotlinx.coroutines.flow.Flow<Triple<A, B, C>>.flatMapLa
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun ArchiveScreen(container: AppContainer) {
+fun ArchiveScreen(container: AppContainer, onOpenProfile: (String) -> Unit = {}) {
     val vm: ArchiveViewModel = viewModel(factory = ArchiveViewModel.factory(container))
-    val items by vm.items.collectAsStateWithLifecycle()
+    val allItems by vm.items.collectAsStateWithLifecycle()
+    val favorites by container.favorites.profiles.collectAsStateWithLifecycle()
+    var favoritesOnly by remember { mutableStateOf(false) }
+    val favoriteNames = favorites.map { it.username.lowercase(java.util.Locale.ROOT) }.toSet()
+    val items = if (favoritesOnly) allItems.filter { it.pageUsername.lowercase(java.util.Locale.ROOT) in favoriteNames } else allItems
     val query by vm.query.collectAsStateWithLifecycle()
     val sortBy by vm.sortBy.collectAsStateWithLifecycle()
     val desc by vm.desc.collectAsStateWithLifecycle()
@@ -172,10 +185,53 @@ fun ArchiveScreen(container: AppContainer) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
-    var viewGrid by remember { mutableStateOf(false) }
     var selectionMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var detail by remember { mutableStateOf<ArchiveEntity?>(null) }
+    detail?.let { entry ->
+        var post by remember(entry.id) { mutableStateOf(com.aumakua.app.engine.PostInfo(entry.id, entry.shortcode,
+            entry.url, runCatching { com.aumakua.app.engine.PostType.valueOf(entry.type) }.getOrDefault(com.aumakua.app.engine.PostType.POST),
+            entry.caption, entry.takenAt, entry.receivedAt, entry.pageUsername, entry.pageUrl, entry.likeCount,
+            entry.commentCount, entry.viewCount, entry.location,
+            runCatching { org.json.JSONArray(entry.taggedUsers).let { a -> (0 until a.length()).map {
+                com.aumakua.app.engine.TaggedUser(a.getJSONObject(it).getString("username")) } } }.getOrDefault(emptyList()),
+            runCatching { org.json.JSONArray(entry.hashtags).let { a -> (0 until a.length()).map(a::getString) } }.getOrDefault(emptyList()),
+            emptyList(), entry.thumbUrl)) }
+        var loading by remember(entry.id) { mutableStateOf(true) }
+        var loadError by remember(entry.id) { mutableStateOf(false) }
+        LaunchedEffect(entry.id) {
+            try { post = withContext(Dispatchers.IO) {
+                val external = com.aumakua.app.engine.ServiceLinks.parse(entry.url)
+                if (external != null) com.aumakua.app.engine.ArchiveDetails.external(post,
+                    com.aumakua.app.engine.ExternalEngine.metadata(container.appContext, external))
+                else com.aumakua.app.engine.ArchiveDetails.merge(post, container.sessionApi.resolveBrowserPost(post))
+            } }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { loadError = true }
+            finally { loading = false }
+        }
+        AlertDialog(onDismissRequest = { detail = null }, title = { Text("@${entry.pageUsername}") },
+            text = { Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                val previews = post.items.mapNotNull { it.imageUrl }.ifEmpty { listOfNotNull(post.thumbUrl) }
+                previews.forEach { image -> AsyncImage(image, null, Modifier.fillMaxWidth().aspectRatio(1f),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit) }
+                if (loadError) Text(stringResource(R.string.error_network), style = MaterialTheme.typography.labelSmall)
+                com.aumakua.app.ui.preview.DetailsContent(post, container.settings, context.resources.configuration.locales[0],
+                    { caption -> (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("caption", caption)) },
+                    { target -> runCatching { com.aumakua.app.ui.components.ExternalLinks.open(context, target) } },
+                    onOpenProfile = { owner ->
+                        if (com.aumakua.app.engine.ServiceLinks.parse(entry.url) != null)
+                            runCatching { com.aumakua.app.ui.components.ExternalLinks.open(context, post.ownerUrl) }
+                        else { detail = null; onOpenProfile(owner) }
+                    },
+                    extraActions = { modifier -> com.aumakua.app.ui.components.ThumbnailDownloadButton(container,
+                        com.aumakua.app.engine.ThumbnailMedia.from(post), modifier) })
+            } }, confirmButton = { TextButton({ detail = null }) { Text(stringResource(R.string.close)) } })
+    }
     var confirmDelete by remember { mutableStateOf(false) }
 
     val sortLabels = mapOf(
@@ -218,16 +274,9 @@ fun ArchiveScreen(container: AppContainer) {
                 },
                 actions = {
                     if (selectionMode) {
-                        IconButton(onClick = {
-                            selected =
-                                if (selected.size == items.size) emptySet()
-                                else items.map { it.id }.toSet()
-                        }) {
-                            Icon(
-                                Icons.Default.CheckCircle,
-                                contentDescription = stringResource(R.string.select_all),
-                            )
-                        }
+                        com.aumakua.app.ui.components.SelectionActions(
+                            { selected = items.map { it.id }.toSet() }, { selected = emptySet() },
+                            selected.isNotEmpty(), modifier = Modifier.width(96.dp))
                         IconButton(onClick = { confirmDelete = true }) {
                             Icon(
                                 Icons.Default.Delete,
@@ -235,15 +284,6 @@ fun ArchiveScreen(container: AppContainer) {
                             )
                         }
                     } else {
-                        IconButton(onClick = { viewGrid = !viewGrid }) {
-                            Icon(
-                                if (viewGrid) Icons.Default.List else Icons.Default.GridView,
-                                contentDescription = stringResource(
-                                    if (viewGrid) R.string.archive_view_list
-                                    else R.string.archive_view_grid,
-                                ),
-                            )
-                        }
                         Box {
                             IconButton(onClick = { showSortMenu = true }) {
                                 Icon(
@@ -314,6 +354,13 @@ fun ArchiveScreen(container: AppContainer) {
                 onValueChange = { vm.setQuery(it) },
                 placeholder = { Text(stringResource(R.string.archive_search_hint)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    IconButton(onClick = { favoritesOnly = !favoritesOnly; selected = emptySet() },
+                        modifier = Modifier.semantics { toggleableState = if (favoritesOnly) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off }.testTag("archive-favorites-filter")) {
+                        Icon(if (favoritesOnly) Icons.Default.Star else Icons.Outlined.StarBorder,
+                            stringResource(R.string.favorites_title), tint = if (favoritesOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -325,10 +372,10 @@ fun ArchiveScreen(container: AppContainer) {
                     icon = Icons.Default.Archive,
                     title = stringResource(R.string.archive_empty),
                 )
-            } else if (viewGrid) {
+            } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
-                    contentPadding = PaddingValues(12.dp),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxSize(),
@@ -348,45 +395,12 @@ fun ArchiveScreen(container: AppContainer) {
                                     selected =
                                         if (entity.id in selected) selected - entity.id
                                         else selected + entity.id
-                                }
+                                } else detail = entity
                             },
                         )
                     }
                 }
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    items(items, key = { it.id }) { entity ->
-                        ListRow(
-                            entity = entity,
-                            container = container,
-                            selected = entity.id in selected,
-                            onLongClick = {
-                                selectionMode = true
-                                selected =
-                                    if (entity.id in selected) selected - entity.id
-                                    else selected + entity.id
-                            },
-                            onClick = {
-                                if (selectionMode) {
-                                    selected =
-                                        if (entity.id in selected) selected - entity.id
-                                        else selected + entity.id
-                                }
-                            },
-                            onOpenUrl = { url ->
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)),
-                                    )
-                                }
-                            },
-                        )
-                    }
-                }
+
             }
         }
     }
@@ -421,6 +435,11 @@ private fun GridCell(
                     .padding(0.dp)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
+        }
+        androidx.compose.material3.Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
+            Text("@${entity.pageUsername}", Modifier.padding(4.dp), style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (selected) {
             Icon(

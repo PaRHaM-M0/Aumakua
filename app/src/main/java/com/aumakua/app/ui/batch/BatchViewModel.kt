@@ -1,0 +1,88 @@
+package com.aumakua.app.ui.batch
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.aumakua.app.core.AppError
+import com.aumakua.app.core.SettingsRepository
+import com.aumakua.app.di.AppContainer
+import com.aumakua.app.engine.*
+import com.aumakua.app.work.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Resolve once into an ordered preview; no downloads are enqueued by the scan. */
+class BatchViewModel(private val container: AppContainer) : ViewModel() {
+    data class Entry(val url: String, val posts: List<PostInfo> = emptyList(),
+                     val external: List<ExternalMedia> = emptyList(), val error: AppError? = null)
+    data class State(val entries: List<Entry> = emptyList(), val busy: Boolean = false,
+                     val scanned: Int = 0, val total: Int = 0)
+    private val mutable = MutableStateFlow(State())
+    val state = mutable.asStateFlow()
+    private var scan: Job? = null
+
+    fun scan(urls: List<String>) {
+        if (mutable.value.busy) return
+        scan = viewModelScope.launch {
+            mutable.value = State(busy = true, total = urls.size)
+            try {
+                for ((index, url) in urls.withIndex()) {
+                    ensureActive()
+                    val entry = try {
+                        val link = ServiceLinks.parse(url)
+                        if (link != null) Entry(url, external = ExternalEngine.metadata(container.appContext, link))
+                        else Entry(url, posts = withContext(Dispatchers.IO) { BatchResolver.resolve(container, url) })
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { Entry(url, error = AppError.fromThrowable(e)) }
+                    mutable.value = mutable.value.copy(entries = mutable.value.entries + entry, scanned = index + 1)
+                    // Respect a rate-limit refusal rather than hammering the remaining Instagram URLs.
+                    if (entry.error is AppError.RateLimited) break
+                }
+            } finally { mutable.value = mutable.value.copy(busy = false) }
+        }
+    }
+    fun stop() { scan?.cancel() }
+
+    suspend fun download(selected: Set<String>, zip: Boolean, choices: Map<String, Int>) {
+        val entries = mutable.value.entries
+        val posts = entries.flatMapIndexed { ei, entry -> entry.posts.mapIndexedNotNull { pi, post ->
+            val items = post.items.filter { selected.isEmpty() || key(ei, pi, it.index) in selected }.map { item ->
+                val edge = choices[key(ei, pi, item.index)] ?: 0
+                if (!item.isVideo || edge == 0) item else item.copy(videoVariants = item.videoVariants.filter { v ->
+                    (if (v.width > 0 && v.height > 0) minOf(v.width, v.height) else maxOf(v.width, v.height)) == edge
+                })
+            }
+            post.copy(items = items, sourceItemCount = maxOf(post.sourceItemCount, post.items.size)).takeIf { items.isNotEmpty() }
+        } }
+        if (zip) {
+            val sources = entries.mapIndexedNotNull { ei, entry ->
+                val media = entry.external.filterIndexed { index, _ -> selected.isEmpty() || key(ei, -1, index) in selected }
+                if (media.isEmpty()) null else org.json.JSONObject().put("external_url", entry.url)
+                    .put("selected_ids", org.json.JSONArray(media.map { it.id }))
+                    .put("choices", org.json.JSONObject(entry.external.mapIndexedNotNull { index, item ->
+                        choices[key(ei, -1, index)]?.let { item.id to it }
+                    }.toMap()))
+            }
+            DownloadLauncher.launchBundle(container, posts, sources, "Batch · ${entries.size}")
+            return
+        }
+        if (posts.isNotEmpty()) DownloadLauncher.launch(container, DownloadLauncher.Request(posts,
+            "Batch · ${posts.size}", "batch-preview", if (zip) "ZIP" else "GROUP",
+            if (zip) DownloadWorker.MODE_ZIP else DownloadWorker.MODE_FILES,
+            SettingsRepository.Quality.HIGHEST, true))
+        entries.forEachIndexed { ei, entry ->
+            val media = entry.external.filterIndexed { index, _ -> selected.isEmpty() || key(ei, -1, index) in selected }
+            if (media.isNotEmpty()) DownloadLauncher.launchExternal(container, entry.url,
+                media.first().collectionName ?: media.first().title, media.map { it.id }.toSet(),
+                entry.external.mapIndexedNotNull { index, item -> choices[key(ei, -1, index)]?.let { item.id to it } }.toMap(), zip)
+        }
+    }
+    companion object {
+        fun key(entry: Int, post: Int, item: Int) = "$entry:$post:$item"
+        fun factory(container: AppContainer) = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = BatchViewModel(container) as T
+        }
+    }
+}

@@ -1,0 +1,277 @@
+{
+  "scope": "OFFLINE SYNTHETIC FIXTURES ONLY; NO LIVE DOWNLOADS OR MERGING",
+  "engine_version": "2026.12.06",
+  "source_commit": "c404ebb1d95c121005dccef65b551abe3b785cca",
+  "passed": 22,
+  "results": [
+    {
+      "name": "highest_combines_separate_av",
+      "expected": "v2160+aac",
+      "actual": {
+        "selection": "v2160+aac",
+        "streams": [
+          {
+            "id": "v2160",
+            "video": "avc1.640028",
+            "audio": "none"
+          },
+          {
+            "id": "aac",
+            "video": "none",
+            "audio": "mp4a.40.2"
+          }
+        ]
+      },
+      "passed": true
+    },
+    {
+      "name": "landscape_strict_1080_height_filter",
+      "expected": "v1080+aac",
+      "actual": {
+        "selection": "v1080+aac",
+        "streams": [
+          {
+            "id": "v1080",
+            "video": "avc1.640028",
+            "audio": "none"
+          },
+          {
+            "id": "aac",
+            "video": "none",
+            "audio": "mp4a.40.2"
+          }
+        ]
+      },
+      "passed": true
+    },
+    {
+      "name": "landscape_strict_720_height_filter",
+      "expected": "v720+aac",
+      "actual": {
+        "selection": "v720+aac",
+        "streams": [
+          {
+            "id": "v720",
+            "video": "avc1.640028",
+            "audio": "none"
+          },
+          {
+            "id": "aac",
+            "video": "none",
+            "audio": "mp4a.40.2"
+          }
+        ]
+      },
+      "passed": true
+    },
+    {
+      "name": "unavailable_1080_returns_720_not_invented_1080",
+      "expected": "v720+aac",
+      "actual": {
+        "selection": "v720+aac",
+        "streams": [
+          {
+            "id": "v720",
+            "video": "avc1.640028",
+            "audio": "none"
+          },
+          {
+            "id": "aac",
+            "video": "none",
+            "audio": "mp4a.40.2"
+          }
+        ]
+      },
+      "passed": true
+    },
+    {
+      "name": "height_filter_wrongly_rejects_portrait_1080_class",
+      "expected": "portrait360",
+      "actual": {
+        "selection": "portrait360",
+        "streams": [
+          {
+            "id": "portrait360",
+            "video": "avc1.640028",
+            "audio": "mp4a.40.2"
+          }
+        ]
+      },
+      "passed": true
+    },
+    {
+      "name": "short_edge_sort_understands_portrait",
+      "expected": "portrait1080+aac",
+      "actual": {
+        "selection": "portrait1080+aac",
+        "streams": [
+          {
+            "id": "portrait1080",
+            "video": "avc1.640028",
+            "audio": "none"
+          },
+          {
+            "id": "aac",
+            "video": "none",
+            "audio": "mp4a.40.2"
+          }
+        ]
+      },
+      "passed": true
+    },
+    {
+      "name": "preferred_resolution_is_not_a_hard_cap",
+      "expected": "only2160+aac",
+      "actual": {
+        "selection": "only2160+aac",
+        "streams": [
+          {
+            "id": "only2160",
+            "video": "avc1.640028",
+            "audio": "none"
+          },
+          {
+            "id": "aac",
+            "video": "none",
+            "audio": "mp4a.40.2"
+          }
+        ]
+      },
+      "passed": true
+    },
+    {
+      "name": "source_with_no_audio_remains_silent",
+      "expected": "silent",
+      "actual": {
+        "selection": "silent",
+        "streams": [
+          {
+            "id": "silent",
+            "video": "avc1.640028",
+            "audio": "none"
+          }
+        ]
+      },
+      "passed": true
+    },
+    {
+      "name": "available_fps_matters",
+      "expected": "720_60",
+      "actual": {
+        "selection": "720_60",
+        "streams": [
+          {
+            "id": "720_60",
+            "video": "avc1.640028",
+            "audio": "mp4a.40.2"
+          }
+        ]
+      },
+      "passed": true
+    },
+    {
+      "name": "compatible_codec_selection_is_distinct_from_highest_resolution",
+      "expected": "avc1080+aac",
+      "actual": {
+        "selection": "avc1080+aac",
+        "streams": [
+          {
+            "id": "avc1080",
+            "video": "avc1.640028",
+            "audio": "none"
+          },
+          {
+            "id": "aac",
+            "video": "none",
+            "audio": "mp4a.40.2"
+          }
+        ]
+      },
+      "passed": true
+    },
+    {
+      "name": "url_Pinterest",
+      "url": "https://www.pinterest.com/pin/664281013778109217/",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "name": "url_Pinterest",
+      "url": "https://www.pinterest.com/pin/title--664281013778109217/",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "name": "url_Pinterest",
+      "url": "https://pin.it/example",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "name": "url_Twitter",
+      "url": "https://x.com/example/status/123456789/video/2",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "name": "url_Twitter",
+      "url": "https://twitter.com/example/status/123456789",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "name": "url_Twitter",
+      "url": "https://x.com.attacker.invalid/example/status/123456789",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "name": "url_TikTok",
+      "url": "https://www.tiktok.com/@example/video/123456789",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "name": "url_TikTokVM",
+      "url": "https://vm.tiktok.com/example/",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "name": "url_TikTokVM",
+      "url": "https://vt.tiktok.com/example/",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "name": "url_Youtube",
+      "url": "https://www.youtube.com/watch?v=BaW_jenozKc",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "name": "url_Youtube",
+      "url": "https://youtu.be/BaW_jenozKc",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "name": "url_Youtube",
+      "url": "https://www.youtube.com/shorts/BaW_jenozKc",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    }
+  ]
+}

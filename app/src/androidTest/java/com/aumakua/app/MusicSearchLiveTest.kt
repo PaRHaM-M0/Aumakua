@@ -1,0 +1,232 @@
+package com.aumakua.app
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.aumakua.app.engine.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Network discovery is not proof of full-track transfer or 320 kbps availability. */
+@RunWith(AndroidJUnit4::class)
+class MusicSearchLiveTest {
+    @Test fun realSoundCloudTrackTransferProvesFullSourceQualityDurationAndEmbeddedTags() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
+            InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        // Search more deeply for tracks explicitly advertised as free/downloadable.
+        // yt-dlp exposes a creator-authorized original as SoundCloud's `download`
+        // format (no ABR); size/duration is only a filter and the downloaded audio
+        // must independently meet the 256 kbps minimum. Search terms prove neither
+        // permission nor quality. Search budget: 50 search results plus three exact
+        // creator-documented download probes; both still require measured bitrate.
+        val queryLimits = listOf(
+            "free download" to 25, "download original" to 15,
+            "Daft Punk" to 5, "Kevin MacLeod" to 5,
+            "https://soundcloud.com/towlivemusic/i-wont-be-your-drug-anymore-free-download" to 1,
+            "https://soundcloud.com/boo-moo-shoo/ding-dong-merrily-on-high-8" to 1,
+            "https://soundcloud.com/chiwaloco/006-puentes-320kbps-mp3" to 1
+        )
+        val eligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
+        var searchedCandidates = 0
+        var metadataUnavailable = 0
+        var extractorRefused = 0
+        var downloadDisabled = 0
+        var formatsMissing = 0
+        var sourceQualityMissing = 0
+        val sourceQualityAbrCounts = sortedMapOf<Int, Int>()
+        var sourceQualityOriginals = 0
+        var sourceQualityPreviewFormats = 0
+        val candidateMaxAbrCounts = sortedMapOf<Int, Int>()
+        var inspectedAudioCandidates = 0
+        var candidatesWithOriginal = 0
+        var candidatesWithEstimatedOriginal = 0
+        var candidatesWithLossless = 0
+        var qualityUnavailable = 0
+        var missingMedia = 0
+        for ((query, resultLimit) in queryLimits) {
+            val tracks = ExternalEngine.searchSoundCloud(context, query, resultLimit)
+            for (track in tracks) {
+                searchedCandidates++
+                val link = ServiceLinks.parse(track.url) ?: continue
+                val media = try { ExternalEngine.metadata(context, link).singleOrNull() }
+                catch (e: com.aumakua.app.core.AppError.ExternalAccessBlocked) {
+                    // Never mask a rate limit or verification/challenge as an ordinary
+                    // per-track refusal; only try the remaining bounded candidates for
+                    // common disabled-download/no-eligible-format outcomes.
+                    when {
+                        e.stage == "external-extractor-or-access" -> { metadataUnavailable++; extractorRefused++; continue }
+                        e.stage == "download-disabled" -> { metadataUnavailable++; downloadDisabled++; continue }
+                        e.stage.startsWith("soundcloud-source-quality-unavailable") -> {
+                            metadataUnavailable++; sourceQualityMissing++
+                            Regex("max_abr=(\\d+):originals=(\\d+):previews=(\\d+)").find(e.stage)?.let { diagnostic ->
+                                val abr = diagnostic.groupValues[1].toInt()
+                                sourceQualityAbrCounts[abr] = (sourceQualityAbrCounts[abr] ?: 0) + 1
+                                sourceQualityOriginals += diagnostic.groupValues[2].toInt()
+                                sourceQualityPreviewFormats += diagnostic.groupValues[3].toInt()
+                            }
+                            continue
+                        }
+                        e.stage == "soundcloud-formats-missing" -> { metadataUnavailable++; formatsMissing++; continue }
+                        else -> throw e
+                    }
+                }
+                catch (e: com.aumakua.app.core.AppError.NotFound) { missingMedia++; continue }
+                if (media == null) { missingMedia++; continue }
+                val audio = media.audio
+                if (audio == null) { missingMedia++; continue }
+                inspectedAudioCandidates++
+                val advertisedAbr = audio.formats.mapNotNull { it.selectionKbps }.maxOrNull() ?: 0
+                candidateMaxAbrCounts[advertisedAbr] = (candidateMaxAbrCounts[advertisedAbr] ?: 0) + 1
+                if (audio.formats.any { it.original }) candidatesWithOriginal++
+                if (audio.formats.any { it.original && it.estimatedKbps != null }) candidatesWithEstimatedOriginal++
+                if (audio.formats.any { it.original && it.lossless }) candidatesWithLossless++
+                val format = try { audio.select() }
+                catch (e: com.aumakua.app.core.AppError.ExternalAccessBlocked) {
+                    if (e.stage.startsWith("soundcloud-source-quality-unavailable")) {
+                        qualityUnavailable++
+                        continue
+                    } else throw e
+                }
+                eligible += Triple(link, media, format)
+            }
+        }
+        // Inspect the entire bounded result set before choosing; never stop at the
+        // first 128/256 candidate while a later 320/lossless source is listed.
+        fun tier(format: SoundCloudFormat) = when {
+            format.original && format.lossless -> 3
+            (format.selectionKbps ?: 0) >= SoundCloudAudio.PREFERRED_SOURCE_KBPS -> 2
+            (format.selectionKbps ?: 0) >= SoundCloudAudio.AUTOMATIC_FALLBACK_KBPS -> 1
+            else -> 0
+        }
+        // No lower-tier test fallback: the live acceptance criterion is 256 kbps or better.
+        val candidate = eligible.maxWithOrNull(compareBy<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>(
+            { tier(it.third) }, { it.third.selectionKbps ?: 0 }))
+            ?: throw AssertionError(
+                "No eligible SoundCloud candidate: query_buckets=${queryLimits.size}; results_requested=${queryLimits.sumOf { it.second }}; searched=$searchedCandidates; " +
+                    "metadata_refused=$metadataUnavailable; extractor_refused=$extractorRefused; " +
+                    "download_disabled=$downloadDisabled; formats_missing=$formatsMissing; " +
+                    "source_quality_missing=$sourceQualityMissing; " +
+                    "quality_max_abr=${sourceQualityAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }}; " +
+                    "quality_originals=$sourceQualityOriginals; quality_previews=$sourceQualityPreviewFormats; " +
+                    "quality_unavailable=$qualityUnavailable; missing_media=$missingMedia; " +
+                    "required=lossless-or-min-256kbps; sub-256=refused")
+        val directory = java.io.File(context.cacheDir, "live-soundcloud-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+        try {
+            val (link, media, format) = candidate
+            val file = ExternalEngine.download(context, link, media, format.kbps, directory) { }
+            assertTrue("soundcloud-output-empty", file.isFile && file.length() > 0)
+            com.aumakua.app.work.ExternalTransfer.validateAudio(file, format)
+            if (!format.lossless) {
+                val actualBitrate = com.aumakua.app.work.ExternalTransfer.actualAudioBitrate(file)
+                    ?: error("soundcloud-output-bitrate-unmeasurable")
+                val requiredBitrate = (format.minimumOutputKbps ?: format.kbps
+                    ?: error("soundcloud-source-bitrate-missing")) * 1000
+                assertTrue("soundcloud-output-bitrate-below-selected-tier:actual=$actualBitrate:required=$requiredBitrate",
+                    actualBitrate >= requiredBitrate)
+            }
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(file.path)
+                val duration = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                val sourceDuration = media.durationMs ?: error("soundcloud-source-duration-missing")
+                assertTrue("soundcloud-source-track-too-short-to-distinguish-preview", sourceDuration > 60_000L)
+                val durationTolerance = maxOf(3_000L, sourceDuration / 20)
+                assertTrue("soundcloud-duration-shorter-than-source", duration >= sourceDuration - durationTolerance)
+                assertTrue("soundcloud-duration-mismatch", kotlin.math.abs(duration - sourceDuration) <= durationTolerance)
+                assertFalse("soundcloud-title-tag-missing",
+                    retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE).isNullOrBlank())
+                assertFalse("soundcloud-artist-tag-missing",
+                    retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST).isNullOrBlank())
+                // Some providers do not advertise artwork for every track. Require an
+                // embedded cover only when source metadata actually supplied one.
+                if (media.thumbnail != null) assertTrue("soundcloud-artwork-tag-missing",
+                    retriever.embeddedPicture?.isNotEmpty() == true)
+                val outputBitrate = if (format.lossless) "lossless" else
+                    "${com.aumakua.app.work.ExternalTransfer.actualAudioBitrate(file)?.div(1000) ?: 0}kbps"
+                val sourceTier = when {
+                    format.lossless -> "original-lossless"
+                    format.original && format.kbps == null ->
+                        "original-estimated-${format.estimatedKbps}kbps-verify-min=${format.minimumOutputKbps}kbps"
+                    else -> "${format.kbps}kbps"
+                }
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                    putString("stream", "SoundCloud transfer validated: tier=$sourceTier output=$outputBitrate; " +
+                        "minimum_source_kbps=${SoundCloudAudio.MIN_ACCEPTED_SOURCE_KBPS}; candidates=$searchedCandidates eligible=${eligible.size}; " +
+                        "metadata_refused=$metadataUnavailable extractor_refused=$extractorRefused " +
+                        "download_disabled=$downloadDisabled formats_missing=$formatsMissing " +
+                        "source_quality_missing=$sourceQualityMissing quality_unavailable=$qualityUnavailable " +
+                        "metadata_quality_max_abr=${sourceQualityAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }} " +
+                        "audio_candidates=$inspectedAudioCandidates candidate_max_abr_or_estimate=${candidateMaxAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }} " +
+                        "candidates_with_original=$candidatesWithOriginal candidates_with_estimated_original=$candidatesWithEstimatedOriginal " +
+                        "candidates_with_lossless=$candidatesWithLossless " +
+                        "metadata_quality_originals=$sourceQualityOriginals metadata_quality_previews=$sourceQualityPreviewFormats; " +
+                        "source_duration_ms=$sourceDuration " +
+                        "output_duration_ms=$duration; decoded=true tags=true")
+                })
+            } finally { retriever.release() }
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun realDeezerPreviewIsDecodedIfAdvertisedOtherwiseUnavailable() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
+            InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = MusicSearch.search(context, "Daft Punk").single { it.service == MusicSearch.Service.DEEZER }
+        assertNull("Deezer discovery unavailable", result.issue)
+        val track = result.tracks.firstOrNull { it.previewUrl != null }
+        if (track == null) {
+            assertTrue("Deezer advertised previews rejected by strict CDN validation: advertised=${result.tracks.count { it.previewAdvertised }}; " +
+                "hosts=${result.tracks.mapNotNull { it.previewHost }.distinct().joinToString(",").ifEmpty { "none" }}; " +
+                "rejections=${result.tracks.mapNotNull { it.previewRejected }.groupingBy { it }.eachCount()}",
+                result.tracks.none { it.previewAdvertised })
+            assertTrue("Deezer provided no preview; full-track remains unavailable", result.tracks.isNotEmpty())
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                putString("stream", "Deezer preview unavailable: advertised=0; tracks=${result.tracks.size}; full_track=false")
+            })
+            return@runBlocking
+        }
+        val bytes = MusicSearch.fetchDeezerPreview(track)
+        val file = java.io.File(context.cacheDir, "live-deezer-preview-${java.util.UUID.randomUUID()}.mp3")
+        try {
+            file.writeBytes(bytes)
+            assertTrue("deezer-preview-empty", file.length() >= 4096)
+            var duration = 0L
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(file.path)
+                duration = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                assertTrue("deezer-preview-not-decodable", duration > 0L)
+                assertTrue("deezer-preview-unexpectedly-long", duration <= 45_000L)
+                val extractor = android.media.MediaExtractor()
+                try {
+                    extractor.setDataSource(file.path)
+                    assertTrue("deezer-preview-has-no-audio-track", (0 until extractor.trackCount).any {
+                        extractor.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME).orEmpty().startsWith("audio/")
+                    })
+                } finally { extractor.release() }
+            } finally { retriever.release() }
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                putString("stream", "Deezer preview validated: bytes=${file.length()} duration_ms=$duration; " +
+                    "audio_track=true full_track=false")
+            })
+        } finally { file.delete() }
+    }
+
+    @Test fun realSearchReturnsSoundCloudAndDeezerTracksWithoutCallingPreviewFullAudio() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
+            InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val results = MusicSearch.search(context, "Daft Punk")
+        for (service in listOf(MusicSearch.Service.SOUNDCLOUD, MusicSearch.Service.DEEZER)) {
+            val result = results.single { it.service == service }
+            assertNull("Discovery provider unavailable: $service", result.issue)
+            assertTrue("Discovery returned no tracks: $service", result.tracks.isNotEmpty())
+            assertTrue(result.tracks.size <= 5)
+            assertTrue(result.tracks.all { it.title.isNotBlank() && it.url.startsWith("https://") })
+        }
+        assertEquals("spotify-authorization-required", results.single { it.service == MusicSearch.Service.SPOTIFY }.issue)
+    }
+}

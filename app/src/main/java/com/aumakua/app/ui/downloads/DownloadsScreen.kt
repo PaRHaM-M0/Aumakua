@@ -1,5 +1,8 @@
 package com.aumakua.app.ui.downloads
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -88,11 +92,19 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun cancel(task: DownloadTaskEntity) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
+            container.downloadsRepo.cancel(task.id)
             WorkManager.getInstance(container.appContext)
                 .cancelUniqueWork(com.aumakua.app.work.DownloadWorker.uniqueName(task.id))
-            container.downloadsRepo.cancel(task.id)
+            com.aumakua.app.work.DownloadWorker.cleanCanceled(container, task.id)
         }
+    }
+
+    fun pause(task: DownloadTaskEntity) {
+        viewModelScope.launch(Dispatchers.IO) { DownloadLauncher.pause(container, task.id) }
+    }
+    fun resume(task: DownloadTaskEntity) {
+        viewModelScope.launch(Dispatchers.IO) { DownloadLauncher.resume(container, task.id) }
     }
 
     fun retry(task: DownloadTaskEntity) {
@@ -102,7 +114,9 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun clearFinished() {
-        viewModelScope.launch { container.downloadsRepo.clearFinished() }
+        viewModelScope.launch(Dispatchers.IO) {
+            container.downloadsRepo.clearFinished().forEach { com.aumakua.app.work.DownloadWorker.cleanRemoved(container, it) }
+        }
     }
 
     companion object {
@@ -130,6 +144,7 @@ fun DownloadsScreen(container: AppContainer) {
         "ALL" to stringResource(R.string.downloads_filter),
         "QUEUED" to stringResource(R.string.status_queued),
         "RUNNING" to stringResource(R.string.status_running),
+        "PAUSED" to stringResource(R.string.status_paused),
         "DONE" to stringResource(R.string.status_done),
         "FAILED" to stringResource(R.string.status_failed),
         "CANCELED" to stringResource(R.string.status_canceled),
@@ -208,7 +223,7 @@ fun DownloadsScreen(container: AppContainer) {
                 )
             } else {
                 LazyColumn(
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(tasks, key = { it.id }) { task ->
@@ -217,6 +232,8 @@ fun DownloadsScreen(container: AppContainer) {
                             container = container,
                             onCancel = { vm.cancel(task) },
                             onRetry = { vm.retry(task) },
+                            onPause = { vm.pause(task) },
+                            onResume = { vm.resume(task) },
                             onOpen = { uri ->
                                 runCatching {
                                     context.startActivity(
@@ -247,47 +264,69 @@ private fun TaskCard(
     container: AppContainer,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
     val locale = LocalContext.current.resources.configuration.locales[0]
     val cal = container.settings.calendarType
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth().testTag("download-task-${task.id}")) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(task.title, style = MaterialTheme.typography.titleSmall)
+                    Text(task.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         DateTimeFormat.format(task.createdAt, cal, locale),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    statusLabel(task.state),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = when (task.state) {
-                        "DONE" -> MaterialTheme.colorScheme.primary
-                        "FAILED" -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
+                Surface(shape = RoundedCornerShape(12.dp), color = if (task.state == "FAILED")
+                    MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer) {
+                    Text(statusLabel(task.state), Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall)
+                }
             }
 
-            if (task.state == "RUNNING" || task.state == "QUEUED") {
-                LinearProgressIndicator(
-                    progress = { task.progress / 100f },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    stringResource(R.string.downloads_progress, task.progress),
-                    style = MaterialTheme.typography.labelSmall,
-                )
+            if (task.state in setOf("RUNNING", "QUEUED", "PAUSED")) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${task.progress}%", style = MaterialTheme.typography.titleMedium)
+                    Text("${task.doneItems} / ${task.totalItems}", style = MaterialTheme.typography.labelMedium)
+                }
+                LinearProgressIndicator(progress = { task.progress / 100f }, modifier = Modifier.fillMaxWidth())
             }
+            val context = LocalContext.current
+            fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes)
+            if (task.state == "RUNNING") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DownloadStat(stringResource(R.string.downloads_stat_speed),
+                        if (task.bytesPerSecond > 0) stringResource(R.string.downloads_rate_value, size(task.bytesPerSecond))
+                        else "—", Modifier.weight(1f))
+                    DownloadStat(stringResource(if (task.kind == "EXTERNAL") R.string.downloads_stat_stage_eta else R.string.downloads_stat_eta),
+                        if (task.etaSeconds >= 0) android.text.format.DateUtils.formatElapsedTime(task.etaSeconds)
+                        else "—", Modifier.weight(1f))
+                }
+            }
+            if (task.state == "DONE") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DownloadStat(stringResource(R.string.downloads_stat_duration),
+                        if (task.activeMillis > 0) android.text.format.DateUtils.formatElapsedTime((task.activeMillis / 1000).coerceAtLeast(1))
+                        else "—", Modifier.weight(1f).testTag("download-duration-${task.id}"))
+                    DownloadStat(stringResource(R.string.downloads_stat_average),
+                        if (task.averageBytesPerSecond > 0) stringResource(R.string.downloads_rate_value, size(task.averageBytesPerSecond))
+                        else "—", Modifier.weight(1f).testTag("download-average-${task.id}"))
+                }
+            }
+            if (task.transferredBytes > 0 || task.state in setOf("RUNNING", "PAUSED")) Text(
+                size(task.transferredBytes) + if (task.transferTotalBytes >= task.transferredBytes && task.transferTotalBytes > 0)
+                    " / ${size(task.transferTotalBytes)}" else if (task.state in setOf("RUNNING", "PAUSED")) " / —" else "",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             if (task.state == "FAILED") {
                 val key = task.errorKey ?: "error_generic"
                 val msgRes = when (key) {
                     "quality_fallback" -> R.string.quality_fallback
+                    "err_external_access_blocked" -> R.string.external_access_error
                     "err_private" -> R.string.err_private
                     "err_deleted" -> R.string.err_deleted
                     "err_not_found" -> R.string.err_not_found
@@ -306,8 +345,13 @@ private fun TaskCard(
 
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 when (task.state) {
-                    "QUEUED", "RUNNING" -> TextButton(onClick = onCancel) {
-                        Text(stringResource(R.string.downloads_cancel))
+                    "QUEUED", "RUNNING" -> {
+                        TextButton(onClick = onPause) { Text(stringResource(R.string.downloads_pause)) }
+                        TextButton(onClick = onCancel) { Text(stringResource(R.string.downloads_cancel)) }
+                    }
+                    "PAUSED" -> {
+                        TextButton(onClick = onResume) { Text(stringResource(R.string.downloads_resume)) }
+                        TextButton(onClick = onCancel) { Text(stringResource(R.string.downloads_cancel)) }
                     }
                     "FAILED", "CANCELED" -> TextButton(onClick = onRetry) {
                         Icon(Icons.Default.Refresh, contentDescription = null, Modifier.width(18.dp))
@@ -323,6 +367,17 @@ private fun TaskCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DownloadStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.titleSmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.ContentOrLtr), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -1,6 +1,18 @@
 package com.aumakua.app.ui.nav
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import com.aumakua.app.ui.theme.LocalLiquidGlass
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Download
@@ -17,8 +29,24 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import com.aumakua.app.ui.theme.GlassBackdrop
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -33,6 +61,7 @@ import com.aumakua.app.R
 import com.aumakua.app.core.SettingsRepository
 import com.aumakua.app.di.AppContainer
 import com.aumakua.app.ui.archive.ArchiveScreen
+import com.aumakua.app.ui.browser.BrowserScreen
 import com.aumakua.app.ui.downloads.DownloadsScreen
 import com.aumakua.app.ui.home.HomeScreen
 import com.aumakua.app.ui.login.LoginScreen
@@ -41,17 +70,15 @@ import com.aumakua.app.ui.monitor.MonitorScreen
 import com.aumakua.app.ui.monitor.ScheduleEditScreen
 import com.aumakua.app.ui.preview.PreviewScreen
 import com.aumakua.app.ui.settings.SettingsScreen
-import java.net.URLDecoder
-import java.net.URLEncoder
 
-private data class Tab(
+internal data class Tab(
     val route: String,
     val labelRes: Int,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 )
 
-private val tabs = listOf(
+internal val tabs = listOf(
     Tab("home", R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home),
     Tab("downloads", R.string.nav_downloads, Icons.Filled.Download, Icons.Outlined.Download),
     Tab("monitor", R.string.nav_monitor, Icons.Filled.Visibility, Icons.Outlined.Visibility),
@@ -71,7 +98,7 @@ object Routes {
     const val SCHEDULE_EDIT = "schedule/{scheduleId}"
 
     fun preview(url: String): String =
-        "preview/" + URLEncoder.encode(url, "UTF-8")
+        "preview/" + android.net.Uri.encode(url)
 
     fun monitorDetail(pageId: Long): String = "monitor/$pageId"
 
@@ -87,66 +114,117 @@ fun AumakuaAppUi(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-
-    Scaffold(
-        bottomBar = {
-            if (tabs.any { it.route == currentRoute }) {
-                NavigationBar {
-                    tabs.forEach { tab ->
-                        val selected = currentRoute == tab.route
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = {
-                                Icon(
-                                    if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = stringResource(tab.labelRes),
-                                )
-                            },
-                            label = { Text(stringResource(tab.labelRes)) },
-                        )
-                    }
+    LaunchedEffect(navController) {
+        com.aumakua.app.SharedLinkHolder.link.collect { url ->
+            if (url != null) {
+                com.aumakua.app.SharedLinkHolder.link.value = null
+                val profile = com.aumakua.app.engine.LinkParser.profileUsername(url)
+                navController.navigate(if (profile != null) "profile/$profile" else Routes.preview(url)) {
+                    launchSingleTop = true
                 }
             }
-        },
-    ) { padding ->
+        }
+    }
+
+    fun search(input: String) {
+        val profile = com.aumakua.app.engine.LinkParser.profileUsername(input.trim())
+        val destination = if (profile != null) "profile/$profile" else Routes.preview(input.trim())
+        navController.navigate(destination) { launchSingleTop = true }
+    }
+
+    fun selectRoot(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { inclusive = route == Routes.HOME }
+            launchSingleTop = true
+            // Never restore a nested preview/download stack as the Home destination.
+            restoreState = false
+        }
+    }
+
+    LaunchedEffect(startRoute) {
+        if (startRoute != Routes.HOME && tabs.any { it.route == startRoute }) selectRoot(startRoute)
+    }
+
+    val backdrop = rememberGraphicsLayer()
+    var sourceOrigin by remember { mutableStateOf(Offset.Zero) }
+    val glass = LocalLiquidGlass.current && android.os.Build.VERSION.SDK_INT >= 31 && tabs.any { it.route == currentRoute }
+    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+        com.aumakua.app.ui.components.PageReloadHost(backStackEntry?.id) {
         NavHost(
             navController = navController,
-            startDestination = startRoute,
-            modifier = Modifier.padding(padding),
+            startDestination = Routes.HOME,
+            modifier = Modifier.fillMaxSize()
+                .onGloballyPositioned { sourceOrigin = it.positionInRoot() }
+                .drawWithContent {
+                    if (glass) {
+                        backdrop.record { this@drawWithContent.drawContent() }
+                        drawLayer(backdrop)
+                    } else drawContent()
+                },
         ) {
             composable(Routes.HOME) {
                 HomeScreen(
                     container = container,
-                    onPreview = { url -> navController.navigate(Routes.preview(url)) },
+                    onPreview = { url ->
+                        val profile = com.aumakua.app.engine.LinkParser.profileUsername(url)
+                        navController.navigate(if (profile != null) "profile/$profile" else Routes.preview(url))
+                    },
+                    onFavorites = { navController.navigate("favorites") { launchSingleTop = true } },
+                    onBatch = { navController.navigate("batch") },
+                    onMusicSearch = { query -> navController.navigate("music/" + android.net.Uri.encode(query)) },
+                    onCollections = { navController.navigate("collections") },
                     onOpenMonitor = { navController.navigate(Routes.MONITOR) },
                     onOpenArchive = { navController.navigate(Routes.ARCHIVE) },
                     onOpenDownloads = { navController.navigate(Routes.DOWNLOADS) },
                 )
             }
+            composable("music/{query}", arguments = listOf(navArgument("query") { type = NavType.StringType })) { entry ->
+                com.aumakua.app.ui.music.MusicSearchScreen(container, entry.arguments?.getString("query").orEmpty(),
+                    onBack = { navController.popBackStack() },
+                    onDownloads = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } })
+            }
             composable(
                 route = Routes.PREVIEW,
                 arguments = listOf(navArgument("url") { type = NavType.StringType }),
             ) { entry ->
-                val raw = URLDecoder.decode(entry.arguments?.getString("url") ?: "", "UTF-8")
-                PreviewScreen(
+                // Navigation already decodes the path argument once. Decoding again
+                // corrupts literal + / % escapes and can throw on shared URLs.
+                val raw = entry.arguments?.getString("url").orEmpty()
+                if (com.aumakua.app.engine.ServiceLinks.parse(raw) != null) {
+                    com.aumakua.app.ui.preview.ExternalPreviewScreen(container, raw,
+                        onBack = { navController.popBackStack() }, onDownloads = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } }, onSearch = ::search)
+                } else PreviewScreen(
                     container = container,
                     url = raw,
+                    onBack = { navController.popBackStack() },
                     onOpenLogin = { navController.navigate(Routes.LOGIN) },
                     onOpenMonitorPrefilled = { username ->
-                        MonitorPrefilledHolder.username.value = username
-                        navController.navigate(Routes.MONITOR)
+                        navController.navigate("profile/$username")
                     },
-                    onDownloadStarted = { navController.navigate(Routes.DOWNLOADS) },
+                    onDownloadStarted = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } }, onSearch = ::search,
                 )
+            }
+            composable("profile/{username}", arguments = listOf(navArgument("username") { type = NavType.StringType })) { entry ->
+                BrowserScreen(container, entry.arguments?.getString("username"),
+                    onBack = { navController.popBackStack() },
+                    onLogin = { navController.navigate(Routes.LOGIN) },
+                    onPreview = ::search,
+                    onMonitor = { MonitorPrefilledHolder.username.value = it; navController.navigate(Routes.MONITOR) },
+                    onDownloads = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } })
+            }
+            composable("favorites") {
+                com.aumakua.app.ui.browser.FavoritesScreen(container, { navController.popBackStack() }, ::search)
+            }
+            composable("batch") {
+                com.aumakua.app.ui.batch.BatchScreen(container, onBack = { navController.popBackStack() },
+                    onQueued = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } }, onOpenProfile = ::search)
+            }
+            composable("collections") {
+                BrowserScreen(container, null, onBack = { navController.popBackStack() },
+                    onLogin = { navController.navigate(Routes.LOGIN) },
+                    onPreview = ::search,
+                    onMonitor = { MonitorPrefilledHolder.username.value = it; navController.navigate(Routes.MONITOR) },
+                    onDownloads = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } })
             }
             composable(Routes.DOWNLOADS) {
                 DownloadsScreen(container = container)
@@ -156,6 +234,8 @@ fun AumakuaAppUi(
                     container = container,
                     onOpenPage = { id -> navController.navigate(Routes.monitorDetail(id)) },
                     onEditSchedule = { id -> navController.navigate(Routes.scheduleEdit(id)) },
+                    onOpenLogin = { navController.navigate(Routes.LOGIN) },
+                    onPreview = ::search,
                 )
             }
             composable(
@@ -167,7 +247,7 @@ fun AumakuaAppUi(
                     pageId = entry.arguments?.getLong("pageId") ?: -1L,
                     onBack = { navController.popBackStack() },
                     onOpenLogin = { navController.navigate(Routes.LOGIN) },
-                    onDownloadStarted = { navController.navigate(Routes.DOWNLOADS) },
+                    onDownloadStarted = { navController.navigate(Routes.DOWNLOADS) { launchSingleTop = true } },
                 )
             }
             composable(
@@ -181,7 +261,7 @@ fun AumakuaAppUi(
                 )
             }
             composable(Routes.ARCHIVE) {
-                ArchiveScreen(container = container)
+                ArchiveScreen(container = container, onOpenProfile = ::search)
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
@@ -197,7 +277,19 @@ fun AumakuaAppUi(
                 )
             }
         }
+        }
+        if (tabs.any { it.route == currentRoute }) {
+            MusicNavigation(tabs, currentRoute, backdrop, sourceOrigin,
+                modifier = Modifier.align(Alignment.BottomCenter)) { tab ->
+                selectRoot(tab.route)
+            }
+        }
     }
+    // Register after NavHost so root Back policy takes priority over its saved stack.
+    BackHandler(enabled = currentRoute != Routes.HOME && tabs.any { it.route == currentRoute }) {
+        if (!navController.popBackStack()) selectRoot(Routes.HOME)
+    }
+
 }
 
 /** One-shot prefilled username for the Monitor "add page" flow. */

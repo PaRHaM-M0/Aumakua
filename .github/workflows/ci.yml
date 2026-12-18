@@ -6,13 +6,116 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      inspect_device_run:
+        description: "Optional existing run ID for device XML inspection (use with inspect_beta31_artifacts)"
+        type: string
+        default: ""
+      inspect_beta31_artifacts:
+        description: "Summarize exact beta31 live-device XML results without rerunning network probes"
+        type: boolean
+        default: false
+      investigate_youtube_client:
+        description: "One credential-free supported Android VR client transfer/track probe of the reported Short"
+        type: boolean
+        default: false
+      investigate_external_links:
+        description: "Inspect exact user-reported Pinterest board and YouTube Short without credentials"
+        type: boolean
+        default: false
+      investigate_profile_posts:
+        description: "Credential-free normal Chromium public posts and downloaded-cover inspection"
+        type: boolean
+        default: false
+      inspect_device_repeat:
+        description: "Inspect the fixed beta29 repeated device-runner failure without network probes"
+        type: boolean
+        default: false
+      diagnostic_only:
+        description: "Only inspect fixed Pinterest board/section counts and cursors; no APK build or media downloads"
+        type: boolean
+        default: false
+      investigate_reported_profile:
+        description: "Inspect the newly reported nazanin public profile/story/highlight schemas"
+        type: boolean
+        default: false
+      investigate_instagram:
+        description: "Inspect only the newly reported public Instagram URLs, without account credentials"
+        type: boolean
+        default: false
+      investigate_anonymous:
+        description: "Credential-free checks of anonymous story OSS service dependencies and official login HTML"
+        type: boolean
+        default: false
+      investigate_exact_targets:
+        description: "Source-reviewed alternate public provider checks for exact reported media"
+        type: boolean
+        default: false
+      investigate_public_collections:
+        description: "Inspect source-reviewed public highlight and exact-story services"
+        type: boolean
+        default: false
+      investigate_anonymous_highlight:
+        description: "Validate a source-reviewed public anonymous highlight service"
+        type: boolean
+        default: false
+      investigate_anonymous_socket:
+        description: "Only validate the source-reviewed public anonymous Socket.IO story service"
+        type: boolean
+        default: false
+      live_login_form:
+        description: "Require visible official login controls in the actual Android production WebView; no credentials"
+        type: boolean
+        default: false
+      live_profile_posts:
+        description: "Require real public profile posts and actual downloaded/decoded covers"
+        type: boolean
+        default: false
+      live_reported:
+        description: "Validate newly reported nazanin listings, exact story and shared highlight on Android"
+        type: boolean
+        default: false
+      live_anonymous:
+        description: "Require an actual anonymous public story MP4 transfer decoded by Android MediaExtractor"
+        type: boolean
+        default: false
+      live_public:
+        description: "Also probe real anonymous Instagram access (may fail due to genuine upstream denial)"
+        type: boolean
+        default: false
+
+      live_external:
+        description: "Probe public Pinterest and YouTube examples with actual media transfer (network-dependent)"
+        type: boolean
+        default: false
+      live_music:
+        description: "Run real SoundCloud full-track and Deezer short-preview acceptance; skips YouTube/Pinterest probes"
+        type: boolean
+        default: false
+      live_youtube:
+        description: "Run the two public YouTube transfer/refusal tests only; skips Pinterest probes"
+        type: boolean
+        default: false
+      live_pinterest_enumeration:
+        description: "Run only the five-section and mixed-board Pinterest listing/cursor probes; no transfer or ZIP"
+        type: boolean
+        default: false
+      live_pinterest_transfer:
+        description: "Transfer and decode all items from the board fully enumerated in step 3; no ZIP"
+        type: boolean
+        default: false
+      live_pinterest_archive:
+        description: "Run only mixed-board full/short identity, complete transfer/decode, ZIP and readback equivalence checks"
+        type: boolean
+        default: false
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.diagnostic_only && 'diagnostics' || 'build' }}
   cancel-in-progress: true
 
 jobs:
   test-and-build:
+    if: ${{ !inputs.diagnostic_only }}
     name: Unit tests + debug APK
     runs-on: ubuntu-latest
     steps:
@@ -25,18 +128,38 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Prepare hash-locked media engine
+        run: |
+          python3 tools/prepare_media_engine.py
+          python3 tools/prepare_js_runtime.py
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Unit tests
         run: |
           set -o pipefail
-          ./gradlew testDebugUnitTest --stacktrace 2>&1 | tee gradle-test.log
+          bash tools/gradle_ci.sh gradle-test.log testDebugUnitTest -PisolatedTrial=true --stacktrace
 
       - name: Build debug APK
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --stacktrace 2>&1 | tee gradle-build.log
+          bash tools/gradle_ci.sh gradle-build.log assembleDebug -PisolatedTrial=true -PtargetAbi=arm64-v8a --stacktrace
+
+      - name: Audit packaged native components
+        run: |
+          python3 tools/audit_native.py app/build/outputs/apk/debug/app-debug.apk
+          python3 tools/verify_js_runtime.py app/build/outputs/apk/debug/app-debug.apk
+          python3 - <<'PYABI'
+          import zipfile
+          from pathlib import Path
+          apk = Path('app/build/outputs/apk/debug/app-debug.apk')
+          with zipfile.ZipFile(apk) as z:
+              abis = {n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')}
+          assert abis == {'arm64-v8a'}, abis
+          print(f'::notice title=ARM64 test APK::{apk.stat().st_size} bytes; {apk.stat().st_size / 1_000_000:.2f} MB; native ABIs={sorted(abis)}')
+          PYABI
+          python3 tools/apk_identity.py app/build/outputs/apk/debug/app-debug.apk
 
       - name: Surface errors as annotations
         if: failure()
@@ -49,7 +172,10 @@ jobs:
               if p.exists():
                   out += p.read_text(errors="replace").splitlines()
           pat = re.compile(r"^e: |FAILED$|FAILED\b|What went wrong|Execution failed|expected:|AssertionError|ComparisonFailure|^\s+(org\.junit|java\.lang|kotlin\.|at com\.aumakua)")
-          errs = [l for l in out if pat.search(l)]
+          # Keep the surrounding cause (dependency/SDK resolution errors do not start with e:).
+          indices = {j for i, line in enumerate(out) if pat.search(line)
+                     for j in range(max(0, i - 2), min(len(out), i + 10))}
+          errs = [out[j] for j in sorted(indices)]
           if not errs:
               errs = out[-60:]
           errs = [l[:240] for l in errs[:120]]
@@ -75,12 +201,246 @@ jobs:
             app/build/reports/tests/testDebugUnitTest
             gradle-test.log
             gradle-build.log
+            app/build/reports/native-audit.json
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Name downloadable APK by version
+        run: |
+          version=$(sed -n 's/^VERSION_NAME=//p' gradle.properties)
+          mkdir -p phone-apk
+          cp app/build/outputs/apk/debug/app-debug.apk "phone-apk/Aumakua-${version}-arm64-v8a.apk"
+          echo "PHONE_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Aumakua-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: Aumakua-${{ env.PHONE_VERSION }}-arm64-v8a-apk
+          path: phone-apk/*.apk
           retention-days: 14
+
+      # Build the two device APKs once. Device jobs install these exact bytes and
+      # never resolve Maven dependencies while the emulator is running.
+      - name: Build instrumented x86_64 APKs
+        run: |
+          set +e
+          ./gradlew assembleDebug assembleDebugAndroidTest -PisolatedTrial=true -PtargetAbi=x86_64 --stacktrace --console=plain > instrumented-build.log 2>&1
+          result=$?
+          set -e
+          if [ "$result" -ne 0 ]; then
+            python3 tools/gradle_build_report.py instrumented-build.log
+            exit "$result"
+          fi
+          python3 tools/verify_js_runtime.py app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload device APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-test-apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  device-smoke:
+    name: Device smoke (API ${{ matrix.api }})
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 33]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/download-artifact@v4
+        with:
+          name: device-test-apks
+          path: device-apks
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run prebuilt device regression tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: LIVE_PROFILE_POSTS=${{ github.event_name == 'workflow_dispatch' && inputs.live_profile_posts && 'true' || 'false' }} LIVE_REPORTED=${{ github.event_name == 'workflow_dispatch' && inputs.live_reported && 'true' || 'false' }} LIVE_LOGIN_FORM=${{ github.event_name == 'workflow_dispatch' && inputs.live_login_form && 'true' || 'false' }} ISOLATED_TRIAL=true PREBUILT_APKS=device-apks LIVE_ANONYMOUS=${{ github.event_name == 'workflow_dispatch' && inputs.live_anonymous && 'true' || 'false' }} LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} LIVE_MUSIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_music && 'true' || 'false' }} LIVE_YOUTUBE=${{ github.event_name == 'workflow_dispatch' && inputs.live_youtube && 'true' || 'false' }} LIVE_PINTEREST_ENUMERATION=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_enumeration && 'true' || 'false' }} LIVE_PINTEREST_TRANSFER=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_transfer && 'true' || 'false' }} LIVE_PINTEREST_ARCHIVE=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_archive && 'true' || 'false' }} bash tools/device_smoke.sh
+      # GitHub caps notices per step and truncates each message at 4096 characters.
+      - name: Dark visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py DARK
+      - name: Light visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py LIGHT
+      - name: Settings visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py LIGHT settings
+      - name: Batch visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py LIGHT batch
+      - name: Measured storage evidence
+        if: always()
+        run: python3 tools/report_storage.py
+      - name: Downloads visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py LIGHT downloads
+      - name: Compact avatar visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py LIGHT avatar
+      - name: Media action row visual evidence
+        if: always() && matrix.api == 33
+        run: python3 tools/report_visual.py LIGHT media-actions
+      - name: Upload device test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-smoke-api-${{ matrix.api }}
+          path: |
+            device-smoke/
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+
+  public-diagnostics:
+    if: ${{ inputs.diagnostic_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: ${{ inputs.inspect_device_repeat }}
+        with:
+          name: device-smoke-api-29
+          run-id: 49429098678
+          github-token: ${{ github.token }}
+          path: previous-device
+      - uses: actions/download-artifact@v4
+        if: ${{ inputs.inspect_beta31_artifacts }}
+        with:
+          pattern: device-smoke-api-*
+          run-id: ${{ inputs.inspect_device_run || '49449476600' }}
+          github-token: ${{ github.token }}
+          path: beta31-device
+      - name: Summarize beta31 exact acceptance cases
+        if: ${{ inputs.inspect_beta31_artifacts }}
+        run: |
+          python3 - <<'PYBETA31'
+          import json, re
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for path in Path('beta31-device').rglob('TEST-*.xml'):
+              root = ET.parse(path).getroot()
+              print('::notice title=Beta31 device suite::' + json.dumps({'file':str(path),'tests':root.get('tests'),'failures':root.get('failures'),'errors':root.get('errors'),'skipped':root.get('skipped')}))
+              cases = []
+              for case in root.iter('testcase'):
+                  name = case.get('classname','').split('.')[-1]
+                  if name not in ('PublicProfilePostsLiveTest','ProfileInitialPostsTest','ExternalMediaGridTest','LiveExternalSamplesTest','BundledJavaScriptRuntimeTest') and case.find('failure') is None and case.find('error') is None: continue
+                  failure = case.find('failure')
+                  if failure is None: failure = case.find('error')
+                  message = (failure.text or failure.get('message') or '').splitlines()[0][:500] if failure is not None else ''
+                  message = re.sub(r'https?://\S+', '[URL]', message)
+                  cases.append({'class':name,'case':case.get('name'),'skipped':case.find('skipped') is not None,'failed':failure is not None,'reason':message})
+              print('::notice title=Beta31 exact cases::' + json.dumps({'suite':path.parts[1],'cases':cases}))
+          for path in Path('beta31-device').rglob('instrumentation.log'):
+              allowed = [line.strip()[:500] for line in path.read_text(errors='replace').splitlines()
+                         if any(token in line for token in ('All seven observed pins', 'Story pin ', 'RSS output is not an image', 'Blue board must', 'Every Blue board attachment', 'No repeated image bytes'))]
+              if allowed: print('::notice title=Beta31 image-board assertion::'+json.dumps({'suite':path.parts[1],'assertions':allowed[:4]}))
+              text = path.read_text(errors='replace')
+              for marker in ('Error in serverWaitQueuesInstagramWorkWithoutTouchingItsStagedFiles', 'Error in installedQuickJsExecutesModernJavaScript'):
+                  offset = text.find(marker)
+                  if offset >= 0:
+                      excerpt = re.sub(r'https?://\S+', '[URL]', text[offset:offset + 2400])
+                      print('::notice title=Offline device failure::'+json.dumps({'suite':path.parts[1],'detail':excerpt}))
+          PYBETA31
+      - name: Inspect bounded repeat progress
+        if: ${{ inputs.inspect_device_repeat }}
+        run: |
+          python3 - <<'PYREPEAT'
+          import re, json
+          from pathlib import Path
+          for path in Path('previous-device').rglob('*.log'):
+              if path.name not in ('critical-1.log', 'critical-2.log'): continue
+              lines = [s for s in path.read_text(errors='replace').splitlines() if re.fullmatch(r'INSTRUMENTATION_(?:STATUS: (?:class|test|current|numtests)=[A-Za-z0-9_.$ -]+|STATUS_CODE: -?[0-9]+|CODE: -?[0-9]+)', s)]
+              print('::notice title=Repeat progress::' + json.dumps({'file':path.name,'tail':lines[-20:]}))
+          for path in Path('previous-device').rglob('logcat.txt'):
+              text = path.read_text(errors='replace')
+              print('::notice title=Repeat crash signals::' + json.dumps({'fatal':text.count('FATAL EXCEPTION'),'anr':text.count('ANR in'),'webview_renderers':text.count('Renderer process')}))
+              frames = [s[s.index('at '):] for s in text.splitlines() if 'AndroidRuntime' in s and re.search(r'at (?:com\.aumakua|android\.webkit|org\.chromium)', s)]
+              print('::notice title=Repeat app frames::' + json.dumps(frames[-12:]))
+          PYREPEAT
+      - name: Install media validator for anonymous service diagnostics
+        if: ${{ inputs.investigate_youtube_client || inputs.investigate_anonymous || inputs.investigate_anonymous_socket || inputs.investigate_anonymous_highlight || inputs.investigate_exact_targets }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          ffprobe -version | head -1
+      - name: Prepare normal browser profile probe
+        if: ${{ inputs.investigate_profile_posts }}
+        run: python3 -m pip install -q 'selenium>=4.27,<5' 'pillow>=11,<13'
+      - name: Inspect fixed public regression schema
+        if: ${{ !inputs.inspect_device_repeat && !inputs.inspect_beta31_artifacts }}
+        run: |
+          set -o pipefail
+          if [ "${{ inputs.investigate_youtube_client }}" = "true" ]; then
+            python3 -m pip install -q 'yt-dlp==2026.12.12' 'selenium>=4.27,<5'
+            python3 tools/youtube_supported_client_probe.py | tee endpoint-schema.log
+            python3 tools/youtube_browser_public_probe.py | tee -a endpoint-schema.log
+          elif [ "${{ inputs.investigate_external_links }}" = "true" ]; then
+            python3 -m pip install -q 'yt-dlp==2026.12.12' 'pillow>=11,<13'
+            python3 tools/phone_feedback_probe.py | tee endpoint-schema.log
+            python3 tools/reported_external_links_probe.py | tee -a endpoint-schema.log
+          elif [ "${{ inputs.investigate_profile_posts }}" = "true" ]; then
+            python3 tools/profile_posts_browser_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_reported_profile }}" = "true" ]; then
+            python3 tools/collection_matrix_probe.py | tee endpoint-schema.log
+            python3 tools/public_feed_contract_probe.py | tee -a endpoint-schema.log
+          elif [ "${{ inputs.investigate_exact_targets }}" = "true" ]; then
+            python3 tools/exact_targets_probe.py | tee endpoint-schema.log
+            python3 tools/exact_story_link_probe.py | tee -a endpoint-schema.log
+            python3 tools/exact_story_saveig_probe.py | tee -a endpoint-schema.log
+            python3 tools/current_profile_contract_probe.py | tee -a endpoint-schema.log
+            python3 tools/exact_story_supersave_probe.py | tee -a endpoint-schema.log
+            python3 tools/exact_story_indown_probe.py | tee -a endpoint-schema.log
+            python3 tools/exact_story_highlight_archive_probe.py | tee -a endpoint-schema.log
+          elif [ "${{ inputs.investigate_public_collections }}" = "true" ]; then
+            python3 tools/public_collections_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_anonymous_highlight }}" = "true" ]; then
+            python3 tools/anonymous_highlight_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_anonymous_socket }}" = "true" ]; then
+            python3 tools/anonymous_story_socket_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_anonymous }}" = "true" ]; then
+            python3 tools/anonymous_story_probe.py | tee endpoint-schema.log
+            python3 -m pip install -q 'selenium>=4.27,<5'
+            python3 tools/anonymous_story_browser_probe.py | tee -a endpoint-schema.log
+            python3 tools/anonymous_story_socket_probe.py | tee -a endpoint-schema.log
+          elif [ "${{ inputs.investigate_instagram }}" = "true" ]; then
+            python3 tools/instagram_phone_probe.py | tee endpoint-schema.log
+          else
+            python3 tools/phone_feedback_probe.py | tee endpoint-schema.log
+          fi
+          python3 - <<'PYDIAG'
+          from pathlib import Path
+          text = Path('endpoint-schema.log').read_text()
+          import json
+          for row in text.splitlines():
+              try: label = json.loads(row).get('sample', 'schema')
+              except ValueError: label = 'schema'
+              for i, start in enumerate(range(0, len(row), 3200)):
+                  chunk = row[start:start + 3200].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+                  print(f'::notice title=Public endpoint {label} {i}::' + chunk)
+          PYDIAG
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.inspect_device_repeat && !inputs.inspect_beta31_artifacts }}
+        with:
+          name: public-endpoint-schema
+          path: endpoint-schema.log
+          retention-days: 7

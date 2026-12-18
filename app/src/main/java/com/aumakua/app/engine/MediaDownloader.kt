@@ -37,12 +37,13 @@ class MediaDownloader(private val context: Context) {
         itemCount: Int = 1,
         cancelled: () -> Boolean = { false },
         progress: ProgressListener? = null,
+        ownerUsername: String? = null,
     ): Uri {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, sanitize(displayName))
             put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, RELATIVE_PATH)
+            put(MediaStore.Downloads.RELATIVE_PATH, StoragePaths.relative(ownerUsername))
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
@@ -68,7 +69,7 @@ class MediaDownloader(private val context: Context) {
                 mapOf(
                     "User-Agent" to Http.WEB_USER_AGENT,
                     "Accept" to "*/*",
-                    "Referer" to "https://www.instagram.com/",
+                    "Referer" to AnonymousStories.referer(url),
                 ),
             ).use { resp ->
                 if (!resp.isSuccessful) {
@@ -118,12 +119,12 @@ class MediaDownloader(private val context: Context) {
     }
 
     /** Inserts an empty pending entry and returns an OutputStream for ZIP writing. */
-    fun openOutput(displayName: String, mime: String): Pair<Uri, OutputStream> {
+    fun openOutput(displayName: String, mime: String, ownerUsername: String? = null): Pair<Uri, OutputStream> {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, sanitize(displayName))
             put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, RELATIVE_PATH)
+            put(MediaStore.Downloads.RELATIVE_PATH, if (ownerUsername == null) RELATIVE_PATH else StoragePaths.relative(ownerUsername))
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
@@ -145,10 +146,20 @@ class MediaDownloader(private val context: Context) {
     }
 
     fun mimeFor(name: String): String = when {
+        name.endsWith(".mp3", true) -> "audio/mpeg"
+        name.endsWith(".flac", true) -> "audio/flac"
+        name.endsWith(".wav", true) -> "audio/wav"
+        name.endsWith(".m4a", true) -> "audio/mp4"
+        name.endsWith(".opus", true) || name.endsWith(".ogg", true) -> "audio/ogg"
+        name.endsWith(".aac", true) -> "audio/aac"
+        name.endsWith(".aiff", true) || name.endsWith(".aif", true) -> "audio/aiff"
+
         name.endsWith(".jpg", true) || name.endsWith(".jpeg", true) -> "image/jpeg"
         name.endsWith(".png", true) -> "image/png"
         name.endsWith(".webp", true) -> "image/webp"
         name.endsWith(".mp4", true) -> "video/mp4"
+        name.endsWith(".mkv", true) -> "video/x-matroska"
+        name.endsWith(".webm", true) -> "video/webm"
         name.endsWith(".zip", true) -> "application/zip"
         name.endsWith(".csv", true) -> "text/csv"
         name.endsWith(".txt", true) -> "text/plain"

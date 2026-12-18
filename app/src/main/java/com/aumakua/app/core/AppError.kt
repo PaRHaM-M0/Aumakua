@@ -16,6 +16,8 @@ sealed class AppError(
     data object RateLimited : AppError("err_rate_limited")
     data object ExpiredStory : AppError("err_expired_story")
     data object Challenge : AppError("login_challenge")
+    data class PublicAccessBlocked(val stage: String) : AppError("err_public_access_blocked", stage)
+    data class ExternalAccessBlocked(val stage: String) : AppError("err_external_access_blocked", stage)
     data object Network : AppError("error_network")
     data class Unknown(val raw: String) : AppError("err_unknown", raw)
 
@@ -30,6 +32,7 @@ sealed class AppError(
         }
 
         fun fromThrowable(t: Throwable): AppError = when (t) {
+            is AppError -> t
             is java.io.IOException -> Network
             else -> Unknown(t::class.java.simpleName + ": " + (t.message ?: ""))
         }

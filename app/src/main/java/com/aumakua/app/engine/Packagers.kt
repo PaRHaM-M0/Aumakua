@@ -143,7 +143,13 @@ object Packagers {
     }
 
     fun captionFileName(index: Int, total: Int): String =
-        if (total <= 1) "caption.txt" else "caption_${index + 1}.txt"
+        "${index + 1}.txt"
+
+    /** One-based post number, with a slide sub-number for carousels. */
+    fun zipMediaFileName(postIndex: Int, itemIndex: Int, itemCount: Int, original: String): String {
+        val stem = if (itemCount > 1) "${postIndex + 1}_${itemIndex + 1}" else "${postIndex + 1}"
+        return "$stem.${original.substringAfterLast('.', "bin")}"
+    }
 
     // ------------------------------------------------------------------
     // manifest.json
@@ -206,32 +212,67 @@ object Packagers {
         files: List<List<String>>,
         fileNames: List<List<String>>,
         rootName: String,
+        exportNotes: String? = null,
+        checkActive: () -> Unit = {},
     ) {
+        require(posts.size == files.size && posts.size == fileNames.size)
+        // Deduplicate actual media bytes, not filenames or signed CDN addresses.
+        // Every manifest item still references the canonical entry, so no slide's
+        // provenance is lost when two sources contain identical content.
+        val canonical = mutableMapOf<String, String>()
+        val numberedNames = fileNames.mapIndexed { pi, names ->
+            require(names.size == files[pi].size)
+            names.mapIndexed { ii, name ->
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                java.io.File(files[pi][ii]).inputStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) { checkActive(); val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+                }
+                val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                canonical.getOrPut(hash) { zipMediaFileName(pi, ii, names.size, name) }
+            }
+        }
         ZipOutputStream(out.buffered()).use { zip ->
             // Media files
+            val written = mutableSetOf<String>()
             files.forEachIndexed { pi, paths ->
-                paths.forEachIndexed { fi, path ->
-                    val name = fileNames[pi][fi]
+                paths.forEachIndexed media@ { fi, path ->
+                    val name = numberedNames[pi][fi]
+                    if (!written.add(name)) return@media
                     zip.putNextEntry(ZipEntry("$rootName/$name"))
-                    java.io.File(path).inputStream().use { it.copyTo(zip) }
+                    java.io.File(path).inputStream().use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            checkActive()
+                            val size = input.read(buffer)
+                            if (size < 0) break
+                            zip.write(buffer, 0, size)
+                        }
+                    }
                     zip.closeEntry()
                 }
             }
             // Captions
             posts.forEachIndexed { i, p ->
-                if (p.caption.isNullOrBlank()) return@forEachIndexed
+                checkActive()
                 zip.putNextEntry(ZipEntry("$rootName/${captionFileName(i, posts.size)}"))
                 zip.write(captionText(p).toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
             // Manifests
+            checkActive()
             zip.putNextEntry(ZipEntry("$rootName/manifest.csv"))
-            zip.write(manifestCsv(posts, fileNames).toByteArray(Charsets.UTF_8))
+            zip.write(manifestCsv(posts, numberedNames).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
 
             zip.putNextEntry(ZipEntry("$rootName/manifest.json"))
-            zip.write(manifestJson(posts, fileNames).toByteArray(Charsets.UTF_8))
+            zip.write(manifestJson(posts, numberedNames).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
+            if (!exportNotes.isNullOrBlank()) {
+                zip.putNextEntry(ZipEntry("$rootName/export-notes.txt"))
+                zip.write(exportNotes.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
         }
     }
 

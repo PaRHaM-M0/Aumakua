@@ -1,324 +1,140 @@
 package com.aumakua.app.work
 
 import android.content.Context
-import android.net.Uri
 import androidx.work.CoroutineWorker
-import androidx.work.Data
 import androidx.work.WorkerParameters
 import com.aumakua.app.AumakuaApp
-import com.aumakua.app.R
 import com.aumakua.app.core.AppError
-import com.aumakua.app.core.LocaleHelper
 import com.aumakua.app.core.SettingsRepository
-import com.aumakua.app.engine.Packagers
-import com.aumakua.app.engine.PostInfo
-import com.aumakua.app.engine.QualitySelector
+import com.aumakua.app.engine.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.File
-import java.util.concurrent.CancellationException
+import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Executes one download task (single/group files or a ZIP) with progress,
- * cancellation, archiving and result notification.
- */
-class DownloadWorker(context: Context, params: WorkerParameters) :
-    CoroutineWorker(context, params) {
-
+/** Single owner per task. A pause cancels network/native work, not the durable payload or
+ * staged bytes. Superseded attempts must finish cleanup before a resumed attempt can run. */
+class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val container get() = (applicationContext as AumakuaApp).container
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val taskId = inputData.getLong(KEY_TASK_ID, -1)
+        locks.getOrPut(taskId) { Mutex() }.withLock { executeDownload(taskId) }
+    }
 
-    override suspend fun doWork(): Result {
-        val taskId = inputData.getLong(KEY_TASK_ID, -1L)
-        val postsJson = inputData.getString(KEY_POSTS) ?: return Result.failure()
-        val mode = inputData.getString(KEY_MODE) ?: MODE_FILES
-        val qualityName = inputData.getString(KEY_QUALITY)
-            ?: SettingsRepository.Quality.HIGHEST.name
-        val shouldNotify = inputData.getBoolean(KEY_NOTIFY, false)
-
-        val settings = container.settings
-        val localeCtx = LocaleHelper.wrap(applicationContext, settings.language)
-        val quality = runCatching {
-            SettingsRepository.Quality.valueOf(qualityName)
-        }.getOrDefault(SettingsRepository.Quality.HIGHEST)
-
-        val posts = try {
-            val arr = JSONArray(postsJson)
-            (0 until arr.length()).map { PostInfo.fromJson(arr.getJSONObject(it)) }
-        } catch (t: Throwable) {
-            return Result.failure()
-        }
-        if (posts.isEmpty()) return Result.failure()
-
+    private suspend fun executeDownload(taskId: Long): Result = coroutineScope {
         val dao = container.db.downloadDao()
-        val task = dao.getById(taskId)
-        if (task == null || task.state == "CANCELED") return Result.success()
-
-        dao.updateProgress(taskId, "RUNNING", 0, 0)
-        if (shouldNotify) {
-            NotificationHelper.notify(
-                localeCtx,
-                NotificationHelper.CHANNEL_DOWNLOADS,
-                taskId.toInt(),
-                task.title,
-                localeCtx.getString(R.string.status_running),
-                route = "downloads",
-            )
+        fun currentAttempt() = applicationContext.getSharedPreferences("download_attempts", Context.MODE_PRIVATE)
+            .getString(taskId.toString(), null)?.let { it == id.toString() } ?: true
+        if (!currentAttempt()) return@coroutineScope Result.success()
+        val task = dao.getById(taskId) ?: return@coroutineScope Result.success()
+        if (task.state in setOf("PAUSED", "CANCELED", "DONE")) return@coroutineScope Result.success()
+        val raw = inputData.getString(KEY_POSTS) ?: task.payload ?: return@coroutineScope Result.success()
+        val quality = runCatching { SettingsRepository.Quality.valueOf(inputData.getString(KEY_QUALITY).orEmpty()) }
+            .getOrDefault(SettingsRepository.Quality.HIGHEST)
+        val mode = inputData.getString(KEY_MODE) ?: task.mode
+        val attemptStarted = android.os.SystemClock.elapsedRealtime()
+        val activeCheckpoint = java.util.concurrent.atomic.AtomicLong(attemptStarted)
+        suspend fun recordActiveTime() {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val previous = activeCheckpoint.getAndUpdate { maxOf(it, now) }
+            if (now > previous) dao.addActiveTime(taskId, now - previous)
         }
-
-        val totalItems = posts.sumOf { it.items.size }
-        var doneItems = 0
-        var lastUpdate = 0L
-        val savedPaths = mutableMapOf<Int, MutableList<String>>() // postIndex → paths
-
-        fun reportProgress(overallFraction: Float) {
-            val overall = (overallFraction * 100).toInt().coerceIn(0, 100)
-            val now = System.currentTimeMillis()
-            if (now - lastUpdate > 400 || overall == 100) {
-                lastUpdate = now
-                runCatching {
-                    kotlinx.coroutines.runBlocking {
-                        dao.updateProgress(taskId, "RUNNING", overall, doneItems)
-                    }
-                }
-                if (shouldNotify) {
-                    val n = NotificationHelper.progressNotification(
-                        localeCtx,
-                        taskId.toInt(),
-                        task.title,
-                        localeCtx.getString(R.string.downloads_progress, overall),
-                        overall,
-                    )
-                    runCatching {
-                        androidx.core.app.NotificationManagerCompat.from(localeCtx)
-                            .notify(taskId.toInt(), n)
-                    }
-                }
+        val parent = currentCoroutineContext().job
+        val monitor = launch {
+            while (isActive) {
+                delay(300)
+                if (android.os.SystemClock.elapsedRealtime() - activeCheckpoint.get() >= 3000) recordActiveTime()
+                if (!currentAttempt() || dao.getById(taskId)?.state in setOf("PAUSED", "CANCELED"))
+                    parent.cancel(CancellationException("Paused, canceled or superseded"))
             }
         }
-
-        val cacheDir = File(applicationContext.cacheDir, "dl_$taskId")
         try {
-            val zipMode = mode == MODE_ZIP
-            if (zipMode) cacheDir.mkdirs()
-
-            var fallbackSeen = false
-            posts.forEachIndexed { pi, post ->
-                val pageName = post.ownerUsername.ifBlank { "post" }
-                val code = post.shortcode ?: post.mediaId?.takeLast(8) ?: "media"
-                post.items.forEachIndexed { ii, item ->
-                    if (isStopped) throw CancellationException("stopped")
-                    val url = if (item.isVideo) {
-                        val sel = QualitySelector.choose(item.videoVariants, quality)
-                        if (sel == null) {
-                            throw AppError.Unknown("no video rendition")
+            dao.updateProgress(taskId, "RUNNING", task.progress, task.doneItems)
+            val value = JSONTokener(DownloadPayloads.read(File(applicationContext.filesDir, "download_payloads"), raw)).nextValue()
+            val instagramWork = value is JSONArray || value is JSONObject &&
+                (value.has("profile_archive") || value.optJSONArray("bundle_posts")?.length()?.let { it > 0 } == true ||
+                    value.has("batch_url") && ServiceLinks.parse(value.getString("batch_url")) == null)
+            if (instagramWork && !container.publicAccountMode() && container.instagramGuestCooldown.remainingMillis() > 0) {
+                dao.updateProgress(taskId, "QUEUED", task.progress, task.doneItems)
+                return@coroutineScope Result.retry()
+            }
+            when {
+                value is JSONObject && value.has("bundle_posts") -> {
+                    val array = value.getJSONArray("bundle_posts")
+                    val posts = (0 until array.length()).map { PostInfo.fromJson(array.getJSONObject(it)) }
+                    InstagramTransfer.run(this@DownloadWorker, container, taskId, posts, MODE_ZIP, quality,
+                        ::currentAttempt, value.getJSONArray("bundle_external"))
+                }
+                value is JSONObject && value.has("profile_archive") ->
+                    ProfileArchiveTransfer.run(this@DownloadWorker, container, taskId,
+                        value.getString("profile_archive"), quality, ::currentAttempt, value.optBoolean("zip", true))
+                value is JSONObject && value.has("external_url") ->
+                    ExternalTransfer.run(this@DownloadWorker, container, taskId, value, ::currentAttempt)
+                value is JSONObject && value.has("batch_url") && ServiceLinks.parse(value.getString("batch_url")) != null ->
+                    ExternalTransfer.run(this@DownloadWorker, container, taskId,
+                        JSONObject().put("external_url", value.getString("batch_url")), ::currentAttempt)
+                else -> {
+                    var posts = if (value is JSONObject && value.has("batch_url")) {
+                        if (container.settings.publicRetryAfterAt > System.currentTimeMillis()) {
+                            dao.updateProgress(taskId, "QUEUED", task.progress, task.doneItems)
+                            return@coroutineScope Result.retry()
                         }
-                        if (sel.fallback) fallbackSeen = true
-                        sel.url
-                    } else {
-                        item.imageUrl ?: throw AppError.Unknown("no image url")
+                        BatchResolver.resolve(container, value.getString("batch_url"))
+                    } else (value as JSONArray).let { arr -> (0 until arr.length()).map { PostInfo.fromJson(arr.getJSONObject(it)) } }
+                    if (posts.isEmpty()) throw AppError.NotFound
+                    if (mode == MODE_FILES) {
+                        posts = DownloadLauncher.isolateFiles(container, taskId, posts, quality, inputData.getBoolean(KEY_NOTIFY, false))
+                        posts = posts.map { if (it.items.isEmpty()) container.sessionApi.resolveBrowserPost(it) else it }
+                        posts = DownloadLauncher.isolateFiles(container, taskId, posts, quality, inputData.getBoolean(KEY_NOTIFY, false))
                     }
-                    val fileName = Packagers.mediaFileName(
-                        page = pageName,
-                        code = code,
-                        index = item.index,
-                        isVideo = item.isVideo,
-                        url = url,
-                    )
-                    val listener = MediaDownloaderProgress { bytes, total ->
-                        val frac = if (total > 0) bytes.toFloat() / total else 0f
-                        reportProgress((doneItems + frac) / totalItems.toFloat())
-                    }
-                    if (zipMode) {
-                        val target = File(cacheDir, fileName)
-                        downloadToCache(url, target, listener)
-                        savedPaths.getOrPut(pi) { mutableListOf() }.add(target.absolutePath)
-                    } else {
-                        val uri = container.downloader.download(
-                            url = url,
-                            displayName = fileName,
-                            mime = Packagers.mimeForExtension(
-                                fileName.substringAfterLast('.', "bin"),
-                            ),
-                            itemIndex = doneItems + 1,
-                            itemCount = totalItems,
-                            cancelled = { isStopped },
-                            progress = { bytes, total, _, _ ->
-                                listener.onProgress(bytes, total)
-                            },
-                        )
-                        savedPaths.getOrPut(pi) { mutableListOf() }.add(uri.toString())
-                    }
-                    doneItems++
-                    reportProgress(doneItems / totalItems.toFloat())
+                    InstagramTransfer.run(this@DownloadWorker, container, taskId, posts, mode, quality, ::currentAttempt)
                 }
             }
-
-            var outputPath: String? = null
-            if (zipMode) {
-                val first = posts.first()
-                val root = Packagers.zipRootName(
-                    page = first.ownerUsername,
-                    id = first.shortcode ?: first.mediaId?.takeLast(10),
-                    epochMillis = System.currentTimeMillis(),
-                    calendar = settings.calendarType,
-                    locale = localeCtx.resources.configuration.locales[0],
-                )
-                val zipName = Packagers.zipFileName(root)
-                val (uri, out) = container.downloader.openOutput(zipName, "application/zip")
-                try {
-                    val fileNames = posts.mapIndexed { pi, post ->
-                        savedPaths[pi].orEmpty().map { File(it).name }
-                    }
-                    Packagers.writeZip(
-                        out = out,
-                        posts = posts,
-                        files = posts.indices.map { pi -> savedPaths[pi].orEmpty() },
-                        fileNames = fileNames,
-                        rootName = root,
-                    )
-                    out.close()
-                    container.downloader.commit(uri)
-                    outputPath = uri.toString()
-                } catch (t: Throwable) {
-                    runCatching { out.close() }
-                    container.downloader.discard(uri)
-                    throw t
-                }
-            } else {
-                outputPath = savedPaths.values.flatten().firstOrNull()
+            if (inputData.getBoolean(KEY_NOTIFY, false)) NotificationHelper.notify(applicationContext,
+                NotificationHelper.CHANNEL_DOWNLOADS, taskId.toInt(), task.title,
+                applicationContext.getString(com.aumakua.app.R.string.status_done), route = "downloads")
+            Result.success()
+        } catch (e: CancellationException) {
+            // WorkManager may stop us for constraints/process lifecycle. Keep staging and
+            // preserve PAUSED/CANCELED as set by the user; never turn pause into failure.
+            throw e
+        } catch (e: Exception) {
+            if ((transientConnectionFailure(e) || retryThrottled(e, runAttemptCount)) && currentAttempt() && dao.getById(taskId)?.state !in setOf("PAUSED", "CANCELED", "DONE")) {
+                // Keep durable payload/staging while waiting for a connection or a
+                // bounded throttling retry. Never retry login/challenge/verification here.
+                val latest = dao.getById(taskId) ?: task
+                dao.updateProgress(taskId, "QUEUED", latest.progress, latest.doneItems)
+                return@coroutineScope Result.retry()
             }
-
-            // Archive metadata for every post.
-            posts.forEachIndexed { pi, post ->
-                container.archiveRepo.archivePost(
-                    post = post,
-                    localPaths = savedPaths[pi].orEmpty(),
-                    autoMetadata = settings.autoMetadata,
-                )
+            if (currentAttempt() && dao.getById(taskId)?.state !in setOf("PAUSED", "CANCELED")) {
+                val error = AppError.fromThrowable(e)
+                if (error is AppError.RateLimited) container.settings.publicRetryAfterAt = System.currentTimeMillis() + 60_000
+                dao.finishActive(taskId, "FAILED", System.currentTimeMillis(), error.messageKey, error.detail, null)
             }
-
-            dao.updateFinished(
-                id = taskId,
-                state = "DONE",
-                now = System.currentTimeMillis(),
-                errorKey = if (fallbackSeen) "quality_fallback" else null,
-                errorDetail = null,
-                outputPath = outputPath,
-            )
-            if (shouldNotify) {
-                NotificationHelper.notify(
-                    localeCtx,
-                    NotificationHelper.CHANNEL_DOWNLOADS,
-                    taskId.toInt(),
-                    task.title,
-                    localeCtx.getString(
-                        R.string.notif_download_done_text,
-                        outputPath?.substringAfterLast('/') ?: task.title,
-                    ),
-                    route = "downloads",
-                )
-            }
-            return Result.success()
-        } catch (c: CancellationException) {
-            dao.updateFinished(
-                id = taskId,
-                state = "CANCELED",
-                now = System.currentTimeMillis(),
-                errorKey = null,
-                errorDetail = null,
-                outputPath = null,
-            )
-            cacheDir.deleteRecursively()
-            return Result.success()
-        } catch (e: AppError) {
-            fail(dao, taskId, task.title, e, shouldNotify, localeCtx)
-            cacheDir.deleteRecursively()
-            return Result.success()
-        } catch (t: Throwable) {
-            fail(
-                dao, taskId, task.title,
-                AppError.fromThrowable(t), shouldNotify, localeCtx,
-            )
-            cacheDir.deleteRecursively()
-            return Result.success()
+            Result.success() // a failed item must not poison a legacy WorkManager batch chain
         } finally {
-            cacheDir.deleteRecursively()
-        }
-    }
-
-    private fun fail(
-        dao: com.aumakua.app.data.db.DownloadDao,
-        taskId: Long,
-        title: String,
-        error: AppError,
-        shouldNotify: Boolean,
-        localeCtx: Context,
-    ) {
-        kotlinx.coroutines.runBlocking {
-            dao.updateFinished(
-                id = taskId,
-                state = "FAILED",
-                now = System.currentTimeMillis(),
-                errorKey = error.messageKey,
-                errorDetail = error.detail,
-                outputPath = null,
-            )
-        }
-        if (shouldNotify) {
-            NotificationHelper.notify(
-                localeCtx,
-                NotificationHelper.CHANNEL_DOWNLOADS,
-                taskId.toInt(),
-                title,
-                localeCtx.getString(
-                    R.string.notif_download_failed_text,
-                    title,
-                    localeCtx.getString(
-                        when (error.messageKey) {
-                            "err_private" -> R.string.err_private
-                            "err_deleted" -> R.string.err_deleted
-                            "err_not_found" -> R.string.err_not_found
-                            "err_login_required" -> R.string.err_login_required
-                            "err_rate_limited" -> R.string.err_rate_limited
-                            "error_network" -> R.string.error_network
-                            else -> R.string.error_generic
-                        },
-                    ),
-                ),
-                route = "downloads",
-            )
-        }
-    }
-
-    private fun downloadToCache(url: String, target: File, listener: MediaDownloaderProgress) {
-        okhttp3.Request.Builder().url(url)
-            .header("User-Agent", com.aumakua.app.engine.Http.WEB_USER_AGENT)
-            .header("Referer", "https://www.instagram.com/")
-            .get().build().let { com.aumakua.app.engine.Http.client.newCall(it).execute() }
-            .use { resp ->
-                if (!resp.isSuccessful) throw AppError.fromHttp(resp.code, null)
-                val body = resp.body ?: throw AppError.Unknown("empty body")
-                val total = body.contentLength()
-                target.outputStream().use { out ->
-                    val src = body.source()
-                    val buf = ByteArray(64 * 1024)
-                    var written = 0L
-                    while (true) {
-                        if (isStopped) throw CancellationException("stopped")
-                        val r = src.read(buf, 0, buf.size)
-                        if (r == -1) break
-                        out.write(buf, 0, r)
-                        written += r
-                        listener.onProgress(written, total)
+            monitor.cancel()
+            withContext(NonCancellable) {
+                recordActiveTime()
+                if (currentAttempt()) {
+                    dao.getById(taskId)?.let { latest ->
+                        dao.telemetry(taskId, 0, -1, latest.transferredBytes, latest.transferTotalBytes)
                     }
+                    if (dao.getById(taskId)?.state == "DONE")
+                        DownloadPayloads.delete(File(applicationContext.filesDir, "download_payloads"), dao.getById(taskId)?.payload)
+                    if (dao.getById(taskId)?.state in setOf("CANCELED", "DONE"))
+                        File(applicationContext.filesDir, "transfer_staging/$taskId").deleteRecursively()
                 }
             }
-    }
-
-    fun interface MediaDownloaderProgress {
-        fun onProgress(bytes: Long, total: Long)
+        }
     }
 
     companion object {
+        private val locks = ConcurrentHashMap<Long, Mutex>()
         const val KEY_TASK_ID = "task_id"
         const val KEY_POSTS = "posts"
         const val KEY_MODE = "mode"
@@ -326,7 +142,31 @@ class DownloadWorker(context: Context, params: WorkerParameters) :
         const val KEY_NOTIFY = "notify"
         const val MODE_FILES = "FILES"
         const val MODE_ZIP = "ZIP"
-
+        suspend fun cleanUnused(container: com.aumakua.app.di.AppContainer, taskId: Long, manual: Boolean) {
+            val initial = container.db.downloadDao().getById(taskId)
+            val stage = File(container.appContext.filesDir, "transfer_staging/$taskId")
+            if (!StoragePolicy.mayRemove(initial?.state, initial?.finishedAt, stage.lastModified(), System.currentTimeMillis(), manual)) return
+            locks.getOrPut(taskId) { Mutex() }.withLock {
+                val task = container.db.downloadDao().getById(taskId)
+                val directory = File(container.appContext.filesDir, "transfer_staging/$taskId")
+                if (StoragePolicy.mayRemove(task?.state, task?.finishedAt, directory.lastModified(), System.currentTimeMillis(), manual))
+                    directory.deleteRecursively()
+            }
+        }
+        suspend fun cleanRemoved(container: com.aumakua.app.di.AppContainer, task: com.aumakua.app.data.db.DownloadTaskEntity) {
+            locks.getOrPut(task.id) { Mutex() }.withLock {
+                if (container.db.downloadDao().getById(task.id) == null) {
+                    File(container.appContext.filesDir, "transfer_staging/${task.id}").deleteRecursively()
+                    DownloadPayloads.delete(File(container.appContext.filesDir, "download_payloads"), task.payload)
+                }
+            }
+        }
+        suspend fun cleanCanceled(container: com.aumakua.app.di.AppContainer, taskId: Long) {
+            locks.getOrPut(taskId) { Mutex() }.withLock {
+                if (container.db.downloadDao().getById(taskId)?.state == "CANCELED")
+                    File(container.appContext.filesDir, "transfer_staging/$taskId").deleteRecursively()
+            }
+        }
         fun uniqueName(taskId: Long) = "download_$taskId"
     }
 }

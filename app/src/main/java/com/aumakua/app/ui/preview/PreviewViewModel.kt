@@ -1,5 +1,7 @@
 package com.aumakua.app.ui.preview
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -25,7 +27,7 @@ class PreviewViewModel(
 
     sealed class State {
         data object Loading : State()
-        data class Loaded(val post: PostInfo) : State()
+        data class Loaded(val post: PostInfo, val requestedItemUnavailable: Boolean = false) : State()
         data class Failed(val error: AppError) : State()
         data class ProfileRedirect(val username: String) : State()
     }
@@ -36,18 +38,42 @@ class PreviewViewModel(
     private val _started = MutableStateFlow(false)
     val started: StateFlow<Boolean> = _started
 
+    var selectionMode by androidx.compose.runtime.mutableStateOf(false)
+    var selected by androidx.compose.runtime.mutableStateOf(setOf<Int>())
+    var zipMode by androidx.compose.runtime.mutableStateOf(false)
+    var qualityChoices by androidx.compose.runtime.mutableStateOf(emptyMap<String, Int>())
+
     val quality: SettingsRepository.Quality get() = container.settings.defaultQuality
 
-    fun load() {
+    private var loadJob: kotlinx.coroutines.Job? = null
+
+    fun acknowledgeStarted() { _started.value = false }
+
+    fun load(force: Boolean = false) {
+        if (loadJob?.isActive == true || !force && _state.value is State.Loaded) return
         _state.value = State.Loading
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             _state.value = withContext(Dispatchers.IO) { resolve() }
+        }
+    }
+
+    fun loadPrivate(username: String) {
+        val parsed = LinkParser.parse(url) as? LinkParser.Parsed.Post ?: return
+        if (loadJob?.isActive == true) return
+        _state.value = State.Loading
+        loadJob = viewModelScope.launch {
+            _state.value = withContext(Dispatchers.IO) {
+                try { State.Loaded(container.sessionApi.privatePostByCode(username, parsed.code, parsed.kind)) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { State.Failed(AppError.fromThrowable(e)) }
+            }
         }
     }
 
     private fun resolve(): State {
         return try {
-            when (val parsed = LinkParser.parse(url)) {
+            val parsed = LinkParser.parse(url)
+            when (parsed) {
                 is LinkParser.Parsed.Invalid ->
                     State.Failed(AppError.InvalidLink(url))
 
@@ -62,6 +88,8 @@ class PreviewViewModel(
 
                 is LinkParser.Parsed.Share -> resolveShare(parsed)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: AppError) {
             State.Failed(e)
         } catch (t: Throwable) {
@@ -69,41 +97,36 @@ class PreviewViewModel(
         }
     }
 
-    private fun resolvePost(parsed: LinkParser.Parsed.Post): State {
-        // Public embed first (no login, no account risk).
-        val embedResult = try {
-            container.embed.resolve(parsed.code, parsed.kind)
-        } catch (e: AppError) {
-            if (e is AppError.LoginRequired || e is AppError.PrivateContent ||
-                e is AppError.Deleted || e is AppError.NotFound ||
-                e is AppError.Unknown
-            ) {
-                // Fall back to the authenticated path when a session exists.
-                if (container.session.isLoggedIn()) {
-                    val post = container.sessionApi.postByCode(parsed.code, parsed.kind)
-                    return State.Loaded(post)
-                }
-            }
-            throw e
-        }
-        return State.Loaded(embedResult.post)
-    }
+    private fun resolvePost(parsed: LinkParser.Parsed.Post): State = State.Loaded(
+        com.aumakua.app.engine.PostResolution.resolve(
+            { container.embed.resolve(parsed.code, parsed.kind).post },
+            if (container.session.isLoggedIn()) ({ container.sessionApi.postByCode(parsed.code, parsed.kind) }) else null))
 
     private fun resolveStory(parsed: LinkParser.Parsed.Story): State {
-        if (!container.session.isLoggedIn()) return State.Failed(AppError.LoginRequired)
+        if (parsed.mediaId != null) return State.Loaded(container.sessionApi.storyAsPost(parsed.username,
+            container.sessionApi.exactStory(parsed.username, parsed.mediaId)))
         val stories = container.sessionApi.activeStories(parsed.username)
-        val story = stories.find { it.mediaId == parsed.mediaId }
-            ?: return State.Failed(AppError.ExpiredStory)
+        if (stories.isEmpty()) return State.Failed(AppError.ExpiredStory)
+        if (parsed.mediaId == null && parsed.providerKey == null) {
+            val posts = stories.map { container.sessionApi.storyAsPost(parsed.username, it) }
+            return State.Loaded(posts.first().copy(mediaId = null,
+                permalink = "https://www.instagram.com/stories/${parsed.username}/",
+                items = posts.flatMap { it.items }.mapIndexed { i, item -> item.copy(index = i + 1) }))
+        }
+        val story = stories.find { if (parsed.providerKey != null) it.providerKey == parsed.providerKey
+            else LinkParser.sameMediaId(it.mediaId, parsed.mediaId) }
+            ?: return State.Failed(if (stories.any { it.providerKey != null })
+                AppError.PublicAccessBlocked("anonymous-original-story-id-unavailable") else AppError.ExpiredStory)
         return State.Loaded(container.sessionApi.storyAsPost(parsed.username, story))
     }
 
     private fun resolveHighlight(parsed: LinkParser.Parsed.Highlight): State {
-        if (!container.session.isLoggedIn()) return State.Failed(AppError.LoginRequired)
-        val media = container.sessionApi.highlightMedia(parsed.highlightId)
+        val media = container.sessionApi.highlightMedia(parsed.highlightId, parsed.ownerId)
         if (media.isEmpty()) return State.Failed(AppError.NotFound)
         // Show the whole highlight as one collection so the user can pick items.
         val items = media.flatMap { p -> p.items.map { it.copy(mediaId = it.mediaId ?: p.mediaId) } }
             .mapIndexed { i, item -> item.copy(index = i + 1) }
+        val missingRequestedItem = parsed.mediaId != null && items.none { LinkParser.sameMediaId(it.mediaId, parsed.mediaId) }
         val first = media.first()
         return State.Loaded(
             first.copy(
@@ -114,6 +137,7 @@ class PreviewViewModel(
                     .takeIf { it.isNotBlank() },
                 takenAt = media.maxOfOrNull { it.takenAt ?: 0L }?.takeIf { it > 0 },
             ),
+            requestedItemUnavailable = missingRequestedItem,
         )
     }
 
@@ -140,12 +164,18 @@ class PreviewViewModel(
      * Starts the download for the selected item indexes.
      * @param zip true = one ZIP with manifests, false = separate files.
      */
-    fun download(post: PostInfo, selectedIndexes: Set<Int>, zip: Boolean) {
-        val items = post.items
-            .filter { it.index in selectedIndexes }
-            .mapIndexed { i, item -> item.copy(index = i + 1) }
+    fun download(post: PostInfo, selectedIndexes: Set<Int>, zip: Boolean, choices: Map<String, Int> = emptyMap()) {
+        val items = com.aumakua.app.engine.MediaSelection.items(post.items, selectedIndexes)
         if (items.isEmpty()) return
-        val trimmed = post.copy(items = items, receivedAt = System.currentTimeMillis())
+        val configured = items.map { item ->
+            val edge = choices[item.index.toString()] ?: 0
+            if (!item.isVideo || edge == 0) item else item.copy(videoVariants = item.videoVariants.filter { variant ->
+                val actual = if (variant.width > 0 && variant.height > 0) minOf(variant.width, variant.height)
+                    else maxOf(variant.width, variant.height)
+                actual == edge
+            })
+        }
+        val trimmed = post.copy(items = configured, receivedAt = System.currentTimeMillis())
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 DownloadLauncher.launch(
@@ -157,7 +187,7 @@ class PreviewViewModel(
                         source = trimmed.permalink.ifBlank { url },
                         kind = if (zip) "ZIP" else if (items.size > 1) "GROUP" else "SINGLE",
                         mode = if (zip) DownloadWorker.MODE_ZIP else DownloadWorker.MODE_FILES,
-                        quality = container.settings.defaultQuality,
+                        quality = if (choices.isNotEmpty()) SettingsRepository.Quality.HIGHEST else container.settings.defaultQuality,
                         notify = false,
                     ),
                 )

@@ -36,23 +36,15 @@ object UpdateChecker {
             val notes = json.optString("body")
             val assets = json.optJSONArray("assets")
                 ?: throw java.io.IOException("no assets")
-            var apkUrl: String? = null
-            var apkName: String? = null
-            for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                val name = a.optString("name")
-                if (name.endsWith(".apk")) {
-                    // Prefer the exact canonical name for this version.
-                    if (name == "Aumakua-v$tag.apk" || apkUrl == null) {
-                        apkUrl = a.optString("browser_download_url")
-                        apkName = name
-                    }
-                }
-            }
-            if (apkUrl == null) throw java.io.IOException("no apk asset")
+            val apkName = selectApkName((0 until assets.length()).map {
+                assets.getJSONObject(it).optString("name")
+            }, tag, android.os.Build.SUPPORTED_ABIS.toList())
+                ?: throw java.io.IOException("no compatible apk asset")
+            val apkUrl = (0 until assets.length()).map { assets.getJSONObject(it) }
+                .first { it.optString("name") == apkName }.getString("browser_download_url")
             // Checksum: "SHA256: <hex>" line in the body, else a .sha256 asset.
-            var sha = Regex("""SHA256:\s*([a-fA-F0-9]{64})""").find(notes)
-                ?.groupValues?.get(1)
+            var sha = if (apkName == "Aumakua-v$tag.apk") Regex("""SHA256:\s*([a-fA-F0-9]{64})""").find(notes)
+                ?.groupValues?.get(1) else null
             if (sha == null) {
                 for (i in 0 until assets.length()) {
                     val a = assets.getJSONObject(i)
@@ -73,6 +65,15 @@ object UpdateChecker {
                 prerelease = json.optBoolean("prerelease", false),
             )
         }
+    }
+
+    internal fun selectApkName(names: List<String>, tag: String, supportedAbis: List<String>): String? {
+        for (abi in supportedAbis) {
+            val name = "Aumakua-v$tag-$abi.apk"
+            if (name in names) return name
+        }
+        // Backward compatibility with older universal releases, never another ABI's APK.
+        return "Aumakua-v$tag.apk".takeIf { it in names }
     }
 
     private fun fetchText(url: String): String? {

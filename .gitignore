@@ -26,3 +26,10 @@ keystore.properties
 
 # Local secrets note (values only on this machine)
 RELEASE_SECRETS_SETUP.txt
+
+# Local design research downloads
+image-search/
+
+# Python tooling caches
+__pycache__/
+*.pyc

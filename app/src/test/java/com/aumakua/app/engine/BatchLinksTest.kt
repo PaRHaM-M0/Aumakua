@@ -1,0 +1,62 @@
+package com.aumakua.app.engine
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class BatchLinksTest {
+    @Test fun `Persian Pinterest board redirect is supported and share trackers removed`() {
+        val board = ServiceLinks.parse("https://www.pinterest.com/estabadesu/%D9%85%D9%86-%D9%86%D9%85%D8%AF/?invite_code=tracking&sender=tracking")!!
+        assertTrue(ServiceLinks.isPinterestBoard(board))
+        assertFalse(board.url.contains("sender"))
+        assertNotNull(ServiceLinks.redirectUrl(ServiceLinks.Service.PINTEREST, board.url))
+    }
+
+    @Test fun `extract three reels from named multiline share text`() {
+        val parsed = BatchLinks.parse("""Steve 🫧
+https://www.instagram.com/reel/Dfz1UrMCwbd/?utm_source=ig_web_copy_link&avpt=NTc4MTIwNjQ2YQ==
+https://www.instagram.com/reel/DghqQFxNE7q/?utm_source=ig_web_copy_link&cnvx=NTc4MTIwNjQ2YQ==
+https://www.instagram.com/reel/Dd9gW5EwSN0/?jplx=MWRtaXFicGlxZmJxMQ==""")
+        assertEquals(3, parsed.urls.size)
+        assertTrue(parsed.invalid.isEmpty())
+        assertTrue(parsed.urls.all { '?' !in it })
+    }
+    @Test fun `external share tracking is not part of media identity`() {
+        assertEquals(ServiceLinks.parse("https://pin.it/66SqBdVxY"), ServiceLinks.parse("https://pin.it/66SqBdVxY?utm_source=share"))
+        assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", ServiceLinks.parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=tracker&utm_source=share")!!.url)
+    }
+
+    @Test fun `200 and more links are preserved without truncation`() {
+        val urls = (1..240).map { "https://www.instagram.com/p/Test$it/" }
+        val input = BatchLinks.parse(urls.joinToString("\n"))
+        assertEquals(240, input.urls.size)
+        assertTrue(input.invalid.isEmpty())
+    }
+    @Test fun `trackers and duplicates are removed and invalid inputs stay visible`() {
+        val input = BatchLinks.parse("https://www.instagram.com/p/ABC/?igsh=x\nhttps://www.instagram.com/p/ABC/ https://evil.example/a")
+        assertEquals(listOf("https://www.instagram.com/p/ABC"), input.urls)
+        assertEquals(1, input.duplicates)
+        assertEquals(listOf("https://evil.example/a"), input.invalid)
+    }
+    @Test fun `profile links remain avatar download inputs not whole account downloads`() {
+        assertEquals(1, BatchLinks.parse("https://www.instagram.com/sample/").urls.size)
+    }
+    @Test fun `owner paths cannot escape root and never merge into another users folder`() {
+        assertEquals("Download/Aumakua/sample.name/", StoragePaths.relative("@Sample.Name"))
+        for (value in listOf("..", "../private", "a/b", "", "https://example.com"))
+            assertEquals("Download/Aumakua/_unknown_owner/", StoragePaths.relative(value))
+    }
+    @Test fun `adjacent links mixed case schemes and CRLF never merge posts`() {
+        val text = "https://www.instagram.com/p/ONE/Http://www.instagram.com/p/TWO/\r\nhttps://www.instagram.com/p/THREE/"
+        val parsed = BatchLinks.parse(text)
+        assertEquals(3, parsed.urls.size)
+        assertTrue(parsed.invalid.isEmpty())
+        val normalized = BatchLinks.separateLinks(text)
+        assertEquals(normalized, BatchLinks.separateLinks(normalized))
+        assertTrue(normalized.contains("\nHttp://"))
+    }
+    @Test fun `foreign authority credentials malformed prefixes and incomplete schemes remain errors`() {
+        for (text in listOf("https://evil.example/instagram.com/p/ABC/", "https://user@instagram.com/p/ABC/", "https://")) {
+            assertEquals(listOf(text), BatchLinks.parse(text).invalid)
+        }
+    }
+}

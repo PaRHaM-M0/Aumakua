@@ -1,11 +1,15 @@
 package com.aumakua.app.ui.settings
 
+import coil.imageLoader
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -191,7 +195,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun logout() {
         viewModelScope.launch(Dispatchers.IO) {
-            container.session.clear()
+            container.logout()
             loggedInUsername.value = null
         }
     }
@@ -225,7 +229,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, coil.annotation.ExperimentalCoilApi::class)
 @Composable
 fun SettingsScreen(
     container: AppContainer,
@@ -236,16 +240,30 @@ fun SettingsScreen(
     val settings = vm.settings
     val updateState by vm.updateState.collectAsStateWithLifecycle()
     val loggedInUsername by vm.loggedInUsername.collectAsStateWithLifecycle()
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.loggedInUsername.value = container.session.username()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        vm.loggedInUsername.value = container.session.username()
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    var accountMode by remember(loggedInUsername) { mutableStateOf(container.publicAccountMode()) }
+    var confirmAccountMode by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    var storage by remember { mutableStateOf<com.aumakua.app.work.StorageMaintenance.Usage?>(null) }
+    var storageBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { storage = withContext(Dispatchers.IO) { com.aumakua.app.work.StorageMaintenance.usage(context) } }
 
     var theme by remember { mutableStateOf(settings.themeMode) }
     var language by remember { mutableStateOf(settings.language) }
     var calendar by remember { mutableStateOf(settings.calendarType) }
     var showStats by remember { mutableStateOf(settings.showStats) }
     var quality by remember { mutableStateOf(settings.defaultQuality) }
-    var zipCount by remember { mutableStateOf(settings.zipPostCount) }
     var autoMeta by remember { mutableStateOf(settings.autoMetadata) }
     var notifyPost by remember { mutableStateOf(settings.notifyNewPost) }
     var notifyStory by remember { mutableStateOf(settings.notifyNewStory) }
@@ -276,6 +294,16 @@ fun SettingsScreen(
             },
         )
     }
+
+    if (confirmAccountMode) AlertDialog(
+        onDismissRequest = { confirmAccountMode = false },
+        title = { Text(stringResource(R.string.account_public_access_title)) },
+        text = { Text(stringResource(R.string.account_public_access_risk)) },
+        confirmButton = { TextButton(onClick = {
+            container.session.userId()?.let { settings.publicAccountUserId = it; accountMode = true }
+            confirmAccountMode = false
+        }, enabled = loggedInUsername != null) { Text(stringResource(R.string.account_public_access_accept)) } },
+        dismissButton = { TextButton(onClick = { confirmAccountMode = false }) { Text(stringResource(R.string.no)) } })
 
     if (confirmLogout) {
         AlertDialog(
@@ -310,7 +338,8 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(16.dp)
+                .padding(bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // ---------- Appearance ----------
@@ -325,7 +354,7 @@ fun SettingsScreen(
                         SettingsRepository.ThemeMode.DARK to
                             stringResource(R.string.settings_theme_dark),
                     ),
-                    selected = theme,
+                    selected = if (theme == SettingsRepository.ThemeMode.LIQUID_GLASS) SettingsRepository.ThemeMode.SYSTEM else theme,
                     onSelect = {
                         theme = it
                         settings.themeMode = it
@@ -395,15 +424,6 @@ fun SettingsScreen(
                     },
                 )
                 Spacer(Modifier.height(8.dp))
-                SettingChoice(
-                    label = stringResource(R.string.settings_zip_count),
-                    options = listOf(3 to "3", 6 to "6", 12 to "12"),
-                    selected = zipCount,
-                    onSelect = {
-                        zipCount = it
-                        settings.zipPostCount = it
-                    },
-                )
                 Spacer(Modifier.height(4.dp))
                 SwitchRow(
                     label = stringResource(R.string.settings_auto_metadata),
@@ -415,11 +435,52 @@ fun SettingsScreen(
                 )
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Text(
-                    stringResource(R.string.settings_storage) + ": " +
-                        stringResource(R.string.settings_storage_value),
+                    stringResource(R.string.settings_storage_folder),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            SectionCard(stringResource(R.string.storage_title)) {
+                storage?.let { usage ->
+                    listOf(R.string.storage_runtime to usage.runtime, R.string.storage_transfers to usage.transfers,
+                        R.string.storage_cache to usage.cache, R.string.storage_records to usage.records).forEach { (label, bytes) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(label), style = MaterialTheme.typography.bodySmall)
+                            Text(android.text.format.Formatter.formatShortFileSize(context, bytes), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+                var storageDetails by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                TextButton({ storageDetails = !storageDetails }, Modifier.align(Alignment.End)) {
+                    Text(if (storageDetails) "⌃" else "⌄", style = MaterialTheme.typography.titleMedium)
+                }
+                androidx.compose.animation.AnimatedVisibility(storageDetails) {
+                    Text(stringResource(R.string.storage_explanation), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(enabled = !storageBusy, onClick = {
+                    storageBusy = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                context.imageLoader.diskCache?.clear()
+                                com.aumakua.app.work.StorageMaintenance.sweep(container, manual = true)
+                            }
+                            storage = withContext(Dispatchers.IO) { com.aumakua.app.work.StorageMaintenance.usage(context) }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) { snackbar.showSnackbar(context.getString(R.string.error_generic)) }
+                        finally { storageBusy = false }
+                    }
+                }) { Text(stringResource(R.string.storage_clean)) }
+            }
+
+            PersonalizationBackupCard(container) {
+                theme = settings.themeMode; language = settings.language; calendar = settings.calendarType
+                showStats = settings.showStats; quality = settings.defaultQuality; autoMeta = settings.autoMetadata
+                notifyPost = settings.notifyNewPost; notifyStory = settings.notifyNewStory
+                onThemeChanged(settings.themeMode)
+                (context as? android.app.Activity)?.recreate()
             }
 
             // ---------- Notifications ----------
@@ -444,6 +505,16 @@ fun SettingsScreen(
 
             // ---------- Account ----------
             SectionCard(stringResource(R.string.settings_section_account)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.account_public_access_title), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.account_public_access_summary), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = accountMode, onCheckedChange = { enabled ->
+                        if (!enabled) { settings.publicAccountUserId = null; accountMode = false }
+                        else if (loggedInUsername == null) onOpenLogin() else confirmAccountMode = true
+                    }, modifier = Modifier.testTag("public-account-access"))
+                }
                 Text(
                     loggedInUsername?.let {
                         stringResource(R.string.login_session_active, it)
@@ -469,8 +540,40 @@ fun SettingsScreen(
                 }
             }
 
+            HiddenProfilesCard(container)
+
+            // ---------- Privacy ----------
+            SectionCard(stringResource(R.string.settings_privacy)) {
+                Text(
+                    stringResource(R.string.settings_privacy_text),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = { confirmClearArchive = true }) {
+                    Text(
+                        stringResource(R.string.settings_clear_archive),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+
             // ---------- Updates ----------
-            SectionCard(stringResource(R.string.settings_update)) {
+            SectionCard(stringResource(R.string.settings_about)) {
+                Text(
+                    "Aumakua · com.aumakua.app · GPL-3.0-only",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    stringResource(
+                        R.string.settings_version,
+                        BuildConfig.VERSION_NAME,
+                        BuildConfig.VERSION_CODE,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                com.aumakua.app.ui.components.LegalNotices()
+
                 Text(
                     stringResource(
                         R.string.settings_version,
@@ -553,48 +656,24 @@ fun SettingsScreen(
                         )
                     }
                 }
-                TextButton(onClick = { vm.checkUpdate() }) {
-                    Text(stringResource(R.string.settings_check_update))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { vm.checkUpdate() }, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.settings_check_update))
+                    }
+                    TextButton(onClick = { com.aumakua.app.ui.components.ExternalLinks.open(context,
+                        "https://github.com/PaRHaM-M0/Aumakua") }, modifier = Modifier.weight(1f)) {
+                        Text("GitHub")
+                    }
                 }
             }
 
-            // ---------- Privacy ----------
-            SectionCard(stringResource(R.string.settings_privacy)) {
-                Text(
-                    stringResource(R.string.settings_privacy_text),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { confirmClearArchive = true }) {
-                    Text(
-                        stringResource(R.string.settings_clear_archive),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-
-            // ---------- About ----------
-            SectionCard(stringResource(R.string.settings_about)) {
-                Text(
-                    "Aumakua · com.aumakua.app",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    stringResource(
-                        R.string.settings_version,
-                        BuildConfig.VERSION_NAME,
-                        BuildConfig.VERSION_CODE,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
 
             Spacer(Modifier.height(32.dp))
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> SettingChoice(
     label: String,
@@ -605,12 +684,14 @@ private fun <T> SettingChoice(
     Column {
         Text(label, style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth().testTag("setting-choices-$label"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             options.forEach { (value, text) ->
                 FilterChip(
+                    modifier = Modifier.testTag("choice-$value"),
                     selected = selected == value,
                     onClick = { onSelect(value) },
-                    label = { Text(text) },
+                    label = { Text(text, maxLines = 2) },
                 )
             }
         }
@@ -624,7 +705,7 @@ private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 12.dp))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
