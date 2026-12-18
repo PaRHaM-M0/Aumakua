@@ -32,6 +32,37 @@ class SoundCloudAudioTest {
         assertTrue(media.hasAudio)
     }
 
+    @Test fun `original mp3 with size and duration is a candidate but needs measured bitrate validation`() {
+        val media = SoundCloudAudio.parse(root("""[
+            {"format_id":"download","ext":"mp3","filesize":14400000},
+            {"format_id":"mp3_160","abr":160}
+        ]""").put("duration", 360.0))
+        val selected = media.audio!!.select()
+        assertEquals("download", selected.id)
+        assertNull(selected.kbps) // The source never advertised an exact ABR.
+        assertEquals(320, selected.estimatedKbps)
+        assertEquals(320, selected.minimumOutputKbps)
+    }
+
+    @Test fun `original estimated at 256 uses minimum floor and unknown-size original is not auto accepted`() {
+        val estimated256 = SoundCloudAudio.parse(root("""[
+            {"format_id":"download","ext":"mp3","filesize":11520000},
+            {"format_id":"mp3_160","abr":160}
+        ]""").put("duration", 360.0))
+        val selected = estimated256.audio!!.select()
+        assertEquals("download", selected.id)
+        assertEquals(256, selected.estimatedKbps)
+        assertEquals(256, selected.minimumOutputKbps)
+
+        val unknown = SoundCloudAudio.parse(root("""[
+            {"format_id":"download","ext":"mp3"},
+            {"format_id":"mp3_160","abr":160}
+        ]""").put("duration", 360.0))
+        assertEquals("mp3_160", unknown.audio!!.selectExplicitLowerTier()?.id)
+        try { unknown.audio!!.select(); fail("Unknown-size original cannot prove automatic quality") }
+        catch (e: AppError.ExternalAccessBlocked) { assertTrue(e.stage.startsWith("soundcloud-source-quality-unavailable")) }
+    }
+
     @Test fun `automatic selection prefers 320 then falls back to at least 256`() {
         val with320 = SoundCloudAudio.parse(root("""[
             {"format_id":"mp3_128","abr":128},

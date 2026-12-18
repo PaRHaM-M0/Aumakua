@@ -4,7 +4,18 @@ import com.aumakua.app.core.AppError
 import org.json.JSONObject
 
 /** Source quality, never a request to re-encode a low quality stream as 320. */
-data class SoundCloudFormat(val id: String, val kbps: Int?, val original: Boolean, val lossless: Boolean)
+data class SoundCloudFormat(
+    val id: String,
+    val kbps: Int?,
+    val original: Boolean,
+    val lossless: Boolean,
+    /** Size/duration estimate used only to decide whether an original merits a measured probe. */
+    val estimatedKbps: Int? = null,
+    /** Minimum output bitrate to verify after transfer; never inferred from the estimate alone. */
+    val minimumOutputKbps: Int? = null,
+) {
+    val selectionKbps: Int? get() = kbps ?: estimatedKbps
+}
 data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: String, val album: String?,
     val lyrics: String?, val artworkOriginal: Boolean, val lyricsInferred: Boolean = false) {
     /**
@@ -19,12 +30,23 @@ data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: Stri
     fun select(kbps: Int? = null): SoundCloudFormat {
         if (kbps != null) return formats.filter { it.kbps == kbps }
             .maxByOrNull { it.kbps ?: 0 }
+            ?.copy(minimumOutputKbps = kbps)
             ?: throw AppError.ExternalAccessBlocked("soundcloud-requested-quality-unavailable")
 
-        return formats.filter { it.original && it.lossless }.maxByOrNull { it.kbps ?: Int.MAX_VALUE }
-            ?: formats.filter { (it.kbps ?: 0) >= PREFERRED_SOURCE_KBPS }.maxByOrNull { it.kbps ?: 0 }
-            ?: formats.filter { (it.kbps ?: 0) >= AUTOMATIC_FALLBACK_KBPS }.maxByOrNull { it.kbps ?: 0 }
+        val losslessOriginal = formats.filter { it.original && it.lossless }
+            .maxByOrNull { it.kbps ?: Int.MAX_VALUE }
+        if (losslessOriginal != null) return losslessOriginal
+
+        val preferred = formats.filter { (it.selectionKbps ?: 0) >= PREFERRED_SOURCE_KBPS }
+            .maxByOrNull { it.selectionKbps ?: 0 }
+        if (preferred != null) return preferred.copy(minimumOutputKbps =
+            if (preferred.original && preferred.kbps == null) PREFERRED_SOURCE_KBPS else preferred.kbps)
+
+        val fallback = formats.filter { (it.selectionKbps ?: 0) >= AUTOMATIC_FALLBACK_KBPS }
+            .maxByOrNull { it.selectionKbps ?: 0 }
             ?: throw AppError.ExternalAccessBlocked("soundcloud-source-quality-unavailable:required=lossless-or-320-or-256")
+        return fallback.copy(minimumOutputKbps =
+            if (fallback.original && fallback.kbps == null) AUTOMATIC_FALLBACK_KBPS else fallback.kbps)
     }
 
     /** Best advertised 128–255 kbps source, to be used only after explicit user consent. */
@@ -64,9 +86,17 @@ data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: Stri
                 if (bitrate != null) highestAdvertisedAbr = maxOf(highestAdvertisedAbr, bitrate)
                 if (original) advertisedOriginals++
                 val lossless = original && node.optString("ext") in setOf("flac", "wav", "aiff", "aif")
+                val durationMs = root.optDouble("duration", -1.0).takeIf { it.isFinite() && it > 0 }?.times(1000.0)
+                val fileSize = node.optLong("filesize", -1L).takeIf { it > 0L }
+                // yt-dlp's SoundCloud original-download format intentionally has no ABR.
+                // Estimate only from uploader-provided content length and full-track duration;
+                // the downloaded bytes must independently pass an actual bitrate check.
+                val estimatedKbps = if (original && bitrate == null && durationMs != null && fileSize != null)
+                    (fileSize.toDouble() * 8.0 / durationMs).toInt().takeIf { it > 0 }
+                else null
                 if (!original && (bitrate ?: 0) < MIN_SOURCE_KBPS) return@mapNotNull null
                 if (original && !lossless && bitrate != null && bitrate < MIN_SOURCE_KBPS) return@mapNotNull null
-                SoundCloudFormat(formatId, bitrate, original, lossless)
+                SoundCloudFormat(formatId, bitrate, original, lossless, estimatedKbps)
             }
             if (formats.isEmpty()) throw AppError.ExternalAccessBlocked(
                 "soundcloud-source-quality-unavailable:formats=${list.length()}:max_abr=$highestAdvertisedAbr:" +

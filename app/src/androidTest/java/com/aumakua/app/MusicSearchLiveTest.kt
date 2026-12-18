@@ -16,14 +16,13 @@ class MusicSearchLiveTest {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
             InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        // Probe creator-catalog searches paired with the requested 320 kbps label,
-        // plus a small fallback set from the previously working catalog searches.
-        // Search terms/labels are never trusted as quality evidence: source metadata,
-        // actual bytes, bitrate, duration, decode, and tags are validated below.
-        // Keep this sample bounded at 50 candidates (ten queries x five results).
+        // Probe tracks whose creators advertise free/original downloads. yt-dlp
+        // exposes these as SoundCloud's official `download` format, which has no ABR
+        // field; the app estimates a candidate tier from content-length/duration and
+        // MUST validate the downloaded audio bitrate before accepting it. Search terms
+        // are not proof of permission or quality. Keep the sample bounded at 50.
         val queries = listOf(
-            "Daft Punk 320 kbps", "Kevin MacLeod 320 kbps", "Scott Buckley 320 kbps",
-            "Chris Zabriskie 320 kbps", "Audionautix 320 kbps",
+            "free download", "free download mp3", "download WAV", "download original", "downloadable",
             "Daft Punk", "Kevin MacLeod", "Scott Buckley", "Chris Zabriskie", "Audionautix"
         )
         val candidateLimit = 5
@@ -42,6 +41,7 @@ class MusicSearchLiveTest {
         val candidateMaxAbrCounts = sortedMapOf<Int, Int>()
         var inspectedAudioCandidates = 0
         var candidatesWithOriginal = 0
+        var candidatesWithEstimatedOriginal = 0
         var candidatesWithLossless = 0
         var qualityUnavailable = 0
         var missingMedia = 0
@@ -77,9 +77,10 @@ class MusicSearchLiveTest {
                 val audio = media.audio
                 if (audio == null) { missingMedia++; continue }
                 inspectedAudioCandidates++
-                val advertisedAbr = audio.formats.mapNotNull { it.kbps }.maxOrNull() ?: 0
+                val advertisedAbr = audio.formats.mapNotNull { it.selectionKbps }.maxOrNull() ?: 0
                 candidateMaxAbrCounts[advertisedAbr] = (candidateMaxAbrCounts[advertisedAbr] ?: 0) + 1
                 if (audio.formats.any { it.original }) candidatesWithOriginal++
+                if (audio.formats.any { it.original && it.estimatedKbps != null }) candidatesWithEstimatedOriginal++
                 if (audio.formats.any { it.original && it.lossless }) candidatesWithLossless++
                 val format = try { audio.select() }
                 catch (e: com.aumakua.app.core.AppError.ExternalAccessBlocked) {
@@ -99,8 +100,8 @@ class MusicSearchLiveTest {
         // first 128/256 candidate while a later 320/lossless source is listed.
         fun tier(format: SoundCloudFormat) = when {
             format.original && format.lossless -> 3
-            (format.kbps ?: 0) >= SoundCloudAudio.PREFERRED_SOURCE_KBPS -> 2
-            (format.kbps ?: 0) >= SoundCloudAudio.AUTOMATIC_FALLBACK_KBPS -> 1
+            (format.selectionKbps ?: 0) >= SoundCloudAudio.PREFERRED_SOURCE_KBPS -> 2
+            (format.selectionKbps ?: 0) >= SoundCloudAudio.AUTOMATIC_FALLBACK_KBPS -> 1
             else -> 0
         }
         // In the live test only, simulate the affirmative choice after every bounded candidate was inspected.
@@ -127,7 +128,8 @@ class MusicSearchLiveTest {
             if (!format.lossless) {
                 val actualBitrate = com.aumakua.app.work.ExternalTransfer.actualAudioBitrate(file)
                     ?: error("soundcloud-output-bitrate-unmeasurable")
-                val requiredBitrate = (format.kbps ?: error("soundcloud-source-bitrate-missing")) * 1000
+                val requiredBitrate = (format.minimumOutputKbps ?: format.kbps
+                    ?: error("soundcloud-source-bitrate-missing")) * 1000
                 assertTrue("soundcloud-output-bitrate-below-selected-tier:actual=$actualBitrate:required=$requiredBitrate",
                     actualBitrate >= requiredBitrate)
             }
@@ -150,7 +152,12 @@ class MusicSearchLiveTest {
                     retriever.embeddedPicture?.isNotEmpty() == true)
                 val outputBitrate = if (format.lossless) "lossless" else
                     "${com.aumakua.app.work.ExternalTransfer.actualAudioBitrate(file)?.div(1000) ?: 0}kbps"
-                val sourceTier = if (format.lossless) "original-lossless" else "${format.kbps}kbps"
+                val sourceTier = when {
+                    format.lossless -> "original-lossless"
+                    format.original && format.kbps == null ->
+                        "original-estimated-${format.estimatedKbps}kbps-verify-min=${format.minimumOutputKbps}kbps"
+                    else -> "${format.kbps}kbps"
+                }
                 InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
                     putString("stream", "SoundCloud transfer validated: tier=$sourceTier output=$outputBitrate; " +
                         "test_selected_lower_tier=$usedExplicitLowerTier candidates=$searchedCandidates eligible=${eligible.size}; " +
@@ -158,8 +165,9 @@ class MusicSearchLiveTest {
                         "download_disabled=$downloadDisabled formats_missing=$formatsMissing " +
                         "source_quality_missing=$sourceQualityMissing quality_unavailable=$qualityUnavailable " +
                         "metadata_quality_max_abr=${sourceQualityAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }} " +
-                        "audio_candidates=$inspectedAudioCandidates candidate_max_abr=${candidateMaxAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }} " +
-                        "candidates_with_original=$candidatesWithOriginal candidates_with_lossless=$candidatesWithLossless " +
+                        "audio_candidates=$inspectedAudioCandidates candidate_max_abr_or_estimate=${candidateMaxAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }} " +
+                        "candidates_with_original=$candidatesWithOriginal candidates_with_estimated_original=$candidatesWithEstimatedOriginal " +
+                        "candidates_with_lossless=$candidatesWithLossless " +
                         "metadata_quality_originals=$sourceQualityOriginals metadata_quality_previews=$sourceQualityPreviewFormats; " +
                         "source_duration_ms=$sourceDuration " +
                         "output_duration_ms=$duration; decoded=true tags=true")

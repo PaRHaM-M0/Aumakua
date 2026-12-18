@@ -225,7 +225,8 @@ object ExternalTransfer {
             val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
             val lossless = selected.original && selected.lossless && mime in setOf("audio/flac", "audio/raw")
             val measuredBitrate = actualAudioBitrate(file) ?: 0
-            val requiredBitrate = (selected.kbps ?: SoundCloudAudio.MIN_SOURCE_KBPS) * 1000
+            val requiredKbps = selected.minimumOutputKbps ?: selected.kbps ?: SoundCloudAudio.MIN_SOURCE_KBPS
+            val requiredBitrate = requiredKbps * 1000
             if (!lossless && measuredBitrate < requiredBitrate)
                 throw AppError.ExternalAccessBlocked("soundcloud-output-bitrate-below-source")
         } finally { extractor.release() }
