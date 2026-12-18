@@ -109,9 +109,9 @@ class MusicSearchLiveTest {
         val usedExplicitLowerTier = eligible.isEmpty() && lowerTierEligible.isNotEmpty()
         val candidatePool = if (usedExplicitLowerTier) lowerTierEligible else eligible
         val candidate = candidatePool.maxWithOrNull(compareBy<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>(
-            { tier(it.third) }, { it.third.kbps ?: 0 }))
+            { tier(it.third) }, { it.third.selectionKbps ?: 0 }))
             ?: throw AssertionError(
-                "No eligible SoundCloud candidate: query_buckets=${queryLimits.size}; results_requested=${queryLimits.sumOf { it.second }}; searched=$searchedCandidates; "
+                "No eligible SoundCloud candidate: query_buckets=${queryLimits.size}; results_requested=${queryLimits.sumOf { it.second }}; searched=$searchedCandidates; " +
                     "metadata_refused=$metadataUnavailable; extractor_refused=$extractorRefused; " +
                     "download_disabled=$downloadDisabled; formats_missing=$formatsMissing; " +
                     "source_quality_missing=$sourceQualityMissing; " +
