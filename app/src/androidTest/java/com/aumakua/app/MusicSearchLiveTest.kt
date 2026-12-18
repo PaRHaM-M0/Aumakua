@@ -20,13 +20,14 @@ class MusicSearchLiveTest {
         // yt-dlp exposes a creator-authorized original as SoundCloud's `download`
         // format (no ABR); size/duration is only a filter and the downloaded audio
         // must independently meet the 256 kbps minimum. Search terms prove neither
-        // permission nor quality. Search budget: 50 search results plus two exact
+        // permission nor quality. Search budget: 50 search results plus three exact
         // creator-documented download probes; both still require measured bitrate.
         val queryLimits = listOf(
             "free download" to 25, "download original" to 15,
             "Daft Punk" to 5, "Kevin MacLeod" to 5,
             "https://soundcloud.com/towlivemusic/i-wont-be-your-drug-anymore-free-download" to 1,
-            "https://soundcloud.com/boo-moo-shoo/ding-dong-merrily-on-high-8" to 1
+            "https://soundcloud.com/boo-moo-shoo/ding-dong-merrily-on-high-8" to 1,
+            "https://soundcloud.com/chiwaloco/006-puentes-320kbps-mp3" to 1
         )
         val eligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
         var searchedCandidates = 0

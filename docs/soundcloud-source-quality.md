@@ -70,3 +70,8 @@ The instrumented Android probe checked 50 search results plus the specific CC BY
 ## Aumakua behavior
 
 The SoundCloud UI and transfer path enforce a hard 256 kbps floor. Lossless originals and 320+ sources are selected first; otherwise, the best verified source at or above 256 kbps may be used. Preview formats are excluded. If metadata or the downloaded result cannot prove the minimum, the app refuses the download rather than silently choosing 160/192 kbps or up-encoding it. The live acceptance test now fails unless an authorized full-track candidate meets that bar.
+
+
+## Third creator-authorized download probe
+
+The exact SoundCloud page for [Chiwaloco — Puentes (Original Mix)](https://soundcloud.com/chiwaloco/006-puentes-320kbps-mp3) identifies it as the creator's own original, says it is being left available as a download, advertises 320 kbps MP3, and lists CC BY-NC-SA 3.0. Those statements make it a useful permission-path probe, not proof of the delivered audio's quality. It has been added as a direct-URL live test candidate; acceptance still requires an uploader-enabled original transfer, measured bitrate of at least 256 kbps or confirmed losslessness, full duration, successful decode, and tags. Non-commercial/share-alike conditions apply.
