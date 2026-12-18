@@ -1,6 +1,7 @@
 package com.aumakua.app.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -30,7 +31,15 @@ fun LegalNotices() {
     if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(R.string.legal_notices)) },
         text = {
             SelectionContainer {
-                Text(text, Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.media_download_legal_title), fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    Text(stringResource(R.string.media_download_legal_body), style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(12.dp))
+                    Text(text, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }, confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.back)) } })
 }

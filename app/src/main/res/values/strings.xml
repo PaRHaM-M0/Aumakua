@@ -310,6 +310,8 @@
     <string name="external_audio_combined">Output includes source audio; separate tracks are combined automatically.</string>
     <string name="external_source_audio">Source audio is unconfirmed or absent; no audio is invented.</string>
     <string name="legal_notices">Licenses and source</string>
+    <string name="media_download_legal_title">Authorized use only · DRM warning</string>
+    <string name="media_download_legal_body">Use this app only for media you own, media you are explicitly authorized to download, or media whose applicable license and law permit your intended use. Do not use it to copy, save, share, or redistribute unauthorized content or to violate a rights holder’s terms. This app does not bypass DRM or access controls. Do not use it to access DRM-protected or encrypted media, remove protection, or circumvent technical restrictions. A download option or a license label does not automatically grant every reuse right; you are responsible for verifying permission, license conditions, and platform terms before each use.</string>
     <string name="preview_caption_toggle">Caption</string>
     <string name="external_diagnostic_code">Diagnostic code: %1$s</string>
     <string name="external_invalid_link">This is not a supported post or video link, or its redirect did not lead to a supported content page.</string>
