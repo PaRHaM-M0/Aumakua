@@ -4,7 +4,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.assertExists
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aumakua.app.ui.music.MusicLowerQualityDialog
@@ -30,7 +29,7 @@ class MusicLowerQualityConsentTest {
             }
         }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        compose.onNodeWithText(context.getString(R.string.music_lower_quality_message, 160)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.music_lower_quality_message, 160)).fetchSemanticsNode()
         compose.onNodeWithText(context.getString(R.string.music_lower_quality_download, 160)).performClick()
         compose.runOnIdle {
             assertEquals(160, confirmedBitrate)
