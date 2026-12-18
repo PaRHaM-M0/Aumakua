@@ -59,6 +59,10 @@ ffprobe -v error -select_streams a:0 \
 
 Accept a measured MP3 source at 320 kbps or higher, or verify a lossless source independently. Compare duration with the full SoundCloud track and decode it fully. An estimated bitrate from file size and duration is only a candidate filter; the downloaded audio must still be inspected. For an original whose bitrate is not reported, file size/duration alone does not prove losslessness or a particular encoding.
 
+## Additional creator-enabled download probe
+
+The SoundCloud page for [Ding Dong Merrily on High — Audiartist.com](https://soundcloud.com/boo-moo-shoo/ding-dong-merrily-on-high-8) explicitly tells listeners to use the track's SoundCloud Download option and identifies a CC BY-NC-SA 3.0 license. This is a better permission-path probe than a stream-only track, but its actual uploaded format/bitrate has **not** been measured. The exact track URL is now included in `MusicSearchLiveTest`; it is only accepted if the normal live path confirms creator-enabled download, transfers the full track, measures at least 256 kbps (or verifies lossless), and passes duration/decode/tag checks. The license is non-commercial/share-alike and must be respected; this is a test sample, not a blanket reuse grant.
+
 ## Live probe result (2026-12-18)
 
 The instrumented Android probe checked 50 search results plus the specific CC BY-NC-SA URL above (51 total) on API 29 and API 33. Both runs found **0** eligible originals/lossless sources and **0** sources at or above 256 kbps. Exposed source bitrate counts were 160 kbps for 44 entries, 128 for one, 96 for one, and 0/unreported for two; 48 entries were rejected for quality, and three were extractor refusals. The live test therefore fails by design instead of claiming acceptance or transferring a sub-256 source.
