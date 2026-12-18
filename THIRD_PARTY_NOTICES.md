@@ -7,11 +7,12 @@ The current combined application is distributed under **GPL-3.0-only** (see LICE
 | Component | Input | License / source |
 |---|---|---|
 | youtubedl-android library + ffmpeg | Maven `io.github.junkfood02.youtubedl-android:{library,ffmpeg}:0.18.1` | GPLv3 wrapper, https://github.com/yausername/youtubedl-android/tree/d725d5c9a18c3a99a13ee0308bf78275dc310760 (tag 0.18.1) |
-| yt-dlp | PyPI wheel 2026.12.6, exact URL/hash in tools/media-engine.lock.json | Unlicense, licenses/yt-dlp-Unlicense.txt; https://github.com/yt-dlp/yt-dlp/tree/c404ebb1d95c121005dccef65b551abe3b785cca |
+| yt-dlp | PyPI wheel 2026.12.12, exact URL/hash in tools/media-engine.lock.json | Unlicense, licenses/yt-dlp-Unlicense.txt; https://github.com/yt-dlp/yt-dlp/tree/c404ebb1d95c121005dccef65b551abe3b785cca |
 | yt-dlp-ejs | PyPI wheel 0.9.0, exact URL/hash in lock | Unlicense; licenses/yt-dlp-ejs-LICENSE.txt; https://github.com/yt-dlp/ejs ; bundled astring MIT and meriyah ISC retain their notices |
+| Streamrip SoundCloud client | Upstream v2.2.0 SoundCloud client modules; URL/hash in tools/streamrip.lock.json; only `client.py` and `soundcloud.py` are packaged | GPL-3.0-only; build copies the upstream license into in-app notices as `streamrip-GPL-3.0.txt`; https://github.com/nathom/streamrip/tree/v2.2.0 |
 | Python / QuickJS / FFmpeg and native dependencies | Packaged by Android wrapper 0.18.1, not downloaded at runtime | See upstream native trees, BUILD_PYTHON.md and BUILD_FFMPEG.md at the pinned wrapper source. Python is PSF-licensed; QuickJS MIT; FFmpeg licensing depends on the bundled configuration and linked libraries. |
 
-The inspected x86_64 native Python archive contains Python **3.12**, despite the wrapper README's stale Python 3.8 description. On-device tests must verify the actual Maven artifact, QuickJS and FFmpeg. No aria2 component, cloud token provider, remote plugin or app-side engine updater is enabled. Native libraries are extracted for Android execution; all Python/EJS code is bundled at build time using hash-locked wheels. Downloaded/generated engine files stay outside Git under app/build.
+The inspected x86_64 native Python archive contains Python **3.12**, despite the wrapper README's stale Python 3.8 description. On-device tests must verify the actual Maven artifact, QuickJS and FFmpeg. No aria2 component, cloud token provider, remote plugin or app-side engine updater is enabled. Native libraries are extracted for Android execution; Python/EJS code is bundled at build time using hash-locked wheels, and the SoundCloud-only Streamrip client source is pinned to an upstream archive with SHA-256 verification. Downloaded/generated engine files stay outside Git under app/build.
 
 ## Rebuilding
 
@@ -28,7 +29,7 @@ OkHttp and Coil: Apache-2.0. AndroidX Compose/Room/WorkManager and related Andro
 
 ## Credentials and reviewability
 
-Public source does not make credentials public. Cookies/tokens/signing keys must never enter Git, extraction payloads for other services, logs or ZIP metadata. The new external engine receives only public content links and format choices; it does not receive the Instagram session. No backend/proxy is used. Existing Instagram session storage and login WebView still need independent security review; open source is not, by itself, a security guarantee.
+Public source does not make credentials public. Cookies/tokens/signing keys must never enter Git, extraction payloads for other services, logs or ZIP metadata. The external media engine receives public content links and format choices; Streamrip client identifiers are public app metadata, not user credentials. it does not receive the Instagram session. No backend/proxy is used. Existing Instagram session storage and login WebView still need independent security review; open source is not, by itself, a security guarantee.
 
 ## Attribution correction
 
