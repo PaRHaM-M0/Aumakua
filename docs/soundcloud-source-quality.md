@@ -20,6 +20,8 @@ References:
 | [cainky/SoundcloudDownloader](https://github.com/cainky/SoundcloudDownloader) (AGPL-3.0) | Wraps yt-dlp and can convert output to MP3 at 320 kbps. Its README says `best` keeps the input stream, while MP3 output is encoded at a selected target. | A 320 kbps *output file* is not proof of 320 kbps input. Its conversion path is not accepted as a way to upgrade source quality. The repository also documents proxying geo-restrictions; that path is deliberately not used. |
 | [r2ality/coil](https://github.com/r2ality/coil) (MIT) | UI around yt-dlp/FFmpeg with selectable output bitrates. | Output encoder setting only; it does not create a higher-quality SoundCloud source. |
 
+A concrete creator-authorized probe was found: TowLive's track [I Won't Be Your Drug Anymore](https://soundcloud.com/towlivemusic/i-wont-be-your-drug-anymore-free-download) is marked CC BY-NC-SA 3.0 and its description links a WAV as a free download. The SoundCloud page itself does not prove its native `download` format is enabled, so the live test now inspects that exact URL and will only transfer it if the extractor exposes an acceptable authorized source. The artist's linked WAV is another legitimate route when the creator's direct link remains available; it should be measured/decode-checked before acceptance.
+
 No DRM plugin, geo-block proxy, challenge workaround, hidden endpoint, or copied session token has been added to Aumakua.
 
 ## Reproducible method for a track you own or are authorized to download
