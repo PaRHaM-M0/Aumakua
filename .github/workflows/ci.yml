@@ -223,7 +223,14 @@ jobs:
       # never resolve Maven dependencies while the emulator is running.
       - name: Build instrumented x86_64 APKs
         run: |
-          ./gradlew assembleDebug assembleDebugAndroidTest -PisolatedTrial=true -PtargetAbi=x86_64 --stacktrace
+          set +e
+          ./gradlew assembleDebug assembleDebugAndroidTest -PisolatedTrial=true -PtargetAbi=x86_64 --stacktrace --console=plain > instrumented-build.log 2>&1
+          result=$?
+          set -e
+          if [ "$result" -ne 0 ]; then
+            python3 tools/gradle_build_report.py instrumented-build.log
+            exit "$result"
+          fi
           python3 tools/verify_js_runtime.py app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload device APKs

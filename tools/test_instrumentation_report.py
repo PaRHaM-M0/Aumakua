@@ -1,5 +1,6 @@
 import unittest
 from instrumentation_report import convert, safe_diagnostic, safe_status_stream
+from gradle_build_report import report
 
 
 def run(code=0, final=True):
@@ -81,6 +82,19 @@ class InstrumentationReportTest(unittest.TestCase):
                 xml, passed = convert(text)
                 self.assertTrue(passed)
                 self.assertIn(stream, xml.findtext('testcase/system-out'))
+
+    def test_gradle_compiler_errors_are_short_and_safe(self):
+        diagnostics = report(
+            "> Task :app:compileDebugAndroidTestKotlin FAILED\n"
+            "e: file:///home/runner/work/Aumakua/Aumakua/app/src/androidTest/java/com/aumakua/app/MusicLowerQualityConsentTest.kt:24:17 Unresolved reference 'internalThing'\n"
+            "Execution failed for task ':app:compileDebugAndroidTestKotlin'.\n"
+        )
+        self.assertEqual([
+            ":app:compileDebugAndroidTestKotlin FAILED",
+            "app/src/androidTest/java/com/aumakua/app/MusicLowerQualityConsentTest.kt:24:17: Unresolved reference 'internalThing'",
+            "Gradle task failed: :app:compileDebugAndroidTestKotlin",
+        ], diagnostics)
+        self.assertNotIn("/home/runner", " ".join(diagnostics))
 
     def test_success(self):
         self.assertTrue(convert(run())[1])
