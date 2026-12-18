@@ -19,19 +19,19 @@ data class SoundCloudFormat(
 data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: String, val album: String?,
     val lyrics: String?, val artworkOriginal: Boolean, val lyricsInferred: Boolean = false) {
     /**
-     * Automatic choice is deliberately tiered: an original lossless source wins,
-     * then 320 kbps (or better), then at least 256 kbps. Lower sources are never
-     * selected implicitly; callers must use [selectExplicitLowerTier] after the
-     * user has accepted the exact lower bitrate.
-     *
-     * A requested bitrate is an explicit choice and must match an advertised
-     * format exactly. A failed preferred transfer is not permission to downgrade.
+     * Only accept an authorized lossless original or a source that can prove at
+     * least 256 kbps. MP3 320 is preferred, but a lower tier is never selectable,
+     * even when explicitly requested. A failed transfer is not permission to downgrade.
      */
     fun select(kbps: Int? = null): SoundCloudFormat {
-        if (kbps != null) return formats.filter { it.kbps == kbps }
-            .maxByOrNull { it.kbps ?: 0 }
-            ?.copy(minimumOutputKbps = kbps)
-            ?: throw AppError.ExternalAccessBlocked("soundcloud-requested-quality-unavailable")
+        if (kbps != null) {
+            if (kbps < MIN_ACCEPTED_SOURCE_KBPS)
+                throw AppError.ExternalAccessBlocked("soundcloud-source-below-minimum:required=$MIN_ACCEPTED_SOURCE_KBPS:requested=$kbps")
+            return formats.filter { format -> format.kbps?.let { it == kbps && it >= MIN_ACCEPTED_SOURCE_KBPS } == true }
+                .maxByOrNull { it.kbps ?: 0 }
+                ?.copy(minimumOutputKbps = kbps)
+                ?: throw AppError.ExternalAccessBlocked("soundcloud-requested-quality-unavailable")
+        }
 
         val losslessOriginal = formats.filter { it.original && it.lossless }
             .maxByOrNull { it.kbps ?: Int.MAX_VALUE }
@@ -42,23 +42,17 @@ data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: Stri
         if (preferred != null) return preferred.copy(minimumOutputKbps =
             if (preferred.original && preferred.kbps == null) PREFERRED_SOURCE_KBPS else preferred.kbps)
 
-        val fallback = formats.filter { (it.selectionKbps ?: 0) >= AUTOMATIC_FALLBACK_KBPS }
+        val accepted = formats.filter { (it.selectionKbps ?: 0) >= MIN_ACCEPTED_SOURCE_KBPS }
             .maxByOrNull { it.selectionKbps ?: 0 }
-            ?: throw AppError.ExternalAccessBlocked("soundcloud-source-quality-unavailable:required=lossless-or-320-or-256")
-        return fallback.copy(minimumOutputKbps =
-            if (fallback.original && fallback.kbps == null) AUTOMATIC_FALLBACK_KBPS else fallback.kbps)
+            ?: throw AppError.ExternalAccessBlocked("soundcloud-source-quality-unavailable:required=lossless-or-min-256kbps")
+        return accepted.copy(minimumOutputKbps =
+            if (accepted.original && accepted.kbps == null) MIN_ACCEPTED_SOURCE_KBPS else accepted.kbps)
     }
 
-    /** Best advertised 128–255 kbps source, to be used only after explicit user consent. */
-    fun selectExplicitLowerTier(): SoundCloudFormat? = formats
-        .filter { format -> format.kbps?.let { it in EXPLICIT_LOWER_TIER_KBPS until AUTOMATIC_FALLBACK_KBPS } == true }
-        .maxByOrNull { it.kbps ?: 0 }
-
     companion object {
-        const val MIN_SOURCE_KBPS = 128
+        const val MIN_ACCEPTED_SOURCE_KBPS = 256
         const val PREFERRED_SOURCE_KBPS = 320
-        const val AUTOMATIC_FALLBACK_KBPS = 256
-        const val EXPLICIT_LOWER_TIER_KBPS = 128
+        const val AUTOMATIC_FALLBACK_KBPS = MIN_ACCEPTED_SOURCE_KBPS
         // Only an explicitly marked lyrics block is eligible for automatic embedding.
         // Prose in Behind the track / Info is not itself proof of lyrics.
         const val LYRICS_PATTERN = "(?is)(?:^|\\n)\\s*(?:lyrics|متن آهنگ)\\s*[:：]\\s*(?P<meta_lyrics>.+?)(?=\\n\\s*(?:https?://|credits\\s*:|follow\\s*:)|\\Z)"
@@ -94,8 +88,8 @@ data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: Stri
                 val estimatedKbps = if (original && bitrate == null && durationMs != null && fileSize != null)
                     (fileSize.toDouble() * 8.0 / durationMs).toInt().takeIf { it > 0 }
                 else null
-                if (!original && (bitrate ?: 0) < MIN_SOURCE_KBPS) return@mapNotNull null
-                if (original && !lossless && bitrate != null && bitrate < MIN_SOURCE_KBPS) return@mapNotNull null
+                if (!original && (bitrate ?: 0) < MIN_ACCEPTED_SOURCE_KBPS) return@mapNotNull null
+                if (original && !lossless && bitrate != null && bitrate < MIN_ACCEPTED_SOURCE_KBPS) return@mapNotNull null
                 SoundCloudFormat(formatId, bitrate, original, lossless, estimatedKbps)
             }
             if (formats.isEmpty()) throw AppError.ExternalAccessBlocked(

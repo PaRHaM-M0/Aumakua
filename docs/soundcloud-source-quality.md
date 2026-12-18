@@ -1,0 +1,52 @@
+# SoundCloud: strict 256 kbps minimum and genuine 320 kbps sources
+
+## Decision
+
+A filename, an MP3 encoder target, or an advertised `320 kbps` setting is not evidence that the incoming audio source is 320 kbps. The app accepts only a creator-authorized lossless original or a source whose advertised/measured bitrate is at least 256 kbps; 320 kbps and lossless are preferred. It now rejects every sub-256 source, including explicitly requested choices, and the live test no longer downloads a lower-tier candidate as a fallback.
+
+SoundCloud documents standard streaming at up to 160 kbps AAC and Go+ HQ at 256 kbps AAC. It says HQ eligibility depends on the uploaded source; enabling creator downloads serves the uploaded original instead of a streaming transcode. That is the only general route to a genuine 320 kbps MP3 file: the creator must have uploaded a 320 kbps MP3 (or better/lossless) and enabled its download, or provide that source directly under a license/permission that allows saving it. A 320 kbps re-encode of a 160 kbps stream is not accepted.
+
+References:
+- [SoundCloud: High Quality Streaming](https://help.soundcloud.com/hc/en-us/articles/360051838074-High-Quality-Streaming)
+- [SoundCloud: Upload a Track, EP, or Album](https://help.soundcloud.com/hc/en-us/articles/46021990888219-Upload-a-Track-EP-or-Album-on-SoundCloud)
+- [SoundCloud API Terms](https://developers.soundcloud.com/docs/api/terms-of-use)
+
+## Open-source tools inspected
+
+| Tool | What the code/docs actually do | Result for this requirement |
+| --- | --- | --- |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Its SoundCloud extractor exposes the creator-enabled original as format ID `download`; ordinary HLS formats are separate. Format listing (`-F`) lets the user inspect the actual sources. | Recommended for a creator-authorized original. Requesting `-f download` is strict: it does not silently substitute a lower stream. A real 320 file is possible only when the uploaded original is actually 320 or better. |
+| [imthaghost/scdl](https://github.com/imthaghost/scdl) (MIT) | Source ranks the plain HLS `audio/mpeg` transcoding labelled `hq` above `sq`; its README describes Go+ HQ as 256 kbps. It accepts a SoundCloud OAuth token and forwards it to SoundCloud endpoints. | Evidence that an OSS implementation can obtain the 256 kbps HQ path for an entitled account; it is not a 320 kbps source. Not integrated: it relies on session-token handling/private page hydration rather than an approved integration, and SoundCloud's API terms say Go-only content requires a separate agreement. No DRM/encrypted-stream code from this project is used. |
+| [cainky/SoundcloudDownloader](https://github.com/cainky/SoundcloudDownloader) (AGPL-3.0) | Wraps yt-dlp and can convert output to MP3 at 320 kbps. Its README says `best` keeps the input stream, while MP3 output is encoded at a selected target. | A 320 kbps *output file* is not proof of 320 kbps input. Its conversion path is not accepted as a way to upgrade source quality. The repository also documents proxying geo-restrictions; that path is deliberately not used. |
+| [r2ality/coil](https://github.com/r2ality/coil) (MIT) | UI around yt-dlp/FFmpeg with selectable output bitrates. | Output encoder setting only; it does not create a higher-quality SoundCloud source. |
+
+No DRM plugin, geo-block proxy, challenge workaround, hidden endpoint, or copied session token has been added to Aumakua.
+
+## Reproducible method for a track you own or are authorized to download
+
+Install current `yt-dlp` and FFmpeg from their official packages. First inspect formats; this is metadata inspection, not a download:
+
+```sh
+yt-dlp --no-config --no-playlist -F 'https://soundcloud.com/ARTIST/TRACK'
+```
+
+Only continue if the track exposes an allowed full-length source that meets the threshold. For the artist-enabled original, request that format explicitly so there is no lower-quality fallback:
+
+```sh
+yt-dlp --no-config --no-playlist -f download \
+  -o '%(title)s.%(ext)s' 'https://soundcloud.com/ARTIST/TRACK'
+```
+
+If `download` is unavailable, this command should fail; do not replace it with `best`, `bestaudio`, or a conversion target when a 320/lossless original is required. Inspect the resulting file, not the extension or site label:
+
+```sh
+ffprobe -v error -select_streams a:0 \
+  -show_entries stream=codec_name,bit_rate,sample_rate,channels \
+  -show_entries format=duration -of json 'TRACK_FILE'
+```
+
+Accept a measured MP3 source at 320 kbps or higher, or verify a lossless source independently. Compare duration with the full SoundCloud track and decode it fully. An estimated bitrate from file size and duration is only a candidate filter; the downloaded audio must still be inspected. For an original whose bitrate is not reported, file size/duration alone does not prove losslessness or a particular encoding.
+
+## Aumakua behavior
+
+The SoundCloud UI and transfer path enforce a hard 256 kbps floor. Lossless originals and 320+ sources are selected first; otherwise, the best verified source at or above 256 kbps may be used. Preview formats are excluded. If metadata or the downloaded result cannot prove the minimum, the app refuses the download rather than silently choosing 160/192 kbps or up-encoding it. The live acceptance test now fails unless an authorized full-track candidate meets that bar.

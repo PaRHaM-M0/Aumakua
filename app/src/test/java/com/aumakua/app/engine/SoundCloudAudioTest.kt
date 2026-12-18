@@ -11,11 +11,11 @@ class SoundCloudAudioTest {
         val audio = SoundCloudAudio.parse(root("""[{"format_id":"hls_mp3_128","abr":128},{"format_id":"aac_256","abr":256}]""")).audio!!
         assertEquals("aac_256", audio.select(null).id)
         assertEquals(256, audio.select(null).kbps)
-        assertEquals("hls_mp3_128", audio.select(128).id)
-        assertEquals(128, audio.select(128).kbps)
+        try { audio.select(128); fail("Explicit selection must not allow a source below 256 kbps") }
+        catch (e: AppError.ExternalAccessBlocked) { assertTrue(e.stage.startsWith("soundcloud-source-below-minimum")) }
     }
 
-    @Test fun `sub-128kbps sources are refused instead of upscaled`() {
+    @Test fun `sub-256kbps sources are refused instead of upscaled`() {
         try {
             SoundCloudAudio.parse(root("""[{"format_id":"mp3_96","abr":96}]"""))
             fail("Must not upscale low-quality source")
@@ -58,8 +58,7 @@ class SoundCloudAudioTest {
             {"format_id":"download","ext":"mp3"},
             {"format_id":"mp3_160","abr":160}
         ]""").put("duration", 360.0))
-        assertEquals("mp3_160", unknown.audio!!.selectExplicitLowerTier()?.id)
-        try { unknown.audio!!.select(); fail("Unknown-size original cannot prove automatic quality") }
+        try { unknown.audio!!.select(); fail("Unknown-size original cannot prove the 256 kbps minimum") }
         catch (e: AppError.ExternalAccessBlocked) { assertTrue(e.stage.startsWith("soundcloud-source-quality-unavailable")) }
     }
 
@@ -78,24 +77,24 @@ class SoundCloudAudioTest {
         assertEquals(256, without320.audio!!.select().kbps)
     }
 
-    @Test fun `128 is available only as an explicit lower-tier choice`() {
-        val media = SoundCloudAudio.parse(root("""[{"format_id":"mp3_128","abr":128}]"""))
-        try {
-            media.audio!!.select()
-            fail("128 kbps must not be selected automatically")
-        } catch (e: AppError.ExternalAccessBlocked) {
-            assertTrue(e.stage.startsWith("soundcloud-source-quality-unavailable"))
+    @Test fun `all sources below 256 are rejected and never offered as a choice`() {
+        for (bitrate in listOf(128, 160, 192, 255)) {
+            try {
+                SoundCloudAudio.parse(root("""[{"format_id":"mp3_$bitrate","abr":$bitrate}]"""))
+                fail("$bitrate kbps must be rejected")
+            } catch (e: AppError.ExternalAccessBlocked) {
+                assertTrue(e.stage.startsWith("soundcloud-source-quality-unavailable"))
+                assertTrue(e.stage.contains("max_abr=$bitrate"))
+            }
         }
-        assertEquals(128, media.audio!!.selectExplicitLowerTier()?.kbps)
-        assertEquals(128, media.audio!!.select(128).kbps)
     }
 
-    @Test fun `explicit lower tier chooses the highest advertised bitrate below 256`() {
-        val media = SoundCloudAudio.parse(root("""[
-            {"format_id":"mp3_128","abr":128},
-            {"format_id":"mp3_192","abr":192}
-        ]"""))
-        assertEquals(192, media.audio!!.selectExplicitLowerTier()?.kbps)
+    @Test fun `explicit bitrate requests below 256 are rejected`() {
+        val media = SoundCloudAudio.parse(root("""[{"format_id":"mp3_256","abr":256}]"""))
+        for (bitrate in listOf(128, 160, 192, 255)) {
+            try { media.audio!!.select(bitrate); fail("Must not request $bitrate kbps") }
+            catch (e: AppError.ExternalAccessBlocked) { assertTrue(e.stage.startsWith("soundcloud-source-below-minimum")) }
+        }
     }
     @Test fun `source duration is retained for full-track acceptance`() {
         val media = SoundCloudAudio.parse(root("""[{"format_id":"mp3_160","abr":160}]""").put("duration", 245.75))

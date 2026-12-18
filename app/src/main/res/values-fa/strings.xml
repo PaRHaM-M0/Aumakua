@@ -443,11 +443,8 @@
     <string name="music_no_results">آهنگی پیدا نشد</string>
     <string name="music_provider_unavailable">دانلود آهنگ کامل برای این نتیجه در دسترس نیست. پیش‌نمایشی دانلود نشد.</string>
     <string name="music_spotify_auth">جست‌وجوی اسپاتیفای به دسترسی مجاز API نیاز دارد و در این نسخه فعال نیست.</string>
-    <string name="music_check_full">برای بررسی کیفیت آهنگ کامل بزنید (بی‌اتلاف/۳۲۰ اولویت دارد، ۲۵۶ جایگزین است)</string>
-    <string name="music_quality_unavailable">برای دانلود خودکار منبع بی‌اتلاف، ۳۲۰ یا حداقل ۲۵۶ کیلوبیت‌برثانیه در دسترس نیست. کیفیت پایین‌تر بدون تأیید شما انتخاب نمی‌شود.</string>
-    <string name="music_lower_quality_title">فقط منبع با کیفیت پایین‌تر موجود است</string>
-    <string name="music_lower_quality_message">برای این آهنگ منبع بی‌اتلاف، ۳۲۰ یا ۲۵۶ کیلوبیت‌برثانیه پیدا نشد. منبع %1$d کیلوبیت‌برثانیه موجود است. با این کیفیت دانلود شود؟</string>
-    <string name="music_lower_quality_download">دانلود با %1$d کیلوبیت‌برثانیه</string>
+    <string name="music_check_full">برای بررسی آهنگ کامل بزنید (بی‌اتلاف یا حداقل ۲۵۶ کیلوبیت‌برثانیه؛ ۳۲۰ در اولویت)</string>
+    <string name="music_quality_unavailable">منبع بی‌اتلاف یا حداقل ۲۵۶ کیلوبیت‌برثانیه پیدا نشد. برنامه منبع کم‌کیفیت‌تر را دانلود نمی‌کند.</string>
     <string name="music_metadata_only">فقط اطلاعات آهنگ · بدون منبع دانلود کامل</string>
     <string name="music_preview_note">فقط پیش‌نمایش حدود ۳۰ ثانیه‌ای · آهنگ کامل نیست</string>
     <string name="music_preview_play">پخش پیش‌نمایش ۳۰ثانیه‌ای</string>

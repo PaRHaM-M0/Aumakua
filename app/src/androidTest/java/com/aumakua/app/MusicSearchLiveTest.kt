@@ -16,19 +16,16 @@ class MusicSearchLiveTest {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
             InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        // Search more deeply for tracks explicitly advertised as free/downloadable,
-        // while retaining known playable fallback candidates. yt-dlp exposes a
-        // creator-authorized original as SoundCloud's `download` format (no ABR); the
-        // app estimates a candidate tier from content-length/duration and MUST verify
-        // the actual downloaded bitrate before accepting it. Search terms prove
-        // neither permission nor quality. Total bounded search budget: 50 results.
+        // Search more deeply for tracks explicitly advertised as free/downloadable.
+        // yt-dlp exposes a creator-authorized original as SoundCloud's `download`
+        // format (no ABR); size/duration is only a filter and the downloaded audio
+        // must independently meet the 256 kbps minimum. Search terms prove neither
+        // permission nor quality. Total bounded search budget: 50 results.
         val queryLimits = listOf(
             "free download" to 25, "download original" to 15,
             "Daft Punk" to 5, "Kevin MacLeod" to 5
         )
         val eligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
-        val lowerTierEligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
-        var lowerTierOnly = 0
         var searchedCandidates = 0
         var metadataUnavailable = 0
         var extractorRefused = 0
@@ -86,10 +83,6 @@ class MusicSearchLiveTest {
                 catch (e: com.aumakua.app.core.AppError.ExternalAccessBlocked) {
                     if (e.stage.startsWith("soundcloud-source-quality-unavailable")) {
                         qualityUnavailable++
-                        audio.selectExplicitLowerTier()?.let { low ->
-                            lowerTierOnly++
-                            lowerTierEligible += Triple(link, media, low)
-                        }
                         continue
                     } else throw e
                 }
@@ -104,11 +97,8 @@ class MusicSearchLiveTest {
             (format.selectionKbps ?: 0) >= SoundCloudAudio.AUTOMATIC_FALLBACK_KBPS -> 1
             else -> 0
         }
-        // In the live test only, simulate the affirmative choice after every bounded candidate was inspected.
-        // The production UI asks the user before it sends this lower bitrate.
-        val usedExplicitLowerTier = eligible.isEmpty() && lowerTierEligible.isNotEmpty()
-        val candidatePool = if (usedExplicitLowerTier) lowerTierEligible else eligible
-        val candidate = candidatePool.maxWithOrNull(compareBy<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>(
+        // No lower-tier test fallback: the live acceptance criterion is 256 kbps or better.
+        val candidate = eligible.maxWithOrNull(compareBy<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>(
             { tier(it.third) }, { it.third.selectionKbps ?: 0 }))
             ?: throw AssertionError(
                 "No eligible SoundCloud candidate: query_buckets=${queryLimits.size}; results_requested=${queryLimits.sumOf { it.second }}; searched=$searchedCandidates; " +
@@ -117,8 +107,8 @@ class MusicSearchLiveTest {
                     "source_quality_missing=$sourceQualityMissing; " +
                     "quality_max_abr=${sourceQualityAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }}; " +
                     "quality_originals=$sourceQualityOriginals; quality_previews=$sourceQualityPreviewFormats; " +
-                    "quality_unavailable=$qualityUnavailable; lower_tier_only=$lowerTierOnly; missing_media=$missingMedia; " +
-                    "required=lossless-or-min-320kbps-otherwise-min-256kbps; 128_to_255_requires_explicit_choice")
+                    "quality_unavailable=$qualityUnavailable; missing_media=$missingMedia; " +
+                    "required=lossless-or-min-256kbps; sub-256=refused")
         val directory = java.io.File(context.cacheDir, "live-soundcloud-${java.util.UUID.randomUUID()}").apply { mkdirs() }
         try {
             val (link, media, format) = candidate
