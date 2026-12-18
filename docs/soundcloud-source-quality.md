@@ -20,7 +20,17 @@ References:
 | [cainky/SoundcloudDownloader](https://github.com/cainky/SoundcloudDownloader) (AGPL-3.0) | Wraps yt-dlp and can convert output to MP3 at 320 kbps. Its README says `best` keeps the input stream, while MP3 output is encoded at a selected target. | A 320 kbps *output file* is not proof of 320 kbps input. Its conversion path is not accepted as a way to upgrade source quality. The repository also documents proxying geo-restrictions; that path is deliberately not used. |
 | [r2ality/coil](https://github.com/r2ality/coil) (MIT) | UI around yt-dlp/FFmpeg with selectable output bitrates. | Output encoder setting only; it does not create a higher-quality SoundCloud source. |
 
-A concrete creator-authorized probe was found: TowLive's track [I Won't Be Your Drug Anymore](https://soundcloud.com/towlivemusic/i-wont-be-your-drug-anymore-free-download) is marked CC BY-NC-SA 3.0 and its description links a WAV as a free download. The SoundCloud page itself does not prove its native `download` format is enabled, so the live test now inspects that exact URL and will only transfer it if the extractor exposes an acceptable authorized source. The artist's linked WAV is another legitimate route when the creator's direct link remains available; it should be measured/decode-checked before acceptance.
+A concrete creator-authorized probe was found: TowLive's track [I Won't Be Your Drug Anymore](https://soundcloud.com/towlivemusic/i-wont-be-your-drug-anymore-free-download) is marked CC BY-NC-SA 3.0 and its description links a WAV as a free download. The live test inspected that exact URL, but like the other candidates its SoundCloud formats exposed no native original and no source above 160 kbps. The page's linked WAV may be a valid lossless source, but this environment could not fetch that Google Drive file, so its encoding/bitrate is not independently verified. If the creator's direct WAV remains available, it is the correct source to inspect and decode before use.
+
+**Example of the 320-output mode (not a 320-source mode):** the AGPL project documents `--audio-format mp3`; its source sets FFmpeg's preferred MP3 quality to `320` when an OAuth token is supplied, but also labels the underlying entitled stream as 256 kbps AAC. That produces a 320-kbps MP3 encoding of a 256-kbps source, not newly recovered 320-kbps source audio. Its token workflow is not integrated here. SoundCloud's API terms limit Go-only access to authorized applications with a separate agreement.
+
+For a creator-provided WAV/lossless original that you are allowed to use, a genuine MP3 320 output can be made without starting from a low-bitrate stream:
+
+```sh
+ffmpeg -i 'ARTIST_ORIGINAL.wav' -map_metadata 0 -c:a libmp3lame -b:a 320k 'TRACK-320.mp3'
+```
+
+This is a lossy encode from the lossless original, not a claim that the SoundCloud stream itself was MP3 320. Verify the source file first and the result with `ffprobe`; never run this on a 160/192-kbps stream and treat the larger bitrate label as recovered quality.
 
 No DRM plugin, geo-block proxy, challenge workaround, hidden endpoint, or copied session token has been added to Aumakua.
 
@@ -48,6 +58,10 @@ ffprobe -v error -select_streams a:0 \
 ```
 
 Accept a measured MP3 source at 320 kbps or higher, or verify a lossless source independently. Compare duration with the full SoundCloud track and decode it fully. An estimated bitrate from file size and duration is only a candidate filter; the downloaded audio must still be inspected. For an original whose bitrate is not reported, file size/duration alone does not prove losslessness or a particular encoding.
+
+## Live probe result (2026-12-18)
+
+The instrumented Android probe checked 50 search results plus the specific CC BY-NC-SA URL above (51 total) on API 29 and API 33. Both runs found **0** eligible originals/lossless sources and **0** sources at or above 256 kbps. Exposed source bitrate counts were 160 kbps for 44 entries, 128 for one, 96 for one, and 0/unreported for two; 48 entries were rejected for quality, and three were extractor refusals. The live test therefore fails by design instead of claiming acceptance or transferring a sub-256 source.
 
 ## Aumakua behavior
 
