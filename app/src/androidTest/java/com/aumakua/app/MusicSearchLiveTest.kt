@@ -21,7 +21,7 @@ class MusicSearchLiveTest {
         // trusted as quality evidence: source metadata, actual bytes, bitrate,
         // duration, decode, and tags remain independently validated below.
         // Keep this sample bounded at 50 candidates (five queries x ten results).
-        val queries = listOf("FLAC", "WAV", "lossless", "320kbps", "320 kbps")
+        val queries = listOf("256 kbps", "320 kbps mp3", "320k", "wav audio", "flac audio")
         val candidateLimit = 10
         val eligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
         val lowerTierEligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
@@ -141,6 +141,11 @@ class MusicSearchLiveTest {
                 InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
                     putString("stream", "SoundCloud transfer validated: tier=$sourceTier output=$outputBitrate; " +
                         "test_selected_lower_tier=$usedExplicitLowerTier candidates=$searchedCandidates eligible=${eligible.size}; " +
+                        "metadata_refused=$metadataUnavailable extractor_refused=$extractorRefused " +
+                        "download_disabled=$downloadDisabled formats_missing=$formatsMissing " +
+                        "source_quality_missing=$sourceQualityMissing quality_unavailable=$qualityUnavailable " +
+                        "quality_max_abr=${sourceQualityAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }} " +
+                        "quality_originals=$sourceQualityOriginals quality_previews=$sourceQualityPreviewFormats; " +
                         "source_duration_ms=$sourceDuration " +
                         "output_duration_ms=$duration; decoded=true tags=true")
                 })
