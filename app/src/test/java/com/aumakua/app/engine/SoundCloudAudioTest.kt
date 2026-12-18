@@ -62,6 +62,21 @@ class SoundCloudAudioTest {
         catch (e: AppError.ExternalAccessBlocked) { assertTrue(e.stage.startsWith("soundcloud-source-quality-unavailable")) }
     }
 
+    @Test fun `Streamrip creator original is probed before known streams and measured after transfer`() {
+        val streamrip = SoundCloudFormat(SoundCloudAudio.STREAMRIP_ORIGINAL_FORMAT,
+            kbps = null, original = true, lossless = false)
+        val audio = SoundCloudAudio(listOf(
+            SoundCloudFormat("mp3_320", 320, original = false, lossless = false),
+            SoundCloudFormat("aac_256", 256, original = false, lossless = false),
+            streamrip
+        ), artist = "Artist", album = null, lyrics = null, artworkOriginal = false)
+        val selected = audio.select()
+        assertEquals(SoundCloudAudio.STREAMRIP_ORIGINAL_FORMAT, selected.id)
+        assertEquals(256, selected.minimumOutputKbps)
+        assertNull(selected.kbps) // The creator's raw file must be measured after transfer.
+        assertEquals("mp3_320", audio.select(320).id)
+    }
+
     @Test fun `automatic selection prefers 320 then falls back to at least 256`() {
         val with320 = SoundCloudAudio.parse(root("""[
             {"format_id":"mp3_128","abr":128},

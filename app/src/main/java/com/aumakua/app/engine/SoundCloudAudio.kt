@@ -37,6 +37,15 @@ data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: Stri
             .maxByOrNull { it.kbps ?: Int.MAX_VALUE }
         if (losslessOriginal != null) return losslessOriginal
 
+        // Streamrip can expose an uploader-enabled original without a bitrate or
+        // size estimate. Probe that authorized original first, then measure the
+        // transferred file; if it misses 256 kbps ExternalEngine may try a known
+        // >=256 kbps yt-dlp format instead. The estimate is never accepted as proof.
+        val unmeasuredOriginal = formats.firstOrNull {
+            it.id == STREAMRIP_ORIGINAL_FORMAT && it.original && it.kbps == null && it.estimatedKbps == null
+        }
+        if (unmeasuredOriginal != null) return unmeasuredOriginal.copy(minimumOutputKbps = MIN_ACCEPTED_SOURCE_KBPS)
+
         val preferred = formats.filter { (it.selectionKbps ?: 0) >= PREFERRED_SOURCE_KBPS }
             .maxByOrNull { it.selectionKbps ?: 0 }
         if (preferred != null) return preferred.copy(minimumOutputKbps =
@@ -53,6 +62,7 @@ data class SoundCloudAudio(val formats: List<SoundCloudFormat>, val artist: Stri
         const val MIN_ACCEPTED_SOURCE_KBPS = 256
         const val PREFERRED_SOURCE_KBPS = 320
         const val AUTOMATIC_FALLBACK_KBPS = MIN_ACCEPTED_SOURCE_KBPS
+        const val STREAMRIP_ORIGINAL_FORMAT = "streamrip_original"
         // Only an explicitly marked lyrics block is eligible for automatic embedding.
         // Prose in Behind the track / Info is not itself proof of lyrics.
         const val LYRICS_PATTERN = "(?is)(?:^|\\n)\\s*(?:lyrics|متن آهنگ)\\s*[:：]\\s*(?P<meta_lyrics>.+?)(?=\\n\\s*(?:https?://|credits\\s*:|follow\\s*:)|\\Z)"

@@ -19,6 +19,8 @@ import java.util.UUID
 object ExternalEngine {
     private val mutex = Mutex()
     private var initialized = false
+    private var streamripClientId: String? = null
+    private var streamripAppVersion: String? = null
     private val guest = Http.client.newBuilder().cookieJar(CookieJar.NO_COOKIES).followRedirects(false)
         .followSslRedirects(false).build()
 
@@ -44,7 +46,101 @@ object ExternalEngine {
                 check(temp.renameTo(target)) { "Cannot install bundled engine" }
             } finally { temp.delete() }
         }
+        val streamripExpected = context.assets.open("media-engine/streamrip.sha256").bufferedReader().use { it.readText().trim() }
+        val streamripTarget = File(target.parentFile, "streamrip/streamrip.zip").apply { parentFile?.mkdirs() }
+        if (!streamripTarget.isFile || hash(streamripTarget) != streamripExpected) {
+            val temp = File(streamripTarget.parentFile, "streamrip-install.tmp")
+            try {
+                context.assets.open("media-engine/streamrip.zip").use { input -> temp.outputStream().use { input.copyTo(it) } }
+                check(hash(temp) == streamripExpected) { "Bundled Streamrip integrity check failed" }
+                check(temp.renameTo(streamripTarget)) { "Cannot install bundled Streamrip" }
+            } finally { temp.delete() }
+        }
         initialized = true
+    }
+
+    /** Run the pinned SoundCloud-only Streamrip bridge inside the wrapper's Android CPython runtime. */
+    private fun streamrip(context: Context, operation: String, url: String? = null, output: File? = null): JSONObject {
+        init(context)
+        require(operation in setOf("probe", "download", "self-test"))
+        val root = File(context.noBackupFilesDir, "youtubedl-android")
+        val pythonRoot = File(root, "packages/python")
+        val python = File(context.applicationInfo.nativeLibraryDir, "libpython.so")
+        val bridge = File(root, "yt-dlp/streamrip/streamrip.zip")
+        check(python.isFile && bridge.isFile) { "Streamrip runtime not prepared" }
+        val command = mutableListOf(python.absolutePath, bridge.absolutePath, operation)
+        if (operation != "self-test") {
+            command += url ?: throw IllegalArgumentException("SoundCloud URL required")
+            output?.let { command += it.absolutePath }
+            val clientId = streamripClientId
+            val appVersion = streamripAppVersion
+            if (!clientId.isNullOrBlank() && !appVersion.isNullOrBlank()) {
+                command += clientId
+                command += appVersion
+            }
+        }
+        val ffmpegDir = File(root, "packages/ffmpeg/usr/lib")
+        val pythonLibDir = File(pythonRoot, "usr/lib")
+        val process = ProcessBuilder(command).redirectErrorStream(true).apply {
+            environment()["PYTHONHOME"] = File(pythonRoot, "usr").absolutePath
+            environment()["HOME"] = File(pythonRoot, "usr").absolutePath
+            environment()["TMPDIR"] = context.cacheDir.absolutePath
+            environment()["SSL_CERT_FILE"] = File(pythonRoot, "usr/etc/tls/cert.pem").absolutePath
+            environment()["LD_LIBRARY_PATH"] = listOf(pythonLibDir, ffmpegDir).joinToString(":") { it.absolutePath }
+            environment()["PATH"] = environment()["PATH"].orEmpty() + ":" + context.applicationInfo.nativeLibraryDir
+        }.start()
+        if (!process.waitFor(240, java.util.concurrent.TimeUnit.SECONDS)) {
+            process.destroyForcibly()
+            throw AppError.ExternalAccessBlocked("streamrip-timeout")
+        }
+        val outputText = process.inputStream.bufferedReader().use { it.readText().take(1_000_000) }
+        val response = outputText.lineSequence().mapNotNull { line -> runCatching { JSONObject(line) }.getOrNull() }
+            .lastOrNull() ?: throw AppError.ExternalAccessBlocked("streamrip-invalid-response")
+        if (process.exitValue() != 0 || !response.optBoolean("ok"))
+            throw AppError.ExternalAccessBlocked("streamrip-${response.optString("error", "unavailable").take(48)}")
+        response.optString("client_id").takeIf { it.isNotBlank() }?.let { streamripClientId = it }
+        response.optString("app_version").takeIf { it.isNotBlank() }?.let { streamripAppVersion = it }
+        return response
+    }
+
+    private fun soundcloudBitrate(file: File): Int? =
+        com.aumakua.app.work.ExternalTransfer.actualAudioBitrate(file)
+
+    /** Add descriptive tags with stream-copy only; audio frames are never re-encoded. */
+    private fun tagStreamripOriginal(context: Context, source: File, item: ExternalMedia, directory: File): File {
+        val output = File(directory, "media-tagged.${source.extension}")
+        output.delete()
+        val ffmpeg = File(context.applicationInfo.nativeLibraryDir, "libffmpeg.so")
+        val runtime = File(context.noBackupFilesDir, "youtubedl-android/packages")
+        val command = mutableListOf(ffmpeg.absolutePath, "-hide_banner", "-loglevel", "error", "-i", source.absolutePath,
+            "-map", "0:a:0", "-c", "copy", "-metadata", "title=${item.title.take(500).replace('\u0000', ' ')}")
+        item.audio?.artist?.takeIf { it.isNotBlank() }?.let {
+            command += listOf("-metadata", "artist=${it.take(300).replace('\u0000', ' ')}")
+        }
+        item.audio?.album?.takeIf { it.isNotBlank() }?.let {
+            command += listOf("-metadata", "album=${it.take(300).replace('\u0000', ' ')}")
+        }
+        command += listOf("-y", output.absolutePath)
+        val envLibs = listOf("python", "ffmpeg").joinToString(":") {
+            File(runtime, "$it/usr/lib").absolutePath
+        }
+        return try {
+            val process = ProcessBuilder(command).redirectErrorStream(true).apply {
+                environment()["LD_LIBRARY_PATH"] = envLibs
+                environment()["PATH"] = System.getenv("PATH") + ":" + context.applicationInfo.nativeLibraryDir
+            }.start()
+            if (process.waitFor(60, java.util.concurrent.TimeUnit.SECONDS) && process.exitValue() == 0 && output.isFile && output.length() > 0) {
+                source.delete()
+                output
+            } else {
+                process.destroyForcibly()
+                output.delete()
+                source
+            }
+        } catch (_: Exception) {
+            output.delete()
+            source
+        }
     }
 
     private fun request(url: String, directPinterest: Boolean = false): YoutubeDLRequest = YoutubeDLRequest(url)
@@ -153,8 +249,10 @@ object ExternalEngine {
 
     private suspend fun resolveMetadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> =
         withContext(Dispatchers.IO) {
-            if (link.service == ServiceLinks.Service.THREADS) return@withContext ThreadsPublic.resolve(link.url)
             val normalized = normalize(link)
+            if (link.service == ServiceLinks.Service.SOUNDCLOUD)
+                return@withContext soundcloudMetadata(context, link, normalized)
+            if (link.service == ServiceLinks.Service.THREADS) return@withContext ThreadsPublic.resolve(link.url)
             if (link.service == ServiceLinks.Service.PINTEREST) {
                 val resolved = ServiceLinks.parse(normalized) ?: throw AppError.InvalidLink("pinterest-target")
                 if (ServiceLinks.isPinterestBoard(resolved)) {
@@ -205,6 +303,47 @@ object ExternalEngine {
             MusicSearch.parseSoundCloud(if (root.has("entries")) root else
                 JSONObject().put("entries", org.json.JSONArray().put(root)), resultLimit)
         }
+    }
+
+    private suspend fun soundcloudMetadata(context: Context, link: ServiceLinks.Link, normalized: String): List<ExternalMedia> {
+        var ytMedia: ExternalMedia? = null
+        var ytFailure: Throwable? = null
+        try { ytMedia = nativeMetadata(context, ServiceLinks.Link(link.service, normalized)).singleOrNull() }
+        catch (e: com.aumakua.app.core.AppError.RateLimited) { throw e }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { ytFailure = e }
+
+        val response = try { streamrip(context, "probe", normalized) }
+        catch (e: com.aumakua.app.core.AppError.RateLimited) { throw e }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) {
+            if (ytMedia != null) return listOf(ytMedia!!)
+            if (ytFailure is AppError) throw ytFailure as AppError
+            throw AppError.ExternalAccessBlocked("soundcloud-no-authorized-source")
+        }
+        val track = response.optJSONObject("track") ?: throw AppError.ExternalAccessBlocked("streamrip-track-missing")
+        val isDownloadable = track.optBoolean("downloadable") && track.optBoolean("streamable") && !track.optBoolean("has_drm")
+        val ripFormat = if (isDownloadable) SoundCloudFormat(
+            id = SoundCloudAudio.STREAMRIP_ORIGINAL_FORMAT, kbps = null, original = true, lossless = false,
+            estimatedKbps = null, minimumOutputKbps = SoundCloudAudio.MIN_ACCEPTED_SOURCE_KBPS
+        ) else null
+        if (ytMedia == null && ripFormat == null) {
+            if (ytFailure is AppError) throw ytFailure as AppError
+            throw AppError.ExternalAccessBlocked("soundcloud-source-quality-unavailable:required=lossless-or-min-256kbps")
+        }
+        if (ytMedia == null) {
+            val id = track.optString("id").takeIf { it.matches(Regex("[0-9]+")) } ?: throw AppError.NotFound
+            val artist = track.optString("artist")
+            val thumbnail = track.optString("thumbnail").takeIf { it.startsWith("https://") }
+            val audio = SoundCloudAudio(listOf(ripFormat!!), artist, null, null, false)
+            return listOf(ExternalMedia(id, track.optString("title").ifBlank { id }, artist, thumbnail,
+                emptyList(), hasAudio = true, isVideo = false, caption = track.optString("description"),
+                audio = audio, durationMs = track.optLong("duration_ms").takeIf { it > 0 }))
+        }
+        val current = ytMedia!!
+        val audio = current.audio ?: return listOf(current)
+        if (ripFormat == null || audio.formats.any { it.id == SoundCloudAudio.STREAMRIP_ORIGINAL_FORMAT }) return listOf(current)
+        return listOf(current.copy(audio = audio.copy(formats = audio.formats + ripFormat)))
     }
 
     private suspend fun nativeMetadata(context: Context, link: ServiceLinks.Link): List<ExternalMedia> {
@@ -259,7 +398,40 @@ object ExternalEngine {
                 .addOption("--output", File(directory, "media.%(ext)s").absolutePath)
             if (!directHls) req.addOption("--match-filter", "id = ${safeId(item.embeddedId ?: item.id)}")
             if (item.audio != null) {
-                val format = item.audio.select(edge)
+                var format = item.audio.select(edge)
+                if (format.id == SoundCloudAudio.STREAMRIP_ORIGINAL_FORMAT) {
+                    val staging = File(directory, "media.streamrip.part")
+                    staging.delete()
+                    val response = streamrip(context, "download", normalized, staging)
+                    val extension = response.optString("extension").takeIf {
+                        it in setOf("mp3", "flac", "wav", "aiff", "aif", "m4a", "aac", "ogg", "opus")
+                    } ?: throw AppError.ExternalAccessBlocked("streamrip-format-unrecognized")
+                    val original = File(directory, "media.$extension")
+                    if (original.exists()) original.delete()
+                    if (!staging.renameTo(original)) {
+                        staging.delete()
+                        throw AppError.ExternalAccessBlocked("streamrip-output-install-failed")
+                    }
+                    val actual = soundcloudBitrate(original) ?: 0
+                    if (actual >= (format.minimumOutputKbps ?: SoundCloudAudio.MIN_ACCEPTED_SOURCE_KBPS) * 1000) {
+                        val tagged = tagStreamripOriginal(context, original, item, directory)
+                        val taggedBitrate = soundcloudBitrate(tagged) ?: 0
+                        if (taggedBitrate < (format.minimumOutputKbps ?: SoundCloudAudio.MIN_ACCEPTED_SOURCE_KBPS) * 1000) {
+                            tagged.delete()
+                            throw AppError.ExternalAccessBlocked("soundcloud-tagged-output-bitrate-below-source")
+                        }
+                        progress(1f)
+                        return@withContext tagged
+                    }
+                    original.delete()
+                    // Streamrip's creator original was measured, not guessed. If it
+                    // misses the floor, use only the best known yt-dlp source >=256.
+                    format = item.audio.formats.filter {
+                        it.id != SoundCloudAudio.STREAMRIP_ORIGINAL_FORMAT &&
+                            (it.selectionKbps ?: 0) >= SoundCloudAudio.MIN_ACCEPTED_SOURCE_KBPS
+                    }.maxByOrNull { it.selectionKbps ?: 0 }
+                        ?: throw AppError.ExternalAccessBlocked("soundcloud-output-bitrate-below-source")
+                }
                 req.addOption("--format", format.id).addOption("--embed-metadata")
                 // WAV/AIFF do not reliably carry embedded cover art; FLAC preserves
                 // the original samples losslessly and supports native tags/artwork.
@@ -357,5 +529,10 @@ object ExternalEngine {
     /** Offline instrumentation hook: real packaged Python and extractors, no network requests. */
     suspend fun runtimeVersion(context: Context): String = mutex.withLock {
         withContext(Dispatchers.IO) { init(context); execute(YoutubeDLRequest(emptyList()).addOption("--version")).trim() }
+    }
+
+    /** Offline test that the exact pinned Streamrip SoundCloud client is importable on Android. */
+    suspend fun streamripVersion(context: Context): String = mutex.withLock {
+        withContext(Dispatchers.IO) { streamrip(context, "self-test").optString("version") }
     }
 }
