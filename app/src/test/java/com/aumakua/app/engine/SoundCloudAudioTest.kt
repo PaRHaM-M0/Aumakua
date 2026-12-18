@@ -97,7 +97,7 @@ class SoundCloudAudioTest {
         }
     }
     @Test fun `source duration is retained for full-track acceptance`() {
-        val media = SoundCloudAudio.parse(root("""[{"format_id":"mp3_160","abr":160}]""").put("duration", 245.75))
+        val media = SoundCloudAudio.parse(root("""[{"format_id":"aac_256","abr":256}]""").put("duration", 245.75))
         assertEquals(245_750L, media.durationMs)
     }
     @Test fun `preview is never accepted even if it reports 320`() {
