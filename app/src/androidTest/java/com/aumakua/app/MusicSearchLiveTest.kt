@@ -39,6 +39,10 @@ class MusicSearchLiveTest {
         val sourceQualityAbrCounts = sortedMapOf<Int, Int>()
         var sourceQualityOriginals = 0
         var sourceQualityPreviewFormats = 0
+        val candidateMaxAbrCounts = sortedMapOf<Int, Int>()
+        var inspectedAudioCandidates = 0
+        var candidatesWithOriginal = 0
+        var candidatesWithLossless = 0
         var qualityUnavailable = 0
         var missingMedia = 0
         for (query in queries) {
@@ -72,6 +76,11 @@ class MusicSearchLiveTest {
                 if (media == null) { missingMedia++; continue }
                 val audio = media.audio
                 if (audio == null) { missingMedia++; continue }
+                inspectedAudioCandidates++
+                val advertisedAbr = audio.formats.mapNotNull { it.kbps }.maxOrNull() ?: 0
+                candidateMaxAbrCounts[advertisedAbr] = (candidateMaxAbrCounts[advertisedAbr] ?: 0) + 1
+                if (audio.formats.any { it.original }) candidatesWithOriginal++
+                if (audio.formats.any { it.original && it.lossless }) candidatesWithLossless++
                 val format = try { audio.select() }
                 catch (e: com.aumakua.app.core.AppError.ExternalAccessBlocked) {
                     if (e.stage.startsWith("soundcloud-source-quality-unavailable")) {
@@ -148,8 +157,10 @@ class MusicSearchLiveTest {
                         "metadata_refused=$metadataUnavailable extractor_refused=$extractorRefused " +
                         "download_disabled=$downloadDisabled formats_missing=$formatsMissing " +
                         "source_quality_missing=$sourceQualityMissing quality_unavailable=$qualityUnavailable " +
-                        "quality_max_abr=${sourceQualityAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }} " +
-                        "quality_originals=$sourceQualityOriginals quality_previews=$sourceQualityPreviewFormats; " +
+                        "metadata_quality_max_abr=${sourceQualityAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }} " +
+                        "audio_candidates=$inspectedAudioCandidates candidate_max_abr=${candidateMaxAbrCounts.entries.joinToString(",") { "${it.key}:${it.value}" }.ifEmpty { "none" }} " +
+                        "candidates_with_original=$candidatesWithOriginal candidates_with_lossless=$candidatesWithLossless " +
+                        "metadata_quality_originals=$sourceQualityOriginals metadata_quality_previews=$sourceQualityPreviewFormats; " +
                         "source_duration_ms=$sourceDuration " +
                         "output_duration_ms=$duration; decoded=true tags=true")
                 })
