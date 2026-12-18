@@ -187,22 +187,23 @@ object ExternalEngine {
             nativeMetadata(context, ServiceLinks.Link(link.service, normalized))
         }
 
-    suspend fun searchSoundCloud(context: Context, query: String): List<MusicSearch.Track> = mutex.withLock {
+    suspend fun searchSoundCloud(context: Context, query: String, resultLimit: Int = 5): List<MusicSearch.Track> = mutex.withLock {
+        require(resultLimit in 1..10) { "SoundCloud search result limit must be between 1 and 10" }
         withContext(Dispatchers.IO) {
             init(context)
             val link = ServiceLinks.parse(query)?.takeIf { it.service == ServiceLinks.Service.SOUNDCLOUD }
-            val target = link?.url ?: "scsearch5:${query.trim().take(300)}"
+            val target = link?.url ?: "scsearch$resultLimit:${query.trim().take(300)}"
             val req = YoutubeDLRequest(target).addOption("--ignore-config").addOption("--no-plugin-dirs")
                 .addOption("--no-update").addOption("--no-cache-dir").addOption("--socket-timeout", 20)
                 .addOption("--retries", 1).addOption("--use-extractors", "soundcloud.*")
                 .addOption("--dump-single-json").addOption("--skip-download").addOption("--flat-playlist")
-                .addOption("--playlist-end", 5)
+                .addOption("--playlist-end", resultLimit)
             val payload = withTimeout(90_000) { execute(req) }
             if (payload.length > 4 * 1024 * 1024)
                 throw AppError.ExternalAccessBlocked("soundcloud-search-response-size")
             val root = JSONObject(payload)
             MusicSearch.parseSoundCloud(if (root.has("entries")) root else
-                JSONObject().put("entries", org.json.JSONArray().put(root)))
+                JSONObject().put("entries", org.json.JSONArray().put(root)), resultLimit)
         }
     }
 

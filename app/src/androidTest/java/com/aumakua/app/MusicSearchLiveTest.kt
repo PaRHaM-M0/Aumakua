@@ -21,6 +21,7 @@ class MusicSearchLiveTest {
         // finding a source-published 256/320/lossless format without lowering the
         // acceptance threshold or treating search metadata as transfer evidence.
         val queries = listOf("Daft Punk", "Kevin MacLeod", "Scott Buckley", "Chris Zabriskie", "Audionautix")
+        val candidateLimit = 10
         val eligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
         val lowerTierEligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
         var lowerTierOnly = 0
@@ -36,7 +37,7 @@ class MusicSearchLiveTest {
         var qualityUnavailable = 0
         var missingMedia = 0
         for (query in queries) {
-            val tracks = ExternalEngine.searchSoundCloud(context, query)
+            val tracks = ExternalEngine.searchSoundCloud(context, query, candidateLimit)
             for (track in tracks) {
                 searchedCandidates++
                 val link = ServiceLinks.parse(track.url) ?: continue
@@ -95,7 +96,7 @@ class MusicSearchLiveTest {
         val candidate = candidatePool.maxWithOrNull(compareBy<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>(
             { tier(it.third) }, { it.third.kbps ?: 0 }))
             ?: throw AssertionError(
-                "No eligible SoundCloud candidate: queries=${queries.size}; results_limit=5_per_query; searched=$searchedCandidates; " +
+                "No eligible SoundCloud candidate: queries=${queries.size}; results_limit=${candidateLimit}_per_query; searched=$searchedCandidates; " +
                     "metadata_refused=$metadataUnavailable; extractor_refused=$extractorRefused; " +
                     "download_disabled=$downloadDisabled; formats_missing=$formatsMissing; " +
                     "source_quality_missing=$sourceQualityMissing; " +
