@@ -16,12 +16,16 @@ class MusicSearchLiveTest {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
             InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        // Keep the reported artist in scope, then broaden the bounded source probe
-        // across established creator-music catalogs. This improves the chance of
-        // finding a source-published 256/320/lossless format without lowering the
-        // acceptance threshold or treating search metadata as transfer evidence.
-        val queries = listOf("Daft Punk", "Kevin MacLeod", "Scott Buckley", "Chris Zabriskie", "Audionautix")
-        val candidateLimit = 10
+        // Keep several established creator catalogs in scope, and add explicit
+        // quality-related search terms to probe for uploader-published high-tier
+        // formats. Search terms/labels are never trusted as quality evidence: the
+        // source metadata, actual bytes, bitrate, duration, decode, and tags remain
+        // independently validated below. Keep this sample bounded at 50 candidates.
+        val queries = listOf(
+            "Daft Punk", "Kevin MacLeod", "Scott Buckley", "Chris Zabriskie", "Audionautix",
+            "FLAC", "WAV", "lossless", "320kbps", "320 kbps"
+        )
+        val candidateLimit = 5
         val eligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
         val lowerTierEligible = mutableListOf<Triple<ServiceLinks.Link, ExternalMedia, SoundCloudFormat>>()
         var lowerTierOnly = 0
