@@ -17,8 +17,8 @@ UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
 ALLOWED_HOSTS = {'pin.it', 'pinterest.com', 'www.pinterest.com', 'api.pinterest.com'}
 SAMPLES = (
-    ('five-section', 'https://pin.it/35bsZ6sJQ'),
-    ('mixed-control', 'https://www.pinterest.com/Parhamofficial/cool-crafts/'),
+    ('five-section', 'https://pin.it/35bsZ6sJQ', '35bsZ6sJQ'),
+    ('mixed-control', 'https://www.pinterest.com/Parhamofficial/cool-crafts/', '3SS11K4sJ'),
 )
 
 
@@ -70,20 +70,58 @@ def resolve_board(start):
             pieces = path.split('/')
             if len(pieces) < 2:
                 return {'stopped': 'resolved-url-not-board-path'}
+            html = raw.decode('utf-8', 'replace')
             match = re.search(
-                r"""<script\b[^>]*\bid=["']__PWS_DATA__["'][^>]*>(.*?)</script>""",
-                raw.decode('utf-8', 'replace'), re.S)
+                r'''<script\b[^>]*\bid=["']__PWS_DATA__["'][^>]*>(.*?)</script>''',
+                html, re.S)
+            pws = None
             version = None
             if match:
                 try:
-                    version = json.loads(match.group(1)).get('appVersion')
+                    pws = json.loads(match.group(1))
+                    version = pws.get('appVersion')
                 except (ValueError, AttributeError):
                     pass
+            canonical = re.search(
+                r'''<link\b[^>]*rel=["']canonical["'][^>]*href=["']([^"']+)''', html, re.I)
+            canonical_path = None
+            if canonical:
+                try:
+                    canonical_path = urllib.parse.urlsplit(canonical.group(1)).path
+                except ValueError:
+                    pass
+            page_info = {
+                'http': response.code,
+                'title_present': bool(re.search(r'<title\b[^>]*>[^<]+</title>', html, re.I)),
+                'og_title_present': bool(re.search(r'''<meta\b[^>]*property=["']og:title["']''', html, re.I)),
+                'canonical_matches_resolved_path': canonical_path is None or canonical_path.rstrip('/') == ('/' + '/'.join(pieces[:2])),
+                'pws_data_present': pws is not None,
+            }
             return {'path': '/' + '/'.join(pieces[:2]) + '/',
-                    'username': pieces[0], 'slug': pieces[1],
+                    'username': pieces[0], 'slug': pieces[1], 'page_info': page_info,
                     'app_version': version if isinstance(version, str) and re.fullmatch(r'[A-Za-z0-9._-]{1,100}', version) else None}
     return {'stopped': 'short-link-redirect-limit'}
 
+
+
+def shortener_redirect(short_code):
+    """Read one official Pinterest URL-shortener response without following arbitrary hosts."""
+    url = f'https://api.pinterest.com/url_shortener/{short_code}/redirect/'
+    with request(url, {'Referer': 'https://www.pinterest.com/'}) as response:
+        result = {'http': response.code}
+        if response.code == 429:
+            result['stopped'] = 'rate-limited-no-retry'
+            return result
+        location = response.headers.get('Location')
+        if location and response.code in (301, 302, 303, 307, 308):
+            target = urllib.parse.urljoin(url, location)
+            parts = safe_host_path(target)
+            result.update(redirect_host=parts.hostname, redirect_path=parts.path, _target=target)
+        elif response.code >= 400:
+            result['stopped'] = 'shortener-http-refusal'
+        else:
+            result['result'] = 'no-http-redirect'
+        return result
 
 def csrf_token():
     for cookie in jar:
@@ -257,34 +295,61 @@ def boards_resource(username, wanted_slug, app_version):
 
 
 def main():
-    for label, url in SAMPLES:
+    for label, url, short_code in SAMPLES:
         result = {'sample': label, 'authenticated': False}
         try:
-            sample = resolve_board(url)
-            if sample.get('stopped'):
-                result.update(result='stopped', stopped_at=sample['stopped'])
-            else:
-                result['resolved_path'] = sample['path']
-                results = []
-                for contract in ('app-current', 'public-gallery-dl'):
-                    observation = board_resource(sample, contract)
-                    results.append(observation)
-                    if observation.get('stopped') == 'rate-limited-no-retry':
-                        result['stopped_at'] = 'rate-limited-no-retry'
-                        break
-                result['board_resource'] = results
-                if result.get('stopped_at') == 'rate-limited-no-retry':
-                    result['result'] = 'stopped'
+            short = shortener_redirect(short_code)
+            target = short.pop('_target', None)
+            result['official_shortener'] = short
+            if short.get('stopped') == 'rate-limited-no-retry':
+                result.update(result='stopped', stopped_at='rate-limited-no-retry')
+                print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
+                return
+
+            primary = resolve_board(url)
+            if primary.get('stopped'):
+                result.update(result='stopped', stopped_at=primary['stopped'])
+                print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
+                continue
+            result['pin-it-resolution'] = {'path': primary['path'], 'page': primary['page_info']}
+            candidates = [('pin-it', primary)]
+            if target:
+                official = resolve_board(target)
+                if official.get('stopped') == 'rate-limited-before-board-page':
+                    result.update(result='stopped', stopped_at='rate-limited-no-retry')
                     print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
                     return
-                if not any(row.get('result') == 'board-metadata-returned' for row in results):
-                    result['owner_board_listing'] = boards_resource(
-                        sample['username'], sample['slug'], sample['app_version'])
-                    if result['owner_board_listing'].get('stopped') == 'rate-limited-no-retry':
-                        result['result'] = 'stopped'
-                        print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
-                        return
-                result['result'] = 'request-contracts-compared'
+                if not official.get('stopped'):
+                    result['official-shortener-resolution'] = {
+                        'path': official['path'], 'page': official['page_info']}
+                    if official['path'] != primary['path']:
+                        candidates.append(('official-shortener', official))
+
+            comparisons = []
+            for resolution, sample in candidates:
+                observations = []
+                for contract in ('app-current', 'public-gallery-dl'):
+                    observation = board_resource(sample, contract)
+                    observations.append(observation)
+                    if observation.get('stopped') == 'rate-limited-no-retry':
+                        break
+                comparisons.append({'resolution': resolution, 'path': sample['path'],
+                                    'requests': observations})
+                if any(row.get('stopped') == 'rate-limited-no-retry' for row in observations):
+                    result['board_resource'] = comparisons
+                    result.update(result='stopped', stopped_at='rate-limited-no-retry')
+                    print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
+                    return
+            result['board_resource'] = comparisons
+            if not any(row.get('result') == 'board-metadata-returned'
+                       for compare in comparisons for row in compare['requests']):
+                result['owner_board_listing'] = boards_resource(
+                    primary['username'], primary['slug'], primary['app_version'])
+                if result['owner_board_listing'].get('stopped') == 'rate-limited-no-retry':
+                    result.update(result='stopped', stopped_at='rate-limited-no-retry')
+                    print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
+                    return
+            result['result'] = 'request-contracts-compared'
         except ValueError as exc:
             code = str(exc) if str(exc) in {'redirect-host-rejected'} else 'value-error'
             result.update(result='probe-error', error_type=type(exc).__name__, error_code=code)
