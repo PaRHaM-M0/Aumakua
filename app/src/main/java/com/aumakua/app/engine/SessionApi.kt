@@ -236,11 +236,14 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
                 runCatching { LinkParser.shortcodeFromMediaId(node.optString("pk").ifBlank { node.optString("id") }.substringBefore('_')) }.getOrDefault("")
             }
             if (code.isBlank()) throw AppError.PublicAccessBlocked("profile-page-code")
-            val post = EmbedResolver.nodeToPost(node, LinkParser.permalink(code, kind), code,
-                kind).copy(ownerUsername = profile.username,
-                    ownerUrl = "https://www.instagram.com/${profile.username}/", previewUrls = BestImage.previewCandidates(node),
-                    thumbUrl = BestImage.previewCandidates(node).firstOrNull() ?: BestImage.from(node))
-            remember(if (node.optBoolean("__aumakua_summary")) post.copy(items = emptyList(),
+            val summary = node.optBoolean("__aumakua_summary")
+            val imageCandidates = BestImage.previewCandidates(node)
+            val resolved = EmbedResolver.nodeToPost(node, LinkParser.permalink(code, kind), code, kind)
+            val post = resolved.copy(ownerUsername = profile.username,
+                ownerUrl = "https://www.instagram.com/${profile.username}/", previewUrls = imageCandidates,
+                thumbUrl = imageCandidates.firstOrNull() ?: BestImage.from(node),
+                sourceItemCount = maxOf(resolved.sourceItemCount, resolved.items.size, mediaItemCountHint(node)))
+            remember(if (summary) post.copy(items = emptyList(),
                 thumbUrl = post.thumbUrl ?: BestImage.from(node)) else post)
         }
         val next = if (json.optBoolean("more_available")) nextCursor(json, mutableSetOf()) else null
@@ -248,9 +251,18 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
         return ProfilePostsPage(posts, next)
     }
 
+    private fun mediaItemCountHint(node: JSONObject): Int = maxOf(
+        1,
+        node.optInt("carousel_media_count").coerceAtLeast(0),
+        node.optJSONArray("carousel_media")?.length() ?: 0,
+        node.optJSONObject("edge_sidecar_to_children")?.optJSONArray("edges")?.length() ?: 0,
+    )
+
     fun resolveBrowserPost(post: PostInfo): PostInfo = if (post.items.isNotEmpty()) post else {
         val code = post.shortcode ?: throw AppError.NotFound
-        privatePostByCode(post.ownerUsername, code, LinkParser.Parsed.Post.Kind.P)
+        val kind = if (post.type == PostType.REEL) LinkParser.Parsed.Post.Kind.REEL else LinkParser.Parsed.Post.Kind.P
+        val coauthorConfirmedInProfileFeed = post.collaborators.any { it.equals(post.ownerUsername, true) }
+        privatePostByCode(post.ownerUsername, code, kind, profileCoauthorConfirmed = coauthorConfirmedInProfileFeed)
     }
 
     fun monitorPosts(profile: Profile, baseline: String?, firstCheck: Boolean): List<PostInfo> =
@@ -320,22 +332,32 @@ class SessionApi(private val session: SessionStore, private val publicClient: Pu
     /** When a private permalink hides its owner from guests, ask for the username.
      * Resolve inside that verified private user's feed, never send an arbitrary global
      * media ID with account cookies based only on an untrusted username hint. */
-    fun privatePostByCode(username: String, code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo {
+    fun privatePostByCode(username: String, code: String, kind: LinkParser.Parsed.Post.Kind): PostInfo =
+        privatePostByCode(username, code, kind, profileCoauthorConfirmed = false)
+
+    private fun privatePostByCode(username: String, code: String, kind: LinkParser.Parsed.Post.Kind,
+                                  profileCoauthorConfirmed: Boolean): PostInfo {
         val profile = profileByUsername(username)
         if (!privateAccess(profile)) {
             val knownOwner = mediaOwners[code] ?: publicClient.postOwnerHint(code)
             val client = if (publicAccountEnabled() && knownOwner?.equals(profile.username, true) == true)
                 accountClient() else publicClient
             val post = if (client !== publicClient && accountGraph != null) client.accountPost(code, kind) else client.post(code, kind)
-            if (post.ownerUsername.isNotBlank() && !post.ownerUsername.equals(profile.username, true))
+            if (post.ownerUsername.isNotBlank() && !post.isOwnedOrCollaboratedBy(profile.username) && !profileCoauthorConfirmed)
                 throw AppError.PublicAccessBlocked("public-post-owner-mismatch")
-            return post
+            val collaborators = (post.collaborators + if (profileCoauthorConfirmed) listOf(profile.username) else emptyList())
+                .distinctBy { it.lowercase(java.util.Locale.ROOT) }
+            return remember(post.copy(ownerUsername = profile.username,
+                ownerUrl = "https://www.instagram.com/${profile.username}/", collaborators = collaborators))
         }
         val posts = mobileFeedPosts(profile.id, Int.MAX_VALUE, profile.username, stopAt = code, authenticated = true)
         val post = posts.firstOrNull { it.shortcode == code } ?: throw AppError.NotFound
-        if (post.ownerUsername.isNotBlank() && !post.ownerUsername.equals(profile.username, true))
+        if (post.ownerUsername.isNotBlank() && !post.isOwnedOrCollaboratedBy(profile.username) && !profileCoauthorConfirmed)
             throw AppError.PublicAccessBlocked("private-feed-owner-mismatch")
-        return remember(post.copy(ownerUsername = profile.username, permalink = LinkParser.permalink(code, kind)))
+        val collaborators = (post.collaborators + if (profileCoauthorConfirmed) listOf(profile.username) else emptyList())
+            .distinctBy { it.lowercase(java.util.Locale.ROOT) }
+        return remember(post.copy(ownerUsername = profile.username, ownerUrl = "https://www.instagram.com/${profile.username}/",
+            collaborators = collaborators, permalink = LinkParser.permalink(code, kind)))
     }
 
     /** Resolves a post by code using the authenticated path (private posts). */

@@ -89,7 +89,8 @@ class InstagramRoutingTest {
             response(chain.request(), """<script type="application/json">{"xig_user_by_username":{
                 "pk":"123","id":"opaque","username":"sample","is_private":false,
                 "polaris_ordered_timeline_connection":{"edges":[{"node":{"code":"ABC","id":"42",
-                "display_url":"https://cdn.example/thumb.jpg"}}],"page_info":{"has_next_page":true,"end_cursor":"next"}}}}</script>""")
+                "media_type":8,"carousel_media_count":3,"display_url":"https://cdn.example/thumb.jpg",
+                "coauthor_producers":[{"user":{"username":"sample"}}]}}],"page_info":{"has_next_page":true,"end_cursor":"next"}}}}</script>""")
         }.build())
         try {
             store.save(SessionStore.Session("offline", "999", mapOf("sessionid" to "SYNTHETIC_TEST_ONLY")))
@@ -100,7 +101,84 @@ class InstagramRoutingTest {
             assertEquals("next", page.nextCursor)
             assertEquals("ABC", page.posts.single().shortcode)
             assertTrue("A summary must not queue its thumbnail as a complete post", page.posts.single().items.isEmpty())
+            assertEquals("Carousel media count survives summary-only feed metadata", 3,
+                page.posts.single().sourceItemCount)
+            assertEquals(listOf("sample"), page.posts.single().collaborators)
             assertEquals("https://cdn.example/thumb.jpg", page.posts.single().thumbUrl)
+        } finally { store.clear() }
+    }
+
+    @Test fun selectedProfileCoauthorSummaryResolvesEvenWhenCanonicalPostOmitsCoauthorList() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = SessionStore(context)
+        val client = PublicInstagramClient(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertNull("Coauthor resolution stays guest-only", request.header("Cookie"))
+            val body = when {
+                request.url.encodedPath.startsWith("/graphql/query/") -> """{"edges":[{"node":{"id":"4200000000000000000","code":"SharedCode","media_type":1,
+                    "user":{"pk":"456","username":"original.owner"},
+                    "coauthor_producers":[{"user":{"username":"sample"}}],
+                    "display_url":"https://cdn.example/summary.jpg"}}],
+                    "page_info":{"has_next_page":false}}"""
+                request.url.encodedPath == "/sample/" -> """<script type="application/json">{"xig_user_by_username":{
+                    "pk":"123","id":"opaque","username":"sample","is_private":false,
+                    "profile_pic_url":"https://cdn.example/avatar.jpg"}}</script>"""
+                request.url.encodedPath == "/p/SharedCode/" -> """<script>window._sharedData = {"shortcode_media":{
+                    "id":"4200000000000000000","shortcode":"SharedCode","media_type":1,
+                    "owner":{"id":"456","username":"original.owner"},
+                    "display_url":"https://cdn.example/shared.jpg"}};</script>"""
+                else -> throw AssertionError("Unexpected collaborative-post request: ${request.url.encodedPath}")
+            }
+            response(request, body)
+        }.build())
+        try {
+            val api = SessionApi(store, client)
+            val profile = SessionApi.Profile("123", "sample", null, null, false, 1)
+            val summary = api.profilePostsPage(profile).posts.single()
+            assertTrue(summary.items.isEmpty())
+            assertEquals(listOf("sample"), summary.collaborators)
+
+            val resolved = api.resolveBrowserPost(summary)
+            assertEquals("sample", resolved.ownerUsername)
+            assertEquals(listOf("sample"), resolved.collaborators)
+            assertEquals("https://cdn.example/shared.jpg", resolved.items.single().imageUrl)
+        } finally { store.clear() }
+    }
+
+    @Test fun profileReelsSummaryResolvesThroughReelPermalinkAndKeepsVideoMedia() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = SessionStore(context)
+        val client = PublicInstagramClient(OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertNull("Reels browsing remains guest-only", request.header("Cookie"))
+            val body = when {
+                request.url.encodedPath == "/sample/" -> """<script type="application/json">{"xig_user_by_username":{
+                    "pk":"123","id":"opaque","username":"sample","is_private":false}}</script>"""
+                request.url.encodedPath == "/graphql/query" -> """{"data":{"xdt_api__v1__clips__user__connection_v2":{
+                    "edges":[{"node":{"media":{"id":"4200000000000000002","code":"SharedReel","media_type":2,
+                    "user":{"pk":"123","username":"sample"},"video_versions":[{"url":"https://cdn.example/reel.mp4","width":720,"height":1280}],
+                    "image_versions2":{"candidates":[{"url":"https://cdn.example/reel.jpg","width":720,"height":1280}]}}}}],
+                    "page_info":{"has_next_page":false}}}}"""
+                request.url.encodedPath == "/p/SharedReel/" -> """<script>window._sharedData = {"shortcode_media":{
+                    "id":"4200000000000000002","shortcode":"SharedReel","is_video":true,
+                    "owner":{"id":"123","username":"sample"},"video_url":"https://cdn.example/reel.mp4",
+                    "display_url":"https://cdn.example/reel.jpg"}};</script>"""
+                else -> throw AssertionError("Unexpected profile Reel request: ${request.url.encodedPath}")
+            }
+            response(request, body)
+        }.build())
+        try {
+            val api = SessionApi(store, client)
+            val profile = SessionApi.Profile("123", "sample", null, null, false, 1)
+            val summary = api.profilePostsPage(profile, reels = true).posts.single()
+            assertEquals(PostType.REEL, summary.type)
+            assertTrue(summary.items.isEmpty())
+
+            val resolved = api.resolveBrowserPost(summary)
+            assertEquals(PostType.REEL, resolved.type)
+            assertTrue(resolved.permalink.contains("/reel/SharedReel/"))
+            assertTrue(resolved.items.single().isVideo)
+            assertEquals("https://cdn.example/reel.mp4", resolved.items.single().videoVariants.first().url)
         } finally { store.clear() }
     }
 

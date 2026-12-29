@@ -337,6 +337,7 @@ class EmbedResolver(private val publicClient: PublicInstagramClient = PublicInst
                 hashtags = extractHashtags(caption),
                 items = items,
                 thumbUrl = items.firstOrNull()?.let { it.imageUrl },
+                collaborators = StoryText.collaborators(n),
             )
         }
 

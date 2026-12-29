@@ -90,6 +90,24 @@ class EmbedResolverTest {
     }
 
     @Test
+    fun `post node retains coauthors and validates either owner identity`() {
+        val node = org.json.JSONObject("""{
+            "id":"4400000000000000000","code":"SharedPost1","media_type":1,
+            "user":{"pk":"owner-id","username":"original.owner"},
+            "coauthor_producers":[{"user":{"username":"collab.account"}}],
+            "image_versions2":{"candidates":[{"url":"https://cdn.example/shared.jpg","width":640,"height":640}]}
+        }""")
+        val post = EmbedResolver.nodeToPost(node, "https://www.instagram.com/p/SharedPost1/",
+            "SharedPost1", LinkParser.Parsed.Post.Kind.P)
+
+        assertEquals(listOf("collab.account"), post.collaborators)
+        assertTrue(post.isOwnedOrCollaboratedBy("original.owner"))
+        assertTrue(post.isOwnedOrCollaboratedBy("COLLAB.ACCOUNT"))
+        assertFalse(post.isOwnedOrCollaboratedBy("unrelated.account"))
+        assertEquals(post, PostInfo.fromJson(post.toJson()))
+    }
+
+    @Test
     fun `single photo private node has one item`() {
         val json = """
         {"pk":"3300000000000000000","code":"SingleCode11","media_type":1,

@@ -67,7 +67,8 @@ object DownloadLauncher {
                 kind = request.kind,
                 state = "QUEUED",
                 progress = 0,
-                totalItems = request.posts.sumOf { it.items.size },
+                totalItems = com.aumakua.app.engine.DownloadUnits.selectedItemCount(
+                    request.posts, request.posts.indices.toSet()),
                 doneItems = 0,
                 errorKey = null,
                 errorDetail = null,

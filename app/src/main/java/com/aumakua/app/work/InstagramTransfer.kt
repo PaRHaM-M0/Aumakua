@@ -36,7 +36,7 @@ object InstagramTransfer {
             job.ensureActive()
             if (worker.isStopped || !currentAttempt()) throw CancellationException("Transfer stopped")
         }
-        var totalItems = posts.sumOf { maxOf(1, it.items.size) }
+        var totalItems = posts.sumOf { maxOf(1, it.items.size, it.sourceItemCount) }
         val resolvedPosts = mutableListOf<PostInfo>()
         dao.updateTotal(taskId, totalItems)
         val context = container.appContext
@@ -65,7 +65,7 @@ object InstagramTransfer {
                     }
                 if (post.items.isEmpty()) throw AppError.PublicAccessBlocked("profile-post-media-missing")
                 resolvedPosts += post
-                totalItems += post.items.size - maxOf(1, summary.items.size)
+                totalItems += post.items.size - maxOf(1, summary.items.size, summary.sourceItemCount)
                 dao.updateTotal(taskId, totalItems)
                 val paths = mutableListOf<String>()
                 val postNames = mutableListOf<String>()

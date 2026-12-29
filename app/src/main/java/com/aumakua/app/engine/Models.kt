@@ -53,6 +53,10 @@ data class PostInfo(
     /** Explicit platform coauthors, distinct from tagged users and caption text. */
     val collaborators: List<String> = emptyList(),
 ) {
+    /** True only when Instagram identifies this account as the media owner or a coauthor. */
+    fun isOwnedOrCollaboratedBy(username: String): Boolean = username.isNotBlank() &&
+        (ownerUsername.equals(username, ignoreCase = true) || collaborators.any { it.equals(username, ignoreCase = true) })
+
     fun toJson(): org.json.JSONObject = org.json.JSONObject().apply {
         putOpt("mediaId", mediaId)
         putOpt("shortcode", shortcode)

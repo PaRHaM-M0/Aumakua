@@ -92,6 +92,49 @@ class StorageAndBatchTest {
         }
     }
 
+    @Test fun selectedProfileSummaryCreatesVisibleDownloadManagerTaskWithItsMediaCount() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        val previousPublic = container.settings.publicRetryAfterAt
+        val previousGuest = container.settings.instagramGuestRetryAfterAt
+        val holdOff = System.currentTimeMillis() + 3_600_000L
+        container.settings.publicRetryAfterAt = holdOff
+        container.settings.instagramGuestRetryAfterAt = holdOff
+        val tile = requireNotNull(com.aumakua.app.engine.ThumbnailMedia.from(
+            com.aumakua.app.engine.ExternalMedia("shared-summary", "Shared", "fixture",
+                "https://cdn.example/summary.jpg", emptyList(), false),
+            "https://www.instagram.com/p/SharedSummary/"))
+        val summary = tile.copy(shortcode = "SharedSummary", items = emptyList(), sourceItemCount = 3,
+            collaborators = listOf("sample"), ownerUsername = "sample")
+        var taskId: Long? = null
+        try {
+            taskId = DownloadLauncher.launch(container, DownloadLauncher.Request(
+                posts = listOf(summary), title = "sample", source = "https://www.instagram.com/sample/",
+                kind = "ZIP", mode = com.aumakua.app.work.DownloadWorker.MODE_ZIP,
+                quality = container.settings.defaultQuality, notify = true))
+            val task = requireNotNull(container.downloadsRepo.get(taskId!!))
+            assertTrue("The Download Manager row must remain visible while queued/running", task.state in setOf("QUEUED", "RUNNING"))
+            assertEquals(3, task.totalItems)
+            val payload = DownloadPayloads.read(File(context.filesDir, "download_payloads"), requireNotNull(task.payload))
+            val restored = org.json.JSONArray(payload).getJSONObject(0)
+            assertEquals("SharedSummary", restored.getString("shortcode"))
+            assertEquals(3, restored.getInt("sourceItemCount"))
+            assertEquals("sample", restored.getJSONArray("collaborators").getString(0))
+            assertTrue(WorkManager.getInstance(context).getWorkInfosByTag(
+                com.aumakua.app.work.DownloadWorker.uniqueName(task.id)).get().isNotEmpty())
+        } finally {
+            taskId?.let { id ->
+                WorkManager.getInstance(context).cancelUniqueWork(com.aumakua.app.work.DownloadWorker.uniqueName(id)).result.get()
+                container.db.downloadDao().getById(id)?.let { task ->
+                    com.aumakua.app.engine.DownloadPayloads.delete(File(context.filesDir, "download_payloads"), task.payload)
+                    container.db.downloadDao().delete(task)
+                }
+            }
+            container.settings.publicRetryAfterAt = previousPublic
+            container.settings.instagramGuestRetryAfterAt = previousGuest
+        }
+    }
+
     @Test fun twoHundredUrlsAreDurablyQueuedOutsideWorkManagerData() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val container = (context.applicationContext as AumakuaApp).container

@@ -10,4 +10,9 @@ object DownloadUnits {
     fun posts(posts: List<PostInfo>): List<PostInfo> = posts.flatMap { post ->
         if (post.items.isEmpty()) listOf(post) else post.items.map { item -> post.copy(items = listOf(item), sourceItemCount = maxOf(post.sourceItemCount, post.items.size)) }
     }
+
+    /** Count the selectable media represented by profile tiles, including unresolved feed summaries. */
+    fun selectedItemCount(posts: List<PostInfo>, selected: Set<Int>): Int = selected.sumOf { index ->
+        posts.getOrNull(index)?.let { post -> maxOf(1, post.items.size, post.sourceItemCount) } ?: 0
+    }
 }

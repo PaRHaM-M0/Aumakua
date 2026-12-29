@@ -21,9 +21,13 @@ class DownloadUnitsTest {
         assertEquals(collaboration, PostInfo.fromJson(collaboration.toJson()))
     }
 
-    @Test fun `unresolved summaries remain independent rather than disappearing`() {
-        val summary = fixture().copy(items = emptyList())
+    @Test fun `unresolved summaries remain independent and selected count never reports zero`() {
+        val base = fixture()
+        val summary = base.copy(items = emptyList(), sourceItemCount = 3)
+        val single = base.copy(items = emptyList(), sourceItemCount = 0)
         assertEquals(listOf(summary, summary), DownloadUnits.posts(listOf(summary, summary)))
         assertTrue(DownloadUnits.posts(emptyList()).isEmpty())
+        assertEquals(4, DownloadUnits.selectedItemCount(listOf(summary, single), setOf(0, 1)))
+        assertEquals(0, DownloadUnits.selectedItemCount(listOf(summary, single), emptySet()))
     }
 }
