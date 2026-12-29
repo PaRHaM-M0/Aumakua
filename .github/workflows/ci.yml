@@ -32,11 +32,7 @@ on:
         type: boolean
         default: false
       diagnostic_only:
-        description: "Only inspect fixed Pinterest board/section counts and cursors; no APK build or media downloads"
-        type: boolean
-        default: false
-      investigate_pinterest_resource:
-        description: "Compare credential-free public BoardResource request contracts on the exact five-section board and a readable control; no media transfer"
+        description: "No APK build; with investigate_external_links, compare exact public Pinterest BoardResource contracts without media downloads"
         type: boolean
         default: false
       investigate_reported_profile:
@@ -394,7 +390,7 @@ jobs:
         if: ${{ !inputs.inspect_device_repeat && !inputs.inspect_beta31_artifacts }}
         run: |
           set -o pipefail
-          if [ "${{ inputs.investigate_pinterest_resource }}" = "true" ]; then
+          if [ "${{ inputs.diagnostic_only }}" = "true" ] && [ "${{ inputs.investigate_external_links }}" = "true" ]; then
             python3 tools/pinterest_resource_probe.py | tee endpoint-schema.log
           elif [ "${{ inputs.investigate_youtube_client }}" = "true" ]; then
             python3 -m pip install -q 'yt-dlp==2026.12.12' 'selenium>=4.27,<5'
