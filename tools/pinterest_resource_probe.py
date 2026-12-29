@@ -242,6 +242,46 @@ def board_resource(sample, contract):
         return result
 
 
+def widget_probe(sample):
+    """Check the logged-out Pinterest embed endpoint using only identity/count fields."""
+    path = f"{sample['username']}/{sample['slug']}"
+    endpoint = f"https://widgets.pinterest.com/v3/pidgets/boards/{path}/pins/"
+    with request(endpoint, {'Referer': 'https://www.pinterest.com' + sample['path']}) as response:
+        result = {'http': response.code}
+        if response.code == 429:
+            result['stopped'] = 'rate-limited-no-retry'
+            return result
+        if response.code >= 400:
+            result['stopped'] = f'widget-http-{response.code}'
+            return result
+        raw = response.read(4_000_001)
+        if len(raw) > 4_000_000:
+            result['stopped'] = 'widget-response-size-limit'
+            return result
+    try:
+        root = json.loads(raw)
+    except ValueError:
+        result['stopped'] = 'widget-non-json-response'
+        return result
+    data = root.get('data') if isinstance(root, dict) else None
+    if not isinstance(data, dict):
+        result['stopped'] = 'widget-data-missing'
+        return result
+    board = data.get('board') if isinstance(data.get('board'), dict) else {}
+    pins = data.get('pins') if isinstance(data.get('pins'), list) else []
+    board_url = urllib.parse.urlsplit(str(board.get('url') or '')).path.rstrip('/')
+    result.update(
+        board_id_present=bool(re.fullmatch(r'\d+', str(board.get('id', '')))),
+        board_path_matches=board_url.casefold() == sample['path'].rstrip('/').casefold(),
+        pin_count=board.get('pin_count') if isinstance(board.get('pin_count'), int) else None,
+        section_count=board.get('section_count') if isinstance(board.get('section_count'), int) else None,
+        pins_returned=len(pins),
+        numeric_pin_ids=sum(1 for pin in pins if isinstance(pin, dict) and re.fullmatch(r'\d+', str(pin.get('id', '')))),
+        result='widget-metadata-returned',
+    )
+    return result
+
+
 def boards_resource(username, wanted_slug, app_version):
     """Check Pinterest's normal owner BoardsResource listing for the exact slug.
 
@@ -378,6 +418,11 @@ def main():
                     print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
                     return
             result['board_resource'] = comparisons
+            result['public-widget'] = widget_probe(primary)
+            if result['public-widget'].get('stopped') == 'rate-limited-no-retry':
+                result.update(result='stopped', stopped_at='rate-limited-no-retry')
+                print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
+                return
             if not any(row.get('result') == 'board-metadata-returned'
                        for compare in comparisons for row in compare['requests']):
                 result['owner_board_listing'] = boards_resource(
