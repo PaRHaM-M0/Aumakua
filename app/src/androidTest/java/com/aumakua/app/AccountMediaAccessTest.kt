@@ -255,6 +255,76 @@ class AccountMediaAccessTest {
         } finally { if (previous == null) store.clear() else store.save(previous) }
     }
 
+    @Test fun accountPostsAndReelsPageIndependentlyWithTheirOwnCursorsAndMediaTypes() {
+        val store = store()
+        try {
+            store.save(fixture)
+            val calls = mutableListOf<String>()
+            fun media(code: String, id: String, video: Boolean): org.json.JSONObject =
+                org.json.JSONObject().put("id", id).put("pk", id).put("code", code)
+                    .put("media_type", if (video) 2 else 1).put("is_video", video)
+                    .put("user", org.json.JSONObject().put("pk", "123").put("username", "sample"))
+                    .put("display_url", "https://cdn.example/$code.jpg")
+                    .put("image_versions2", org.json.JSONObject().put("candidates",
+                        org.json.JSONArray().put(org.json.JSONObject().put("url", "https://cdn.example/$code.jpg")
+                            .put("width", 720).put("height", 1280))))
+                    .apply { if (video) put("video_versions", org.json.JSONArray().put(org.json.JSONObject()
+                        .put("url", "https://cdn.example/$code.mp4").put("width", 720).put("height", 1280))) }
+            val api = SessionApi(store, publicAccountEnabled = { true }, accountGraph = { _, name, variables, _ ->
+                val isReels = name == "PolarisProfileReelsTabContentQuery_connection"
+                assertTrue("Only independent Posts and Reels connections are expected", isReels ||
+                    name == "PolarisProfilePostsTabContentQuery_connection")
+                val cursor = variables.optString("after").takeUnless { it.isBlank() || it == "null" }
+                calls += "$name:${cursor ?: "first"}"
+                val reel = isReels
+                if (reel) {
+                    assertEquals("123", variables.getJSONObject("data").getString("target_user_id"))
+                    assertEquals(12, variables.getJSONObject("data").getInt("page_size"))
+                } else {
+                    assertEquals("sample", variables.getString("username"))
+                    assertEquals(100, variables.getInt("first"))
+                }
+                val second = cursor != null
+                val node = media(if (reel) if (second) "ReelTwo" else "ReelOne"
+                    else if (second) "PostTwo" else "PostOne", if (reel) if (second) "402" else "401"
+                    else if (second) "302" else "301", reel)
+                val edge = if (reel) org.json.JSONObject().put("node", org.json.JSONObject().put("media", node))
+                    else org.json.JSONObject().put("node", node)
+                val connectionKey = if (reel) "xdt_api__v1__clips__user__connection_v2"
+                    else "xdt_api__v1__feed__user_timeline_graphql_connection"
+                org.json.JSONObject().put("data", org.json.JSONObject().put(connectionKey,
+                    org.json.JSONObject().put("edges", org.json.JSONArray().put(edge))
+                        .put("page_info", org.json.JSONObject().put("has_next_page", !second)
+                            .put("end_cursor", if (second) "" else if (reel) "reels-page-2" else "posts-page-2"))))
+            })
+            val profile = SessionApi.Profile("123", "sample", null, null, false, 2)
+
+            val postsFirst = api.profilePostsPage(profile)
+            assertEquals("PostOne", postsFirst.posts.single().shortcode)
+            assertEquals("posts-page-2", postsFirst.nextCursor)
+            val postsSecond = api.profilePostsPage(profile, postsFirst.nextCursor)
+            assertEquals("PostTwo", postsSecond.posts.single().shortcode)
+            assertNull(postsSecond.nextCursor)
+            assertEquals(PostType.POST, postsSecond.posts.single().type)
+            assertTrue(postsSecond.posts.single().previewUrls.isNotEmpty())
+
+            val reelsFirst = api.profilePostsPage(profile, reels = true)
+            assertEquals("ReelOne", reelsFirst.posts.single().shortcode)
+            assertEquals("reels-page-2", reelsFirst.nextCursor)
+            val reelsSecond = api.profilePostsPage(profile, reelsFirst.nextCursor, reels = true)
+            assertEquals("ReelTwo", reelsSecond.posts.single().shortcode)
+            assertNull(reelsSecond.nextCursor)
+            assertEquals(PostType.REEL, reelsSecond.posts.single().type)
+            assertTrue(reelsSecond.posts.single().items.single().isVideo)
+            assertTrue(reelsSecond.posts.single().previewUrls.isNotEmpty())
+            assertEquals(listOf(
+                "PolarisProfilePostsTabContentQuery_connection:first",
+                "PolarisProfilePostsTabContentQuery_connection:posts-page-2",
+                "PolarisProfileReelsTabContentQuery_connection:first",
+                "PolarisProfileReelsTabContentQuery_connection:reels-page-2"), calls)
+        } finally { store.clear() }
+    }
+
     @Test fun signedInPostUsesShortcodeWebInfoRatherThanLoggedOutRoot() {
         val store = store()
         val previous = store.get()
