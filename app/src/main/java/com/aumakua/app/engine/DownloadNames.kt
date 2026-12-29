@@ -31,6 +31,11 @@ object DownloadNames {
         listOf(component(owner, 28), component(board, 48).ifBlank { "Pinterest_board" })
             .filter { it.isNotBlank() }.joinToString("_")
 
+    /** Canonical content/page ID used for separate-file folders and ZIP entry folders. */
+    fun pageId(post: PostInfo): String? = post.shortcode
+        ?: post.items.firstOrNull()?.mediaId?.substringAfter(':')
+        ?: post.mediaId?.substringAfter(':')
+
     fun media(kind: String, owner: String, id: String?, downloadedAt: Long, index: Int, extension: String): String {
         require(index > 0 && extension.matches(Regex("[A-Za-z0-9]{2,5}")))
         val slide = if (index == 1) "" else "_%02d".format(Locale.ROOT, index)

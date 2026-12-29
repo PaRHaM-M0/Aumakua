@@ -61,6 +61,12 @@ class GroupedZipPublicationTest {
             val task = dao.getById(id)!!
             assertEquals("DONE", task.state)
             output = Uri.parse(requireNotNull(task.outputPath))
+            val outputFolder = context.contentResolver.query(output!!,
+                arrayOf(android.provider.MediaStore.Downloads.RELATIVE_PATH), null, null, null)?.use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                cursor.getString(0)
+            }
+            assertEquals("Download/Aumakua/owner_a/batch/", outputFolder)
             val entries = linkedMapOf<String, ByteArray>()
             context.contentResolver.openInputStream(output!!)!!.use { input -> ZipInputStream(input).use { zip ->
                 while (true) { val entry = zip.nextEntry ?: break; assertFalse(entries.containsKey(entry.name)); entries[entry.name] = zip.readBytes() }

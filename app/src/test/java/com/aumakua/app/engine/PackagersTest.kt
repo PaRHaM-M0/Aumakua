@@ -178,7 +178,7 @@ class PackagersTest {
                 }
             }
             for (number in 1..25) {
-                assertTrue(entries.containsKey("root/$number.jpg"))
+                assertTrue(entries.containsKey("root/user.name/Code$number/$number.jpg"))
                 assertTrue(entries.containsKey("root/$number.txt"))
             }
             assertEquals("", entries["root/25.txt"])
@@ -208,6 +208,7 @@ class PackagersTest {
                 while (true) { val entry = zip.nextEntry ?: break; entries[entry.name] = zip.readBytes() }
             }
             assertEquals(2, entries.keys.count { it.endsWith(".jpg") })
+            assertTrue(entries.containsKey("root/user.name/Code123/1.jpg"))
             val manifest = org.json.JSONObject(entries.getValue("root/manifest.json").toString(Charsets.UTF_8)).getJSONArray("posts")
             assertEquals(manifest.getJSONObject(0).getJSONArray("files").getString(0),
                 manifest.getJSONObject(1).getJSONArray("files").getString(0))

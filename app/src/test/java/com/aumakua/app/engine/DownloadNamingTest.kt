@@ -28,6 +28,12 @@ class DownloadNamingTest {
     }
     @Test fun `download names encode kind owner UTC download time ID and ordered slide`() {
         assertEquals("owner_reel_ABC_02.mp4", DownloadNames.media("reel", "owner", "ABC", 0, 2, "mp4"))
+        val post = PostInfo(mediaId = "service:42", shortcode = "ABC", permalink = "https://example.test/p/ABC",
+            type = PostType.POST, caption = null, takenAt = null, receivedAt = 0, ownerUsername = "owner",
+            ownerUrl = "https://example.test/owner", likeCount = null, commentCount = null, viewCount = null,
+            location = null, taggedUsers = emptyList(), hashtags = emptyList(), items = emptyList(), thumbUrl = null)
+        assertEquals("ABC", DownloadNames.pageId(post))
+        assertEquals("42", DownloadNames.pageId(post.copy(shortcode = null)))
         assertEquals("owner_highlight_123.zip", DownloadNames.root("highlight", "owner", "123", 0) + ".zip")
         assertEquals("1_2.jpg", Packagers.zipMediaFileName(0, 1, 3, "anything.jpg"))
     }

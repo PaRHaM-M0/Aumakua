@@ -133,7 +133,8 @@ object ExternalTransfer {
                 items = media.mapIndexed { i, item -> MediaItem(i + 1, item.isVideo, null, emptyList(), "${link.service}:${item.id}") })
             val outputNames = media.mapIndexed { i, item -> DownloadNames.media(DownloadNames.externalKind(link), item.owner, item.id, downloadedAt, i + 1, files[i].extension) }
             if (zip) {
-                val (uri, output) = container.downloader.openOutput("$outputRoot.zip", "application/zip", owner)
+                val (uri, output) = container.downloader.openOutput(
+                    "$outputRoot.zip", "application/zip", owner, first.collectionId ?: first.id)
                 exported.add(uri)
                 output.use { stream ->
                     if (first.collectionId == null) Packagers.writeZip(stream, listOf(post),
@@ -159,7 +160,8 @@ object ExternalTransfer {
             } else {
                 for ((i, file) in files.withIndex()) {
                     checkOwnership()
-                    val (uri, output) = container.downloader.openOutput(outputNames[i], container.downloader.mimeFor(outputNames[i]), owner)
+                    val (uri, output) = container.downloader.openOutput(
+                        outputNames[i], container.downloader.mimeFor(outputNames[i]), owner, media[i].id)
                     exported.add(uri)
                     output.use { out -> file.inputStream().use { input ->
                         val buffer = ByteArray(64 * 1024)

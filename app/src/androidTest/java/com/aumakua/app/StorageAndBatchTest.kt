@@ -31,6 +31,20 @@ class StorageAndBatchTest {
         } finally { container.downloader.discard(uri) }
     }
 
+    @Test fun pageMediaStorePathIsNestedBelowItsSafeOwnerFolder() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        val (uri, out) = container.downloader.openOutput("page-id-fixture.jpg", "image/jpeg", "Sample.Name", "ABC123")
+        try {
+            out.use { it.write(byteArrayOf(1, 2, 3)) }
+            container.downloader.commit(uri)
+            context.contentResolver.query(uri, arrayOf(MediaStore.Downloads.RELATIVE_PATH), null, null, null)!!.use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Download/Aumakua/sample.name/ABC123/", it.getString(0))
+            }
+        } finally { container.downloader.discard(uri) }
+    }
+
     @Test fun sweepRemovesCompletedPrivateCopyButPreservesPausedTransferAndSharedOutput() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val container = (context.applicationContext as AumakuaApp).container

@@ -296,7 +296,9 @@
     <string name="batch_hint">Paste one or more Instagram links per line. Supports 200 links and more, without a count cap. Links run in sequence; each has its own status, cancel and retry in Downloads. Profile links save the available profile photo only.</string>
     <string name="batch_links">Instagram links</string>
     <string name="batch_count">%1$d unique links · %2$d duplicates removed</string>
-    <string name="batch_invalid">%1$d invalid inputs — correct them before starting:</string>
+    <string name="batch_invalid">%1$d unsupported or malformed link(s) will be skipped.</string>
+    <string name="batch_clean_links">Clean and number</string>
+    <string name="batch_no_processable_links">No processable links yet. Paste a supported link to enable scanning.</string>
     <string name="batch_queuing">Saving queue…</string>
     <string name="batch_start">Queue all downloads</string>
     <string name="settings_storage_folder">Storage folder: Download/Aumakua/&lt;username&gt;/</string>

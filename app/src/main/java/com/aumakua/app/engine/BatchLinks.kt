@@ -8,10 +8,21 @@ object BatchLinks {
     fun separateLinks(text: String): String = starts.replace(text) { match ->
         if (match.range.first > 0 && text[match.range.first - 1] != '\n') "\n${match.value}" else match.value
     }
+
+    /** Stable editor representation of exactly the supported, unique links. */
+    fun numbered(urls: List<String>): String = urls.distinct().mapIndexed { index, url ->
+        "${index + 1}. $url"
+    }.joinToString("\n")
+
     fun parse(text: String): Input {
         val urls = linkedSetOf<String>(); val invalid = mutableListOf<String>(); var duplicates = 0
-        val candidates = links.findAll(separateLinks(text)).map { it.value.trimEnd(',', '.', ';', '،', ')', ']', '}') }.toList()
-        for (input in candidates.ifEmpty { listOf(text.trim()).filter { it.isNotEmpty() } }) {
+        // Prose is not a link candidate. In particular, random text must not be
+        // reported as an invalid URL or block valid links found elsewhere in the input.
+        val candidates = links.findAll(separateLinks(text))
+            .map { it.value.trimEnd(',', '.', ';', '،', ')', ']', '}') }
+            .filter { it.isNotBlank() }
+            .toList()
+        for (input in candidates) {
             val uri = runCatching { java.net.URI(input) }.getOrNull()
             val authorityValid = !starts.containsMatchIn(input) || (uri != null && uri.userInfo == null && uri.port == -1)
             val url = if (authorityValid) LinkParser.inputUrl(input) else null

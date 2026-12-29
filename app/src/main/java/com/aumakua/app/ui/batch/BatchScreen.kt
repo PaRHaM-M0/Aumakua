@@ -110,19 +110,28 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                         label = { Text(stringResource(R.string.batch_links)) }, enabled = !state.busy && !queuing,
                         minLines = 4, maxLines = 10)
                     Text(stringResource(R.string.batch_count, parsed.urls.size, parsed.duplicates))
-                    parsed.urls.forEachIndexed { index, link ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("${index + 1}.", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelMedium)
-                            Text(link, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
                     if (parsed.invalid.isNotEmpty()) Text(stringResource(R.string.batch_invalid, parsed.invalid.size),
-                        color = MaterialTheme.colorScheme.error)
-                    Button(modifier = Modifier.fillMaxWidth().testTag("batch-start"),
-                        enabled = !state.busy && !queuing && parsed.urls.isNotEmpty() && parsed.invalid.isEmpty(),
-                        onClick = { selected = emptySet(); choices = emptyMap(); error = null; vm.scan(parsed.urls) }) {
-                        Text(stringResource(R.string.batch_scan_preview))
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (parsed.urls.isEmpty()) Text(stringResource(R.string.batch_no_processable_links),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("batch-no-links"))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(modifier = Modifier.weight(1f).testTag("batch-clean"),
+                            enabled = !state.busy && !queuing,
+                            onClick = { text = BatchLinks.numbered(parsed.urls) }) {
+                            Text(stringResource(R.string.batch_clean_links))
+                        }
+                        Button(modifier = Modifier.weight(1f).testTag("batch-start"),
+                            // Malformed/unsupported candidates and prose are omitted;
+                            // any supported links in the same input remain scannable.
+                            enabled = !state.busy && !queuing && parsed.urls.isNotEmpty(),
+                            onClick = {
+                                val cleanLinks = parsed.urls
+                                text = BatchLinks.numbered(cleanLinks)
+                                selected = emptySet(); choices = emptyMap(); error = null
+                                vm.scan(cleanLinks)
+                            }) {
+                            Text(stringResource(R.string.batch_scan_preview))
+                        }
                     }
                     if (state.busy) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())

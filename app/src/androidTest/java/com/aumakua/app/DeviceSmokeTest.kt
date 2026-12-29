@@ -13,9 +13,11 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.graphics.luminance
 import org.junit.Rule
@@ -84,6 +86,17 @@ class DeviceSmokeTest {
                 val scanBounds = compose.onNodeWithTag("batch-start").getUnclippedBoundsInRoot()
                 assertTrue("Batch scan controls must be below, not overlaid on the editor", scanBounds.top >= editorBounds.bottom)
                 compose.onNodeWithTag("batch-editor").performTextClearance()
+                compose.onNodeWithTag("batch-editor").performTextInput("notes\nhttps://www.instagram.com/p/Fixture/?utm_source=share\nhttps://unsupported.example/item")
+                compose.onNodeWithTag("batch-start").assertIsEnabled()
+                compose.onNodeWithTag("batch-clean").performScrollTo().performClick()
+                val cleaned = compose.onNodeWithTag("batch-editor").fetchSemanticsNode()
+                    .config[SemanticsProperties.EditableText].text
+                assertEquals("1. https://www.instagram.com/p/Fixture", cleaned)
+                compose.onNodeWithTag("batch-editor").performTextClearance()
+                compose.onNodeWithTag("batch-editor").performTextInput("only random words, no links")
+                compose.onNodeWithTag("batch-start").assertIsNotEnabled()
+                compose.onNodeWithTag("batch-no-links").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithTag("batch-editor").performScrollTo().performTextClearance()
                 compose.onNodeWithTag("batch-editor").performTextInput("https://www.instagram.com/p/Fixture/")
                 androidx.test.espresso.Espresso.closeSoftKeyboard()
                 compose.waitForIdle()

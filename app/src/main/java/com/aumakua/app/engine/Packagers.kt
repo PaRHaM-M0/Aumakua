@@ -222,6 +222,7 @@ object Packagers {
         val canonical = mutableMapOf<String, String>()
         val numberedNames = fileNames.mapIndexed { pi, names ->
             require(names.size == files[pi].size)
+            val postFolder = "${StoragePaths.owner(posts[pi].ownerUsername)}/${StoragePaths.pageId(DownloadNames.pageId(posts[pi]))}"
             names.mapIndexed { ii, name ->
                 val digest = java.security.MessageDigest.getInstance("SHA-256")
                 java.io.File(files[pi][ii]).inputStream().use { input ->
@@ -229,7 +230,7 @@ object Packagers {
                     while (true) { checkActive(); val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
                 }
                 val hash = digest.digest().joinToString("") { "%02x".format(it) }
-                canonical.getOrPut(hash) { zipMediaFileName(pi, ii, names.size, name) }
+                canonical.getOrPut(hash) { "$postFolder/${zipMediaFileName(pi, ii, names.size, name)}" }
             }
         }
         ZipOutputStream(out.buffered()).use { zip ->

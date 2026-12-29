@@ -163,7 +163,9 @@ object InstagramTransfer {
                     "${first.ownerUsername}_${archivePart.padStart(3, '0')}")
                     else DownloadNames.root(first.type.name.lowercase(java.util.Locale.ROOT), first.ownerUsername,
                         first.shortcode ?: first.mediaId, task.createdAt)
-                val (uri, out) = container.downloader.openOutput(Packagers.zipFileName(root), "application/zip", first.ownerUsername)
+                val zipPageId = if (resolvedPosts.size == 1) DownloadNames.pageId(resolvedPosts.single()) else "batch"
+                val (uri, out) = container.downloader.openOutput(
+                    Packagers.zipFileName(root), "application/zip", first.ownerUsername, zipPageId)
                 outputs.add(uri)
                 out.use { Packagers.writeZip(it, resolvedPosts, files, names, root, checkActive = ::check) }
                 check()
@@ -172,7 +174,8 @@ object InstagramTransfer {
                     files[pi].forEachIndexed { ii, path ->
                         check()
                         val name = names[pi][ii]
-                        val (uri, out) = container.downloader.openOutput(name, container.downloader.mimeFor(name), post.ownerUsername)
+                        val (uri, out) = container.downloader.openOutput(name, container.downloader.mimeFor(name),
+                            post.ownerUsername, DownloadNames.pageId(post))
                         outputs.add(uri)
                         out.use { output -> File(path).inputStream().use { input ->
                             val buffer = ByteArray(64 * 1024)

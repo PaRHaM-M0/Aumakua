@@ -296,7 +296,9 @@
     <string name="batch_hint">در هر خط یک یا چند لینک اینستاگرام وارد کنید؛ ۲۰۰ لینک و بیشتر، بدون سقف تعداد. لینک‌ها به‌ترتیب پردازش می‌شوند و هرکدام وضعیت، لغو و تلاش مجدد مستقل دارند. لینک پروفایل فقط عکس پروفایلِ قابل‌دسترسی را ذخیره می‌کند.</string>
     <string name="batch_links">لینک‌های اینستاگرام</string>
     <string name="batch_count">%1$d لینک یکتا · %2$d تکراری حذف شد</string>
-    <string name="batch_invalid">%1$d ورودی نامعتبر؛ پیش از شروع اصلاح کنید:</string>
+    <string name="batch_invalid">%1$d لینک پشتیبانی‌نشده یا نامعتبر نادیده گرفته می‌شود.</string>
+    <string name="batch_clean_links">پاک‌سازی و شماره‌گذاری</string>
+    <string name="batch_no_processable_links">هنوز لینک قابل‌پردازشی نیست. یک لینک پشتیبانی‌شده وارد کنید تا جست‌وجو فعال شود.</string>
     <string name="batch_queuing">در حال ذخیرهٔ صف…</string>
     <string name="batch_start">افزودن همه به صف دانلود</string>
     <string name="settings_storage_folder">پوشهٔ ذخیره: Download/Aumakua/&lt;username&gt;/</string>

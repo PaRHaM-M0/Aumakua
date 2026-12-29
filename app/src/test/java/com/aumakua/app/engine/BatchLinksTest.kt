@@ -40,8 +40,11 @@ https://www.instagram.com/reel/Dd9gW5EwSN0/?jplx=MWRtaXFicGlxZmJxMQ==""")
     @Test fun `profile links remain avatar download inputs not whole account downloads`() {
         assertEquals(1, BatchLinks.parse("https://www.instagram.com/sample/").urls.size)
     }
-    @Test fun `owner paths cannot escape root and never merge into another users folder`() {
+    @Test fun `owner and page paths cannot escape their folders and page identity is stable`() {
         assertEquals("Download/Aumakua/sample.name/", StoragePaths.relative("@Sample.Name"))
+        assertEquals("Download/Aumakua/sample.name/ABC123/", StoragePaths.relative("@Sample.Name", "ABC123"))
+        assertEquals("id_8f8615428780", StoragePaths.pageId("unsafe/page"))
+        assertEquals("id_ca7f26a14eab", StoragePaths.pageId("../private"))
         for (value in listOf("..", "../private", "a/b", "", "https://example.com"))
             assertEquals("Download/Aumakua/_unknown_owner/", StoragePaths.relative(value))
     }
@@ -58,5 +61,50 @@ https://www.instagram.com/reel/Dd9gW5EwSN0/?jplx=MWRtaXFicGlxZmJxMQ==""")
         for (text in listOf("https://evil.example/instagram.com/p/ABC/", "https://user@instagram.com/p/ABC/", "https://")) {
             assertEquals(listOf(text), BatchLinks.parse(text).invalid)
         }
+    }
+
+    @Test fun `clean numbered editor output contains only unique processable links and reparses identically`() {
+        val parsed = BatchLinks.parse("""notes
+https://www.instagram.com/p/ONE/?utm_source=share
+https://unsupported.example/item
+https://www.instagram.com/p/ONE/
+https://www.instagram.com/reel/TWO/""")
+        val cleaned = BatchLinks.numbered(parsed.urls)
+        assertEquals("1. https://www.instagram.com/p/ONE\n2. https://www.instagram.com/reel/TWO", cleaned)
+        assertEquals(parsed.urls, BatchLinks.parse(cleaned).urls)
+        assertEquals("", BatchLinks.numbered(emptyList()))
+    }
+
+    @Test fun `plain prose is ignored and unsupported links do not discard valid links`() {
+        val proseOnly = BatchLinks.parse("random words, titles, and notes")
+        assertTrue(proseOnly.urls.isEmpty())
+        assertTrue(proseOnly.invalid.isEmpty())
+
+        val mixed = BatchLinks.parse("""Some notes before the links
+            https://www.instagram.com/p/ABC/?igsh=share
+            unsupported: https://unsupported.example/post/42
+            another random line
+            https://www.instagram.com/p/ABC/
+        """.trimIndent())
+        assertEquals(listOf("https://www.instagram.com/p/ABC"), mixed.urls)
+        assertEquals(1, mixed.duplicates)
+        assertEquals(listOf("https://unsupported.example/post/42"), mixed.invalid)
+    }
+
+    @Test fun `SoundCloud secret token is retained while unrelated tracking is removed`() {
+        val parsed = BatchLinks.parse("""note https://soundcloud.com/artist/track?secret_token=private-access&utm_source=share""")
+        assertEquals(listOf("https://soundcloud.com/artist/track?secret_token=private-access"), parsed.urls)
+        assertTrue(parsed.invalid.isEmpty())
+    }
+
+    @Test fun `different SoundCloud access tokens remain distinct while repeated links deduplicate`() {
+        val parsed = BatchLinks.parse("""https://m.soundcloud.com/artist/track?secret_token=one
+            https://m.soundcloud.com/artist/track?secret_token=one&si=share
+            https://m.soundcloud.com/artist/track?secret_token=two""".trimIndent())
+        assertEquals(listOf(
+            "https://m.soundcloud.com/artist/track?secret_token=one",
+            "https://m.soundcloud.com/artist/track?secret_token=two",
+        ), parsed.urls)
+        assertEquals(1, parsed.duplicates)
     }
 }
