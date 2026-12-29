@@ -255,6 +255,25 @@ class AccountMediaAccessTest {
         } finally { if (previous == null) store.clear() else store.save(previous) }
     }
 
+    @Test fun exactProfileIdentityDoesNotSubstituteSimilarSearchResults() {
+        val store = store()
+        try {
+            store.save(fixture)
+            var requests = 0
+            val client = PublicInstagramClient(account = store,
+                accountRequest = { throw AssertionError("Exact profile lookup must use the declared browser graph") },
+                accountGraph = { _, name, variables, _ ->
+                    requests++
+                    assertEquals("PolarisSearchBoxRefetchableQuery", name)
+                    assertEquals("sample", variables.getJSONObject("data").getString("query"))
+                    org.json.JSONObject("""{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"555","username":"sample_fan","is_private":false}}]}}}""")
+                })
+            try { client.profileMetadata("sample"); fail("A similar username must never replace the exact requested identity") }
+            catch (_: AppError.NotFound) { }
+            assertEquals(1, requests)
+        } finally { store.clear() }
+    }
+
     @Test fun accountPostsAndReelsPageIndependentlyWithTheirOwnCursorsAndMediaTypes() {
         val store = store()
         try {
