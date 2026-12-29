@@ -299,8 +299,12 @@ def _resource_page(sample, name, options, contract):
         bookmark = bookmarks[0] if isinstance(bookmarks, list) and bookmarks else bookmarks
         if not bookmark:
             bookmark = envelope.get('bookmark')
-        report.update(result='page-returned', rows=len(rows), next_cursor=bool(
-            bookmark and bookmark != '-end-' and not str(bookmark).startswith('Y2JOb25lO')))
+        pins = [row for row in rows if isinstance(row, dict) and row.get('type') == 'pin']
+        pin_ids = [str(row.get('id')) for row in pins if row.get('id') is not None]
+        report.update(result='page-returned', rows=len(rows), pin_rows=len(pins),
+                      unique_pin_ids=len(set(pin_ids)), duplicate_pin_ids=len(pin_ids) - len(set(pin_ids)),
+                      next_cursor=bool(bookmark and bookmark != '-end-' and
+                                       not str(bookmark).startswith('Y2JOb25lO')))
         return report, rows, bookmark
     except (ValueError, TypeError, AttributeError):
         report['stopped'] = 'invalid-resource-response'
@@ -323,6 +327,9 @@ def pagination_contract_probe(sample, board_id):
             board_options['bookmarks'] = None
         board_feed, _, _ = _resource_page(sample, 'BoardFeed', board_options, contract)
         sections, section_rows, _ = _resource_page(sample, 'BoardSections', sections_options, contract)
+        if section_rows is not None:
+            sections['section_pin_counts'] = [row.get('pin_count') for row in section_rows
+                                              if isinstance(row, dict) and isinstance(row.get('pin_count'), int)]
         entry = {'BoardFeed': board_feed, 'BoardSections': sections}
         if board_feed.get('stopped') == 'rate-limited-no-retry' or sections.get('stopped') == 'rate-limited-no-retry':
             output[contract] = entry
@@ -344,6 +351,111 @@ def pagination_contract_probe(sample, board_id):
             entry['BoardSectionPins'] = {'result': 'no-section-id-to-test'}
         output[contract] = entry
     return output
+
+
+def full_listing_probe(sample, board_id, expected_pins, expected_sections, contract):
+    """Enumerate IDs only, with bounded cursor traversal and no media downloads."""
+    board_path = '/' + sample['username'] + '/' + sample['slug'] + '/'
+    app_contract = contract == 'app-current'
+
+    def walk(name, base_options):
+        ids = set()
+        cursors = set()
+        pages = 0
+        duplicate_rows = 0
+        cursor = None
+        while pages < 30:
+            options = dict(base_options)
+            if cursor is not None:
+                options['bookmarks'] = [cursor]
+            page, rows, bookmark = _resource_page(sample, name, options, contract)
+            pages += 1
+            if page.get('stopped'):
+                return {'stopped': page['stopped'], 'pages': pages}, ids
+            for row in rows or []:
+                if not isinstance(row, dict) or row.get('type') != 'pin':
+                    continue
+                pin_id = str(row.get('id', ''))
+                if not pin_id:
+                    continue
+                if pin_id in ids:
+                    duplicate_rows += 1
+                ids.add(pin_id)
+            if not bookmark or bookmark == '-end-' or str(bookmark).startswith('Y2JOb25lO'):
+                return {'pages': pages, 'duplicates': duplicate_rows}, ids
+            if bookmark in cursors:
+                return {'stopped': 'cursor-repeated', 'pages': pages,
+                        'duplicates': duplicate_rows}, ids
+            cursors.add(bookmark)
+            cursor = bookmark
+        return {'stopped': 'page-limit-hit', 'pages': pages,
+                'duplicates': duplicate_rows}, ids
+
+    section_options = {'board_id': board_id}
+    if app_contract:
+        section_options.update(page_size=100, board_url=board_path,
+                               isPrefetch=False, redux_normalize_feed=True)
+    sections = []
+    section_cursors = set()
+    section_pages = 0
+    section_cursor = None
+    section_stop = None
+    while section_pages < 30:
+        options = dict(section_options)
+        if section_cursor is not None:
+            options['bookmarks'] = [section_cursor]
+        page, rows, bookmark = _resource_page(sample, 'BoardSections', options, contract)
+        section_pages += 1
+        if page.get('stopped'):
+            section_stop = page['stopped']
+            break
+        for row in rows or []:
+            if isinstance(row, dict) and re.fullmatch(r'\d+', str(row.get('id', ''))):
+                section_id = str(row['id'])
+                if all(existing['id'] != section_id for existing in sections):
+                    sections.append({'id': section_id, 'pin_count': row.get('pin_count')
+                                     if isinstance(row.get('pin_count'), int) else None})
+        if not bookmark or bookmark == '-end-' or str(bookmark).startswith('Y2JOb25lO'):
+            break
+        if bookmark in section_cursors:
+            section_stop = 'cursor-repeated'
+            break
+        section_cursors.add(bookmark)
+        section_cursor = bookmark
+    else:
+        section_stop = 'page-limit-hit'
+
+    base_feed = {'board_id': board_id, 'field_set_key': 'react_grid_pin', 'prepend': False}
+    if app_contract:
+        base_feed['board_url'] = board_path
+    else:
+        base_feed['bookmarks'] = None
+    board_result, board_ids = walk('BoardFeed', base_feed)
+    section_results = []
+    all_ids = set(board_ids)
+    for section in sections:
+        section_feed = {'section_id': section['id']}
+        if app_contract:
+            section_feed.update(board_id=board_id, board_url=board_path,
+                                field_set_key='react_grid_pin', currentFilter=-1,
+                                redux_normalize_feed=True)
+        stats, section_ids = walk('BoardSectionPins', section_feed)
+        all_ids.update(section_ids)
+        section_results.append({
+            'expected': section['pin_count'], 'seen': len(section_ids),
+            'matches': section['pin_count'] == len(section_ids)
+                       if section['pin_count'] is not None else None,
+            **stats,
+        })
+    return {
+        'expected_pins': expected_pins, 'expected_sections': expected_sections,
+        'sections_seen': len(sections), 'sections_pages': section_pages,
+        'section_stopped': section_stop, 'board_feed': board_result,
+        'board_feed_unique_ids': len(board_ids), 'section_feeds': section_results,
+        'union_unique_ids': len(all_ids),
+        'board_count_matches': len(all_ids) == expected_pins if expected_pins is not None else None,
+        'section_count_matches': len(sections) == expected_sections if expected_sections is not None else None,
+    }
 
 
 def widget_probe(sample):
@@ -510,12 +622,18 @@ def main():
 
             comparisons = []
             control_board_id = None
+            control_expected_pins = None
+            control_expected_sections = None
             for resolution, sample in candidates:
                 observations = []
                 for contract in ('app-current', 'public-gallery-dl'):
                     observation = board_resource(sample, contract)
-                    control_board_id = control_board_id or observation.pop('_board_id', None)
+                    returned_board_id = observation.pop('_board_id', None)
                     observation.pop('_section_count', None)
+                    if control_board_id is None and returned_board_id:
+                        control_board_id = returned_board_id
+                        control_expected_pins = observation.get('pin_count')
+                        control_expected_sections = observation.get('section_count')
                     observations.append(observation)
                     if observation.get('stopped') == 'rate-limited-no-retry':
                         break
@@ -529,6 +647,11 @@ def main():
             result['board_resource'] = comparisons
             if control_board_id:
                 result['pagination-contracts'] = pagination_contract_probe(primary, control_board_id)
+                result['control-full-listing'] = {
+                    contract: full_listing_probe(primary, control_board_id, control_expected_pins,
+                                                 control_expected_sections, contract)
+                    for contract in ('app-current', 'public-gallery-dl')
+                }
             result['public-widget'] = widget_probe(primary)
             if result['public-widget'].get('stopped') == 'rate-limited-no-retry':
                 result.update(result='stopped', stopped_at='rate-limited-no-retry')
