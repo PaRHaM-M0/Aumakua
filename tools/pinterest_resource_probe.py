@@ -19,6 +19,8 @@ ALLOWED_HOSTS = {'pin.it', 'pinterest.com', 'www.pinterest.com', 'api.pinterest.
 SAMPLES = (
     ('five-section', 'https://pin.it/35bsZ6sJQ', '35bsZ6sJQ'),
     ('mixed-control', 'https://www.pinterest.com/Parhamofficial/cool-crafts/', '3SS11K4sJ'),
+    # gallery-dl's own regression fixture for a public board with sections.
+    ('section-control', 'https://www.pinterest.com/g1952849/stuff/', None),
 )
 
 
@@ -232,14 +234,116 @@ def board_resource(sample, contract):
         if not isinstance(board, dict):
             result['stopped'] = 'board-data-missing'
             return result
+        board_id = str(board.get('id', ''))
+        section_count = board.get('section_count')
         result.update(
-            board_id_present=bool(re.fullmatch(r'\d+', str(board.get('id', '')))),
+            board_id_present=bool(re.fullmatch(r'\d+', board_id)),
             pin_count=board.get('pin_count') if isinstance(board.get('pin_count'), int) else None,
-            section_count=board.get('section_count') if isinstance(board.get('section_count'), int) else None,
+            section_count=section_count if isinstance(section_count, int) else None,
             secret=board.get('is_secret') if isinstance(board.get('is_secret'), bool) else None,
             result='board-metadata-returned',
+            # Keep IDs transient for the bounded control-feed comparison; main() strips them.
+            _board_id=board_id if re.fullmatch(r'\d+', board_id) else None,
+            _section_count=section_count if isinstance(section_count, int) else None,
         )
         return result
+
+
+def _resource_page(sample, name, options, contract):
+    """Issue one no-transfer BoardFeed/Sections request and report only shape/counts."""
+    board_path = '/' + sample['username'] + '/' + sample['slug'] + '/'
+    app_contract = contract == 'app-current'
+    source_url = board_path if app_contract else ''
+    payload = {'options': options}
+    if app_contract:
+        payload['context'] = {}
+    query = urllib.parse.urlencode({
+        'source_url': source_url,
+        'data': json.dumps(payload, separators=(',', ':')),
+    })
+    endpoint = f'https://www.pinterest.com/resource/{name}Resource/get/?{query}'
+    headers = {
+        'Referer': 'https://www.pinterest.com' + (source_url or '/'),
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-Pinterest-AppState': 'active',
+        'X-Pinterest-PWS-Handler': 'www/[username]/[slug].js' if app_contract else 'www/[username].js',
+        'X-App-Version': sample['app_version'] or 'a89153f' if app_contract else 'a89153f',
+        'X-CSRFToken': csrf_token(),
+    }
+    with request(endpoint, headers) as response:
+        report = {'http': response.code}
+        if response.code == 429:
+            report['stopped'] = 'rate-limited-no-retry'
+            return report, None, None
+        if response.code >= 400:
+            report['stopped'] = 'http-refusal'
+            return report, None, None
+        raw = response.read(4_000_001)
+        if len(raw) > 4_000_000:
+            report['stopped'] = 'response-size-limit'
+            return report, None, None
+    try:
+        root = json.loads(raw)
+        envelope = root.get('resource_response') or {}
+        if envelope.get('error'):
+            report['stopped'] = 'resource-error'
+            report['resource_http'] = envelope['error'].get('http_status')
+            return report, None, None
+        data = envelope.get('data')
+        rows = data.get('results') if isinstance(data, dict) else data
+        if not isinstance(rows, list):
+            report['stopped'] = 'unexpected-data-shape'
+            return report, None, None
+        resource_options = ((root.get('resource') or {}).get('options') or {})
+        bookmarks = resource_options.get('bookmarks') or envelope.get('bookmarks') or []
+        bookmark = bookmarks[0] if isinstance(bookmarks, list) and bookmarks else bookmarks
+        if not bookmark:
+            bookmark = envelope.get('bookmark')
+        report.update(result='page-returned', rows=len(rows), next_cursor=bool(
+            bookmark and bookmark != '-end-' and not str(bookmark).startswith('Y2JOb25lO')))
+        return report, rows, bookmark
+    except (ValueError, TypeError, AttributeError):
+        report['stopped'] = 'invalid-resource-response'
+        return report, None, None
+
+
+def pagination_contract_probe(sample, board_id):
+    """Compare the app and gallery-dl contracts for a bounded first page only."""
+    board_url = '/' + sample['username'] + '/' + sample['slug'] + '/'
+    output = {}
+    for contract in ('app-current', 'public-gallery-dl'):
+        app_contract = contract == 'app-current'
+        board_options = {'board_id': board_id, 'field_set_key': 'react_grid_pin', 'prepend': False}
+        sections_options = {'board_id': board_id}
+        if app_contract:
+            board_options['board_url'] = board_url
+            sections_options.update(page_size=100, board_url=board_url,
+                                    isPrefetch=False, redux_normalize_feed=True)
+        else:
+            board_options['bookmarks'] = None
+        board_feed, _, _ = _resource_page(sample, 'BoardFeed', board_options, contract)
+        sections, section_rows, _ = _resource_page(sample, 'BoardSections', sections_options, contract)
+        entry = {'BoardFeed': board_feed, 'BoardSections': sections}
+        if board_feed.get('stopped') == 'rate-limited-no-retry' or sections.get('stopped') == 'rate-limited-no-retry':
+            output[contract] = entry
+            return output
+        section_id = None
+        if section_rows:
+            first = section_rows[0]
+            if isinstance(first, dict) and re.fullmatch(r'\d+', str(first.get('id', ''))):
+                section_id = str(first['id'])
+        if section_id:
+            section_options = {'section_id': section_id}
+            if app_contract:
+                section_options.update(board_id=board_id, board_url=board_url,
+                                       field_set_key='react_grid_pin', currentFilter=-1,
+                                       redux_normalize_feed=True)
+            section_pins, _, _ = _resource_page(sample, 'BoardSectionPins', section_options, contract)
+            entry['BoardSectionPins'] = section_pins
+        else:
+            entry['BoardSectionPins'] = {'result': 'no-section-id-to-test'}
+        output[contract] = entry
+    return output
 
 
 def widget_probe(sample):
@@ -375,13 +479,15 @@ def main():
     for label, url, short_code in SAMPLES:
         result = {'sample': label, 'authenticated': False}
         try:
-            short = shortener_redirect(short_code)
-            target = short.pop('_target', None)
-            result['official_shortener'] = short
-            if short.get('stopped') == 'rate-limited-no-retry':
-                result.update(result='stopped', stopped_at='rate-limited-no-retry')
-                print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
-                return
+            target = None
+            if short_code:
+                short = shortener_redirect(short_code)
+                target = short.pop('_target', None)
+                result['official_shortener'] = short
+                if short.get('stopped') == 'rate-limited-no-retry':
+                    result.update(result='stopped', stopped_at='rate-limited-no-retry')
+                    print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
+                    return
 
             primary = resolve_board(url)
             if primary.get('stopped'):
@@ -403,10 +509,13 @@ def main():
                         candidates.append(('official-shortener', official))
 
             comparisons = []
+            control_board_id = None
             for resolution, sample in candidates:
                 observations = []
                 for contract in ('app-current', 'public-gallery-dl'):
                     observation = board_resource(sample, contract)
+                    control_board_id = control_board_id or observation.pop('_board_id', None)
+                    observation.pop('_section_count', None)
                     observations.append(observation)
                     if observation.get('stopped') == 'rate-limited-no-retry':
                         break
@@ -418,6 +527,8 @@ def main():
                     print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
                     return
             result['board_resource'] = comparisons
+            if control_board_id:
+                result['pagination-contracts'] = pagination_contract_probe(primary, control_board_id)
             result['public-widget'] = widget_probe(primary)
             if result['public-widget'].get('stopped') == 'rate-limited-no-retry':
                 result.update(result='stopped', stopped_at='rate-limited-no-retry')
