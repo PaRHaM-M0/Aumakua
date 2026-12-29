@@ -135,13 +135,13 @@ class InstagramRoutingTest {
             val api = SessionApi(store, client)
             val profile = SessionApi.Profile("123", "sample", null, null, false, 1)
             val summary = api.profilePostsPage(profile).posts.single()
-            assertTrue(summary.items.isEmpty())
-            assertEquals(listOf("sample"), summary.collaborators)
+            assertTrue("Profile feed should retain a summary tile until selected", summary.items.isEmpty())
+            assertEquals("Coauthor identity should come from the selected profile feed", listOf("sample"), summary.collaborators)
 
             val resolved = api.resolveBrowserPost(summary)
-            assertEquals("sample", resolved.ownerUsername)
-            assertEquals(listOf("sample"), resolved.collaborators)
-            assertEquals("https://cdn.example/shared.jpg", resolved.items.single().imageUrl)
+            assertEquals("Selected profile must remain the canonical download owner", "sample", resolved.ownerUsername)
+            assertEquals("Profile-feed coauthor confirmation must survive canonical resolution", listOf("sample"), resolved.collaborators)
+            assertEquals("Canonical post media should be resolved", "https://cdn.example/shared.jpg", resolved.items.single().imageUrl)
         } finally { store.clear() }
     }
 
