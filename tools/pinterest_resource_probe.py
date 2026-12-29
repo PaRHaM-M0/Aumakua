@@ -50,6 +50,42 @@ def safe_host_path(url):
     return parts
 
 
+def page_board_signals(pws, username, slug):
+    """Inspect only board identity/count fields from server-rendered public page data."""
+    if not isinstance(pws, (dict, list)):
+        return {'root_keys': [], 'exact_slug_nodes': 0, 'exact_owner_slug_nodes': 0,
+                'nodes_with_pin_count': 0, 'nodes_with_section_count': 0}
+    root_keys = sorted(key for key in pws if isinstance(key, str)) if isinstance(pws, dict) else []
+    stack = [pws]
+    visited = 0
+    exact_slug = 0
+    exact_owner_slug = 0
+    with_pin_count = 0
+    with_section_count = 0
+    while stack and visited < 100_000:
+        value = stack.pop()
+        visited += 1
+        if isinstance(value, dict):
+            node_slug = value.get('slug')
+            node_owner = value.get('username') or value.get('owner_username')
+            if isinstance(node_slug, str) and node_slug.casefold() == slug.casefold():
+                exact_slug += 1
+                if isinstance(node_owner, str) and node_owner.casefold() == username.casefold():
+                    exact_owner_slug += 1
+                    if isinstance(value.get('pin_count'), int):
+                        with_pin_count += 1
+                    if isinstance(value.get('section_count'), int):
+                        with_section_count += 1
+            stack.extend(child for child in value.values() if isinstance(child, (dict, list)))
+        elif isinstance(value, list):
+            stack.extend(child for child in value if isinstance(child, (dict, list)))
+    return {'root_keys': root_keys[:80], 'exact_slug_nodes': exact_slug,
+            'exact_owner_slug_nodes': exact_owner_slug,
+            'nodes_with_pin_count': with_pin_count,
+            'nodes_with_section_count': with_section_count,
+            'node_scan_limit_hit': bool(stack)}
+
+
 def resolve_board(start):
     url = start
     for _ in range(6):
@@ -96,6 +132,7 @@ def resolve_board(start):
                 'og_title_present': bool(re.search(r'''<meta\b[^>]*property=["']og:title["']''', html, re.I)),
                 'canonical_matches_resolved_path': canonical_path is None or canonical_path.rstrip('/') == ('/' + '/'.join(pieces[:2])),
                 'pws_data_present': pws is not None,
+                'pws_board_signals': page_board_signals(pws, pieces[0], pieces[1]),
             }
             return {'path': '/' + '/'.join(pieces[:2]) + '/',
                     'username': pieces[0], 'slug': pieces[1], 'page_info': page_info,
