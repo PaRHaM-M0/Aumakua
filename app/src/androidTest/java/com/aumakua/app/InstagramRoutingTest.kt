@@ -122,7 +122,11 @@ class InstagramRoutingTest {
                     "page_info":{"has_next_page":false}}"""
                 request.url.encodedPath == "/sample/" -> """<script type="application/json">{"xig_user_by_username":{
                     "pk":"123","id":"opaque","username":"sample","is_private":false,
-                    "profile_pic_url":"https://cdn.example/avatar.jpg"}}</script>"""
+                    "profile_pic_url":"https://cdn.example/avatar.jpg",
+                    "polaris_ordered_timeline_connection":{"edges":[{"node":{"id":"4200000000000000000","code":"SharedCode","media_type":1,
+                        "user":{"pk":"456","username":"original.owner"},
+                        "coauthor_producers":[{"user":{"username":"sample"}}],
+                        "display_url":"https://cdn.example/summary.jpg"}}],"page_info":{"has_next_page":false}}}}</script>"""
                 request.url.encodedPath == "/p/SharedCode/" -> """<script>window._sharedData = {"shortcode_media":{
                     "id":"4200000000000000000","shortcode":"SharedCode","media_type":1,
                     "owner":{"id":"456","username":"original.owner"},
@@ -133,7 +137,7 @@ class InstagramRoutingTest {
         }.build())
         try {
             val api = SessionApi(store, client)
-            val profile = SessionApi.Profile("123", "sample", null, null, false, 1)
+            val profile = api.profileByUsername("sample")
             val summary = api.profilePostsPage(profile).posts.single()
             assertTrue("Profile feed should retain a summary tile until selected", summary.items.isEmpty())
             assertEquals("Coauthor identity should come from the selected profile feed", listOf("sample"), summary.collaborators)
