@@ -1,0 +1,294 @@
+"""Credential-free, no-transfer comparison of Pinterest's public BoardResource request shapes.
+
+Compares the app's request contract with the public gallery-dl-style contract on one
+reported five-section board and one known-readable mixed board. It never retries a
+challenge/rate-limit, downloads media, logs cookies, or prints response bodies/URLs with
+query strings. A 404 is evidence about that request only, not a reason to bypass access.
+"""
+import http.cookiejar
+import json
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
+ALLOWED_HOSTS = {'pin.it', 'pinterest.com', 'www.pinterest.com'}
+SAMPLES = (
+    ('five-section', 'https://pin.it/35bsZ6sJQ'),
+    ('mixed-control', 'https://www.pinterest.com/Parhamofficial/cool-crafts/'),
+)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+jar = http.cookiejar.CookieJar()
+opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(jar))
+
+
+def request(url, headers=None):
+    req = urllib.request.Request(url, headers={
+        'User-Agent': UA,
+        'Accept': 'application/json, text/javascript, */*, q=0.01',
+        **(headers or {}),
+    })
+    try:
+        return opener.open(req, timeout=25)
+    except urllib.error.HTTPError as exc:
+        return exc
+
+
+def safe_host_path(url):
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != 'https' or parts.hostname not in ALLOWED_HOSTS or parts.port not in (None, 443) or parts.username or parts.password:
+        raise ValueError('redirect-host-rejected')
+    return parts
+
+
+def resolve_board(start):
+    url = start
+    for _ in range(6):
+        with request(url, {'Referer': 'https://www.pinterest.com/'}) as response:
+            if response.code in (301, 302, 303, 307, 308):
+                target = urllib.parse.urljoin(url, response.headers.get('Location', ''))
+                safe_host_path(target)
+                url = target
+                continue
+            if response.code == 429:
+                return {'stopped': 'rate-limited-before-board-page'}
+            if response.code >= 400:
+                return {'stopped': f'board-page-http-{response.code}'}
+            raw = response.read(8_000_001)
+            if len(raw) > 8_000_000:
+                return {'stopped': 'board-page-size-limit'}
+            path = urllib.parse.unquote(urllib.parse.urlsplit(url).path).strip('/')
+            pieces = path.split('/')
+            if len(pieces) < 2:
+                return {'stopped': 'resolved-url-not-board-path'}
+            match = re.search(
+                r"""<script\b[^>]*\bid=["']__PWS_DATA__["'][^>]*>(.*?)</script>""",
+                raw.decode('utf-8', 'replace'), re.S)
+            version = None
+            if match:
+                try:
+                    version = json.loads(match.group(1)).get('appVersion')
+                except (ValueError, AttributeError):
+                    pass
+            return {'path': '/' + '/'.join(pieces[:2]) + '/',
+                    'username': pieces[0], 'slug': pieces[1],
+                    'app_version': version if isinstance(version, str) and re.fullmatch(r'[A-Za-z0-9._-]{1,100}', version) else None}
+    return {'stopped': 'short-link-redirect-limit'}
+
+
+def csrf_token():
+    for cookie in jar:
+        if cookie.name == 'csrftoken' and cookie.domain.lstrip('.').endswith('pinterest.com'):
+            return cookie.value
+    # Same anonymous public-client bootstrap behavior as the app/gallery-dl; never an account token.
+    token = uuid.uuid4().hex
+    jar.set_cookie(http.cookiejar.Cookie(
+        version=0, name='csrftoken', value=token, port=None, port_specified=False,
+        domain='.pinterest.com', domain_specified=True, domain_initial_dot=True,
+        path='/', path_specified=True, secure=True, expires=None, discard=True,
+        comment=None, comment_url=None, rest={}, rfc2109=False))
+    return token
+
+
+def board_resource(sample, contract):
+    path = sample['path']
+    options = {'username': sample['username'], 'slug': sample['slug'], 'field_set_key': 'detailed'}
+    if contract == 'app-current':
+        source_url = path
+        data = {'options': options, 'context': {}}
+        handler = 'www/[username]/[slug].js'
+        version = sample['app_version'] or 'a89153f'
+    else:
+        # Public gallery-dl BoardResource contract: source_url="", options only,
+        # and its documented PWS handler. No private session or alternate host.
+        source_url = ''
+        data = {'options': options}
+        handler = 'www/[username].js'
+        version = 'a89153f'
+    query = urllib.parse.urlencode({
+        'source_url': source_url,
+        'data': json.dumps(data, separators=(',', ':')),
+    })
+    endpoint = 'https://www.pinterest.com/resource/BoardResource/get/?' + query
+    headers = {
+        'Referer': 'https://www.pinterest.com' + path,
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-Pinterest-AppState': 'active',
+        'X-Pinterest-PWS-Handler': handler,
+        'X-App-Version': version,
+        'X-CSRFToken': csrf_token(),
+    }
+    with request(endpoint, headers) as response:
+        result = {'contract': contract, 'http': response.code}
+        if response.code == 429:
+            result['stopped'] = 'rate-limited-no-retry'
+            return result
+        if response.code >= 400:
+            result['stopped'] = 'http-refusal'
+            return result
+        raw = response.read(4_000_001)
+        if len(raw) > 4_000_000:
+            result['stopped'] = 'response-size-limit'
+            return result
+        try:
+            root = json.loads(raw)
+        except ValueError:
+            result['stopped'] = 'non-json-response'
+            return result
+        envelope = root.get('resource_response') if isinstance(root, dict) else None
+        if not isinstance(envelope, dict):
+            result['stopped'] = 'resource-envelope-missing'
+            return result
+        error = envelope.get('error')
+        if isinstance(error, dict):
+            result['stopped'] = 'resource-error'
+            result['resource_http'] = error.get('http_status') if isinstance(error.get('http_status'), int) else None
+            return result
+        board = envelope.get('data')
+        if not isinstance(board, dict):
+            result['stopped'] = 'board-data-missing'
+            return result
+        result.update(
+            board_id_present=bool(re.fullmatch(r'\d+', str(board.get('id', '')))),
+            pin_count=board.get('pin_count') if isinstance(board.get('pin_count'), int) else None,
+            section_count=board.get('section_count') if isinstance(board.get('section_count'), int) else None,
+            secret=board.get('is_secret') if isinstance(board.get('is_secret'), bool) else None,
+            result='board-metadata-returned',
+        )
+        return result
+
+
+def boards_resource(username, wanted_slug, app_version):
+    """Check Pinterest's normal owner BoardsResource listing for the exact slug.
+
+    This is not a substitute pin feed: only an exact username+slug match can be used
+    as evidence that the BoardResource lookup shape, rather than the board itself,
+    caused the miss. Page limits and refusal are reported explicitly.
+    """
+    options = {
+        'sort': 'last_pinned_to', 'field_set_key': 'profile_grid_item',
+        'filter_stories': False, 'username': username, 'page_size': 25,
+        'include_archived': True,
+    }
+    seen_cursors = set()
+    matched = None
+    board_count = 0
+    pages = 0
+    while pages < 20:
+        query = urllib.parse.urlencode({
+            'source_url': '',
+            'data': json.dumps({'options': options}, separators=(',', ':')),
+        })
+        endpoint = 'https://www.pinterest.com/resource/BoardsResource/get/?' + query
+        headers = {
+            'Referer': 'https://www.pinterest.com/',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-Pinterest-AppState': 'active',
+            'X-Pinterest-PWS-Handler': 'www/[username].js',
+            'X-App-Version': app_version or 'a89153f',
+            'X-CSRFToken': csrf_token(),
+        }
+        with request(endpoint, headers) as response:
+            pages += 1
+            if response.code == 429:
+                return {'stopped': 'rate-limited-no-retry', 'pages': pages}
+            if response.code >= 400:
+                return {'stopped': f'Boards-http-{response.code}', 'pages': pages}
+            raw = response.read(4_000_001)
+            if len(raw) > 4_000_000:
+                return {'stopped': 'Boards-response-size-limit', 'pages': pages}
+        try:
+            root = json.loads(raw)
+            envelope = root.get('resource_response') or {}
+            if envelope.get('error'):
+                status = envelope['error'].get('http_status')
+                return {'stopped': 'Boards-resource-error',
+                        'resource_http': status if isinstance(status, int) else None,
+                        'pages': pages}
+            data = envelope.get('data')
+            rows = data.get('results') if isinstance(data, dict) else data
+            if not isinstance(rows, list):
+                return {'stopped': 'Boards-shape', 'pages': pages}
+            board_count += len(rows)
+            for board in rows:
+                if not isinstance(board, dict):
+                    continue
+                slug = board.get('slug')
+                path = urllib.parse.urlsplit(str(board.get('url') or '')).path.strip('/').split('/')
+                if (slug == wanted_slug or len(path) >= 2 and path[0].casefold() == username.casefold()
+                        and path[1] == wanted_slug):
+                    matched = board
+                    break
+            if matched:
+                break
+            resource_options = ((root.get('resource') or {}).get('options') or {})
+            bookmarks = resource_options.get('bookmarks') or envelope.get('bookmarks') or []
+            cursor = bookmarks[0] if isinstance(bookmarks, list) and bookmarks else bookmarks
+            if not cursor or cursor == '-end-' or str(cursor).startswith('Y2JOb25lO'):
+                break
+            if cursor in seen_cursors:
+                return {'stopped': 'Boards-cursor-repeated', 'pages': pages,
+                        'boards_seen': board_count}
+            seen_cursors.add(cursor)
+            options['bookmarks'] = [cursor]
+        except (ValueError, TypeError, AttributeError):
+            return {'stopped': 'Boards-invalid-response', 'pages': pages}
+    report = {'pages': pages, 'boards_seen': board_count,
+              'page_limit_hit': pages >= 20 and matched is None}
+    if matched is None:
+        report.update(result='exact-board-slug-not-listed')
+    else:
+        report.update(
+            result='exact-board-slug-listed',
+            board_id_present=bool(re.fullmatch(r'\d+', str(matched.get('id', '')))),
+            pin_count=matched.get('pin_count') if isinstance(matched.get('pin_count'), int) else None,
+            section_count=matched.get('section_count') if isinstance(matched.get('section_count'), int) else None,
+        )
+    return report
+
+
+def main():
+    for label, url in SAMPLES:
+        result = {'sample': label, 'authenticated': False}
+        try:
+            sample = resolve_board(url)
+            if sample.get('stopped'):
+                result.update(result='stopped', stopped_at=sample['stopped'])
+            else:
+                result['resolved_path'] = sample['path']
+                results = []
+                for contract in ('app-current', 'public-gallery-dl'):
+                    observation = board_resource(sample, contract)
+                    results.append(observation)
+                    if observation.get('stopped') == 'rate-limited-no-retry':
+                        result['stopped_at'] = 'rate-limited-no-retry'
+                        break
+                result['board_resource'] = results
+                if result.get('stopped_at') == 'rate-limited-no-retry':
+                    result['result'] = 'stopped'
+                    print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
+                    return
+                if not any(row.get('result') == 'board-metadata-returned' for row in results):
+                    result['owner_board_listing'] = boards_resource(
+                        sample['username'], sample['slug'], sample['app_version'])
+                    if result['owner_board_listing'].get('stopped') == 'rate-limited-no-retry':
+                        result['result'] = 'stopped'
+                        print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
+                        return
+                result['result'] = 'request-contracts-compared'
+        except Exception as exc:
+            result.update(result='probe-error', error_type=type(exc).__name__)
+        print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
+
+
+if __name__ == '__main__':
+    main()

@@ -35,6 +35,10 @@ on:
         description: "Only inspect fixed Pinterest board/section counts and cursors; no APK build or media downloads"
         type: boolean
         default: false
+      investigate_pinterest_resource:
+        description: "Compare credential-free public BoardResource request contracts on the exact five-section board and a readable control; no media transfer"
+        type: boolean
+        default: false
       investigate_reported_profile:
         description: "Inspect the newly reported nazanin public profile/story/highlight schemas"
         type: boolean
@@ -390,7 +394,9 @@ jobs:
         if: ${{ !inputs.inspect_device_repeat && !inputs.inspect_beta31_artifacts }}
         run: |
           set -o pipefail
-          if [ "${{ inputs.investigate_youtube_client }}" = "true" ]; then
+          if [ "${{ inputs.investigate_pinterest_resource }}" = "true" ]; then
+            python3 tools/pinterest_resource_probe.py | tee endpoint-schema.log
+          elif [ "${{ inputs.investigate_youtube_client }}" = "true" ]; then
             python3 -m pip install -q 'yt-dlp==2026.12.12' 'selenium>=4.27,<5'
             python3 tools/youtube_supported_client_probe.py | tee endpoint-schema.log
             python3 tools/youtube_browser_public_probe.py | tee -a endpoint-schema.log
