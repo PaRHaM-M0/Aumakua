@@ -15,7 +15,7 @@ import uuid
 
 UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
-ALLOWED_HOSTS = {'pin.it', 'pinterest.com', 'www.pinterest.com'}
+ALLOWED_HOSTS = {'pin.it', 'pinterest.com', 'www.pinterest.com', 'api.pinterest.com'}
 SAMPLES = (
     ('five-section', 'https://pin.it/35bsZ6sJQ'),
     ('mixed-control', 'https://www.pinterest.com/Parhamofficial/cool-crafts/'),
@@ -285,6 +285,9 @@ def main():
                         print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
                         return
                 result['result'] = 'request-contracts-compared'
+        except ValueError as exc:
+            code = str(exc) if str(exc) in {'redirect-host-rejected'} else 'value-error'
+            result.update(result='probe-error', error_type=type(exc).__name__, error_code=code)
         except Exception as exc:
             result.update(result='probe-error', error_type=type(exc).__name__)
         print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
