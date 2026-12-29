@@ -474,13 +474,25 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
                        if section['pin_count'] is not None else None,
             **stats,
         })
+    section_expected_total = sum(section['pin_count'] for section in sections
+                                 if isinstance(section.get('pin_count'), int))
+    advertised_feed_total = expected_pins + section_expected_total if isinstance(expected_pins, int) else None
+    individual_feeds_match = (board_result.get('stopped') is None and
+                              board_result.get('duplicates') == 0 and
+                              len(board_ids) == expected_pins and
+                              all(row.get('matches') is True for row in section_results))
     return {
         'expected_pins': expected_pins, 'expected_sections': expected_sections,
+        'advertised_section_pin_total': section_expected_total,
+        'advertised_board_plus_sections': advertised_feed_total,
         'sections_seen': len(sections), 'sections_pages': section_pages,
         'section_stopped': section_stop, 'board_feed': board_result,
         'board_feed_unique_ids': len(board_ids), 'section_feeds': section_results,
         'union_unique_ids': len(all_ids),
-        'board_count_matches': len(all_ids) == expected_pins if expected_pins is not None else None,
+        'board_count_matches_union': len(all_ids) == expected_pins if expected_pins is not None else None,
+        'advertised_feeds_each_match': individual_feeds_match,
+        'union_matches_advertised_feed_total': len(all_ids) == advertised_feed_total
+            if advertised_feed_total is not None else None,
         'section_count_matches': len(sections) == expected_sections if expected_sections is not None else None,
     }
 

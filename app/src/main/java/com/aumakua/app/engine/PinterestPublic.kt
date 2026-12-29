@@ -6,11 +6,13 @@ import kotlinx.coroutines.ensureActive
 import okhttp3.CookieJar
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Public Pin resource, not a board/search scraper. yt-dlp's Pinterest extractor is video-only.
- * Images use the largest URL actually returned by Pinterest, never a guessed /originals/ URL.
+/** Public Pin/resource adapter. It ports gallery-dl's separate story/carousel media
+ * handling into the app's ExternalMedia model; images use served URLs rather than guessed URLs.
+ * yt-dlp remains a fallback for video extraction, not the board enumerator.
  */
 object PinterestPublic {
     /** Independent public Pinterest cookie jar, never Instagram/account credentials. */
@@ -47,14 +49,29 @@ object PinterestPublic {
         require(ServiceLinks.isPinterestBoard(link))
         val now = System.currentTimeMillis()
         if (now - (bootstrappedBoards[link.url] ?: 0L) < 300_000) return
-        client.newCall(Request.Builder().url(link.url).header("User-Agent", Http.WEB_USER_AGENT).build()).execute().use { response ->
-            if (response.code == 429) throw AppError.RateLimited
-            if (!response.isSuccessful) throw AppError.PublicAccessBlocked("pinterest-board-bootstrap-http-${response.code}")
-            val html = response.body?.byteStream()?.use { it.readBytesBounded(8 * 1024 * 1024) }?.toString(Charsets.UTF_8)
-                ?: throw AppError.Network
-            parseAppVersion(html)?.let { appVersion = it }
+        fun rememberAttempt() {
             bootstrappedBoards[link.url] = now
             if (bootstrappedBoards.size > 32) bootstrappedBoards.remove(bootstrappedBoards.keys.first())
+        }
+        try {
+            client.newCall(Request.Builder().url(link.url).header("User-Agent", Http.WEB_USER_AGENT).build()).execute().use { response ->
+                if (response.code == 429) throw AppError.RateLimited
+                // The resource endpoints are independently callable; a blocked landing
+                // page must not prevent the direct API path (gallery-dl/pinterest-dl pattern).
+                if (!response.isSuccessful) {
+                    rememberAttempt()
+                    return
+                }
+                val html = response.body?.byteStream()?.use { it.readBytesBounded(8 * 1024 * 1024) }?.toString(Charsets.UTF_8)
+                if (html != null) parseAppVersion(html)?.let { appVersion = it }
+                rememberAttempt()
+            }
+        } catch (e: AppError.RateLimited) {
+            throw e
+        } catch (_: AppError.Network) {
+            rememberAttempt()
+        } catch (_: java.io.IOException) {
+            rememberAttempt()
         }
     }
 
@@ -72,6 +89,8 @@ object PinterestPublic {
             val id = options.getString("id")
             require(id.matches(Regex("[0-9]+")))
             "/pin/$id/"
+        } else if (name == "BoardSectionPins") {
+            "/board/section/${options.getString("section_id")}/"
         } else options.optString("board_url").takeIf { it.matches(Regex("/[\\p{L}\\p{N}_-]+/[\\p{L}\\p{N}_-]+/")) }
             ?: if (name == "Board") "/${options.getString("username")}/${options.getString("slug")}/" else "/"
         // Like gallery-dl, call the resource API directly: a redirected/blocked
@@ -94,7 +113,7 @@ object PinterestPublic {
             .header("Referer", "https://www.pinterest.com$source".toHttpUrl().toString())
             .header("X-Requested-With", "XMLHttpRequest").header("X-Pinterest-AppState", "active")
             .header("Sec-Fetch-Dest", "empty").header("Sec-Fetch-Mode", "cors").header("Sec-Fetch-Site", "same-origin")
-            .header("X-Pinterest-PWS-Handler", if (name == "Pin") "www/pin/[id].js" else "www/[username]/[slug].js").build()
+            .header("X-Pinterest-PWS-Handler", if (name == "Board") "www/[username]/[slug].js" else "www/pin/[id].js").build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw resourceHttpFailure(response.code)
             val body = response.body ?: throw AppError.Network
@@ -161,6 +180,10 @@ object PinterestPublic {
             throw AppError.ExternalAccessBlocked("pinterest-resource-denied")
         // Pinterest uses both legacy singular bookmark and arrays in the full envelope.
         // Do not discard resource.options when unwrapping resource_response.
+        if (!response.has("bookmarks")) {
+            val bookmarks = envelope.optJSONObject("resource")?.optJSONObject("options")?.optJSONArray("bookmarks")
+            if (bookmarks != null) response.put("bookmarks", JSONArray(bookmarks.toString()))
+        }
         if (!response.has("bookmark")) {
             val bookmarks = response.optJSONArray("bookmarks")
                 ?: envelope.optJSONObject("resource")?.optJSONObject("options")?.optJSONArray("bookmarks")
@@ -229,6 +252,34 @@ object PinterestPublic {
             if (result.isEmpty()) throw AppError.ExternalAccessBlocked("pinterest-story-empty")
             val pinCover = cover(data)
             return result.map { it.copy(pinImageKey = imageKey(pinCover), thumbnail = it.thumbnail ?: pinCover) }
+        }
+        data.optJSONObject("carousel_data")?.optJSONArray("carousel_slots")?.let { slots ->
+            if (slots.length() == 0) throw AppError.ExternalAccessBlocked("pinterest-carousel-empty")
+            val pinCover = cover(data)
+            return (0 until slots.length()).mapNotNull { index ->
+                val slot = slots.optJSONObject(index)
+                    ?: throw AppError.ExternalAccessBlocked("pinterest-carousel-slot-invalid")
+                val slotId = slot.optString("id").takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,100}")) }
+                    ?: index.toString()
+                val childId = "$id:carousel:$slotId"
+                val slotVideo = slot.optJSONObject("videos") ?: slot.optJSONObject("video")
+                if (slotVideo != null) {
+                    val videoData = if (slotVideo.has("video_list")) slotVideo
+                        else JSONObject().put("video_list", slotVideo)
+                    val child = JSONObject().put("id", childId).put("title", data.optString("title"))
+                        .put("description", data.optString("description")).put("videos", videoData)
+                    parseFeedMedia(child, childId)
+                        ?.map { it.copy(pinImageKey = imageKey(pinCover), thumbnail = it.thumbnail ?: pinCover) }
+                        ?: throw AppError.ExternalAccessBlocked("pinterest-carousel-video-unavailable")
+                } else {
+                    val images = slot.optJSONObject("images")
+                        ?: throw AppError.ExternalAccessBlocked("pinterest-carousel-image-unavailable")
+                    val child = JSONObject().put("id", childId).put("title", data.optString("title"))
+                        .put("description", data.optString("description")).put("images", images)
+                    (parseImages(child, childId) ?: throw AppError.ExternalAccessBlocked("pinterest-carousel-image-unavailable"))
+                        .map { it.copy(pinImageKey = imageKey(pinCover), thumbnail = it.thumbnail ?: pinCover) }
+                }
+            }.flatten()
         }
         val list = data.optJSONObject("videos")?.optJSONObject("video_list")
         if (list != null) {

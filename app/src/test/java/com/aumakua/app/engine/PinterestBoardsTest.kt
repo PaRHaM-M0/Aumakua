@@ -14,31 +14,54 @@ class PinterestBoardsTest {
             resource = { name, options ->
                 calls += name
                 when (name) {
-                    "Board" -> JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 3).put("section_count", 1))
-                    "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject().put("id", "456").put("title", "Pictures")))
-                    "BoardFeed" -> JSONObject().put("data", JSONArray().put(pin(1)).put(pin(2)))
+                    "Board" -> JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 2).put("section_count", 1))
+                    "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject().put("id", "456").put("title", "Pictures").put("pin_count", 1)))
+                    "BoardFeed" -> {
+                        assertEquals(50, options.getInt("page_size"))
+                        assertTrue(options.getBoolean("filter_section_pins"))
+                        assertEquals("default", options.getString("sort"))
+                        assertEquals("default", options.getString("layout"))
+                        assertEquals(0, options.getJSONArray("bookmarks").length())
+                        JSONObject().put("data", JSONArray().put(pin(1)).put(pin(2)))
+                    }
                     "BoardSectionPins" -> {
                         assertEquals("456", options.getString("section_id"))
-                        assertFalse(options.has("bookmarks"))
-                        JSONObject().put("data", JSONArray().put(pin(2)).put(pin(3)))
+                        assertEquals(50, options.getInt("page_size"))
+                        assertEquals(0, options.getJSONArray("bookmarks").length())
+                        JSONObject().put("data", JSONArray().put(pin(2)))
                     }
                     else -> error("Unexpected resource")
                 }
             }, video = { error("Images already served") })
-        assertEquals(3, result.size)
+        assertEquals(2, result.size)
         assertTrue(result.all { it.collectionExpected == 3L })
-        assertEquals(2, result.count { it.collectionSection == "Pictures" })
+        assertEquals(1, result.count { it.collectionSection == "Pictures" })
         assertTrue(result.all { it.collectionSectionCount == 1 && it.collectionSectionPages == 1 })
         assertTrue(result.all { it.collectionSectionCursors == 0 && it.collectionFeedPages == 2 && it.collectionFeedCursors == 0 })
         assertTrue("BoardSectionPins" in calls)
+    }
+
+    @Test fun `section feed pins add to board feed while duplicate pin identities stay unique`() = runBlocking {
+        val result = PinterestBoards.resolve(ServiceLinks.parse("https://www.pinterest.com/user/board/")!!,
+            resource = { name, _ -> when (name) {
+                "Board" -> JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 2).put("section_count", 1))
+                "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject()
+                    .put("id", "456").put("title", "Pictures").put("pin_count", 1)))
+                "BoardFeed" -> JSONObject().put("data", JSONArray().put(pin(1)).put(pin(2)))
+                "BoardSectionPins" -> JSONObject().put("data", JSONArray().put(pin(3)))
+                else -> error("Unexpected resource")
+            } }, video = { error("Images already served") })
+        assertEquals(3, result.size)
+        assertTrue(result.all { it.collectionExpected == 3L })
+        assertEquals(1, result.count { it.collectionSection == "Pictures" })
     }
 
     @Test fun `section cursors paginate independently and incomplete sections fail closed`() = runBlocking {
         val cursors = mutableListOf<String>()
         val result = PinterestBoards.resolve(ServiceLinks.parse("https://www.pinterest.com/user/board/")!!,
             resource = { name, options -> when (name) {
-                "Board" -> JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 2).put("section_count", 1))
-                "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject().put("id", "456").put("title", "Art")))
+                "Board" -> JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 0).put("section_count", 1))
+                "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject().put("id", "456").put("title", "Art").put("pin_count", 2)))
                 "BoardFeed" -> JSONObject().put("data", JSONArray())
                 "BoardSectionPins" -> {
                     val cursor = options.optJSONArray("bookmarks")?.getString(0).orEmpty()
@@ -67,7 +90,7 @@ class PinterestBoardsTest {
 
     private fun widget(count: Int, pins: JSONArray, path: String = "/Parhamofficial/cool-crafts/") =
         JSONObject().put("data", JSONObject().put("board", JSONObject().put("id", "123")
-            .put("url", path).put("name", "Crafts").put("pin_count", count)).put("pins", pins))
+            .put("url", path).put("name", "Crafts").put("pin_count", count).put("section_count", 0)).put("pins", pins))
 
     @Test fun `public embed independently resolves exact small board without resource API`() = runBlocking {
         val result = PinterestBoards.fromPublicEmbed(ServiceLinks.parse(full)!!,
@@ -76,11 +99,9 @@ class PinterestBoardsTest {
         assertTrue(result.all { it.collectionId == "123" && it.collectionName == "Crafts" && !it.rssPhoto })
     }
 
-    @Test fun `stale lower board count never drops newer valid listed pins`() = runBlocking {
-        val result = PinterestBoards.fromPublicEmbed(ServiceLinks.parse(full)!!,
-            widget(1, JSONArray().put(pin(1)).put(pin(2)))) { error("No lookup") }!!
-        assertEquals(2, result.size)
-        assertTrue(result.all { it.collectionExpected == 1L })
+    @Test fun `public embed rejects stale count instead of claiming completeness`() = runBlocking {
+        assertNull(PinterestBoards.fromPublicEmbed(ServiceLinks.parse(full)!!,
+            widget(1, JSONArray().put(pin(1)).put(pin(2)))) { error("No lookup") })
     }
 
     @Test fun `public embed never claims truncated large or mismatched boards complete`() = runBlocking {
@@ -99,28 +120,67 @@ class PinterestBoardsTest {
         assertNull(PinterestBoards.fromPublicEmbed(ServiceLinks.parse(full)!!, root) { error("Sectioned boards require full cursor enumeration") })
     }
 
-    @Test fun `unavailable empty embed entry is reported only when available count exactly matches`() = runBlocking {
+    @Test fun `public embed cannot mark an unavailable pin as a complete collection`() = runBlocking {
         val missing = JSONObject().put("id", "3").put("images", JSONObject())
-        val result = PinterestBoards.fromPublicEmbed(ServiceLinks.parse(full)!!,
-            widget(2, JSONArray().put(pin(1)).put(pin(2)).put(missing))) { throw AppError.NotFound }!!
-        assertEquals(2, result.size)
-        assertEquals(listOf("https://www.pinterest.com/pin/3/"), result.first().unavailableSources)
+        try {
+            PinterestBoards.fromPublicEmbed(ServiceLinks.parse(full)!!,
+                widget(3, JSONArray().put(pin(1)).put(pin(2)).put(missing))) { throw AppError.NotFound }
+            fail("Unavailable pin must fail closed")
+        } catch (e: AppError.ExternalAccessBlocked) {
+            assertTrue(e.stage.startsWith("pinterest-board-item-unavailable"))
+        }
     }
 
     @Test fun `encoded terminal bookmark does not request another page`() = runBlocking {
         var feeds = 0
         val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
-            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 1))
+            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 1).put("section_count", 0))
             else { feeds++; JSONObject().put("data", JSONArray().put(pin(1))).put("bookmark", "Y2JOb25lOterminal") }
         }, { error("Image must not use video extractor") })
         assertEquals(1, result.size)
         assertEquals(1, feeds)
     }
 
+    @Test fun `pinterest-dl empty-page retry recovers a transient empty board feed`() = runBlocking {
+        var calls = 0
+        val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
+            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123")
+                .put("pin_count", 1).put("section_count", 0))
+            else {
+                calls++
+                if (calls == 1) JSONObject().put("data", JSONArray())
+                else JSONObject().put("data", JSONArray().put(pin(1)))
+            }
+        }, { error("Images already served") })
+        assertEquals(2, calls)
+        assertEquals(1, result.size)
+    }
+
+    @Test fun `pinterest-dl bookmark window carries recent three cursors through pagination`() = runBlocking {
+        val windows = mutableListOf<List<String>>()
+        val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, options ->
+            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123")
+                .put("pin_count", 4).put("section_count", 0))
+            else {
+                val bookmarks = options.optJSONArray("bookmarks")!!
+                windows += (0 until bookmarks.length()).map { bookmarks.getString(it) }
+                when (windows.size) {
+                    1 -> JSONObject().put("data", JSONArray().put(pin(1))).put("bookmarks", JSONArray().put("a"))
+                    2 -> JSONObject().put("data", JSONArray().put(pin(2))).put("bookmarks", JSONArray().put("a").put("b"))
+                    3 -> JSONObject().put("data", JSONArray().put(pin(3))).put("bookmarks", JSONArray().put("a").put("b").put("c"))
+                    4 -> JSONObject().put("data", JSONArray().put(pin(4))).put("bookmarks", JSONArray().put("b").put("c").put("d"))
+                    else -> JSONObject().put("data", JSONArray()).put("bookmarks", JSONArray().put("-end-"))
+                }
+            }
+        }, { error("Images already served") })
+        assertEquals(4, result.size)
+        assertEquals(listOf(emptyList(), listOf("a"), listOf("a", "b"), listOf("a", "b", "c"), listOf("b", "c", "d")), windows)
+    }
+
     @Test fun `layout only page with advancing cursor does not truncate board`() = runBlocking {
         var feeds = 0
         val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
-            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 1))
+            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 1).put("section_count", 0))
             else {
                 feeds++
                 JSONObject().put("data", if (feeds == 1) JSONArray().put(JSONObject().put("type", "layout")) else JSONArray().put(pin(1)))
@@ -133,7 +193,7 @@ class PinterestBoardsTest {
 
     @Test fun `BoardFeed results envelope is accepted`() = runBlocking {
         val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, resource = { name, _ ->
-            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 1))
+            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 1).put("section_count", 0))
             else JSONObject().put("data", JSONObject().put("results", JSONArray().put(pin(1)))).put("bookmark", "-end-")
         }, video = { error("Photo must not go through video extractor") })
         assertEquals(1, result.size)
@@ -231,7 +291,7 @@ class PinterestBoardsTest {
     @Test fun `board collects over200 mixed media with pagination and board identity`() = runBlocking {
         var calls = 0
         val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { resource, options ->
-            if (resource == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("name", "Cool Crafts").put("pin_count", 201))
+            if (resource == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("name", "Cool Crafts").put("pin_count", 201).put("section_count", 0))
             else {
                 val page = calls++
                 if (page == 1) assertEquals("next", options.getJSONArray("bookmarks").getString(0))
@@ -253,7 +313,7 @@ class PinterestBoardsTest {
             JSONObject().put("V_720P", JSONObject().put("url", "https://v1.pinimg.com/videos/test.mp4")
                 .put("width", 1280).put("height", 720))))
         val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
-            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2))
+            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2).put("section_count", 0))
             else JSONObject().put("data", JSONArray(listOf(image, video))).put("bookmark", "-end-")
         }, { error("Opaque IDs must never be refetched as numeric pin pages") })
         assertEquals(2, result.size)
@@ -279,7 +339,7 @@ class PinterestBoardsTest {
     @Test fun `opaque unavailable video fails rather than exporting thumbnail or partial board`() = runBlocking {
         try {
             PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
-                if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 1))
+                if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 1).put("section_count", 0))
                 else JSONObject().put("data", JSONArray(listOf(pin(1).put("id", "e1_" + "A".repeat(52))
                     .put("videos", JSONObject())))).put("bookmark", "-end-")
             }, { error("Do not refetch opaque pin") })
@@ -293,7 +353,7 @@ class PinterestBoardsTest {
         var pages = 0
         try {
             PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
-                if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2))
+                if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2).put("section_count", 0))
                 else {
                     pages++
                     if (pages == 1) JSONObject().put("data", JSONArray().put(opaque)).put("bookmark", "page-two")
@@ -303,14 +363,14 @@ class PinterestBoardsTest {
             fail("Opaque media must not be presented as a complete board")
         } catch (e: AppError.ExternalAccessBlocked) {
             assertEquals(2, pages)
-            assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=2:sections=0:opaque=1:section_missing=0:section_pages=0:section_cursors=0:feed_pages=2:feed_cursors=1", e.stage)
+            assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=2:sections=0:opaque=1:section_mismatches=0:section_pages=0:section_cursors=0:feed_pages=2:feed_cursors=1", e.stage)
         }
     }
     @Test fun `unavailable numeric pin does not abort the remaining board cursor traversal`() = runBlocking {
         var pages = 0
         try {
             PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
-                if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2))
+                if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2).put("section_count", 0))
                 else {
                     pages++
                     val first = pin(1).put("images", JSONObject())
@@ -321,7 +381,7 @@ class PinterestBoardsTest {
             fail("A board with an unavailable pin must not be exported as complete")
         } catch (e: AppError.ExternalAccessBlocked) {
             assertEquals(2, pages)
-            assertEquals("pinterest-board-item-unavailable:expected=2:seen=2:pages=2:sections=0:opaque=0:section_missing=0:unavailable=1:section_pages=0:section_cursors=0:feed_pages=2:feed_cursors=1", e.stage)
+            assertEquals("pinterest-board-item-unavailable:expected=2:seen=2:pages=2:sections=0:opaque=0:section_mismatches=0:unavailable=1:section_pages=0:section_cursors=0:feed_pages=2:feed_cursors=1", e.stage)
         }
     }
     @Test fun `opaque pin in one section does not prevent other section feeds being enumerated`() = runBlocking {
@@ -330,7 +390,7 @@ class PinterestBoardsTest {
         try {
             PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, options ->
                 when (name) {
-                    "Board" -> JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2).put("section_count", 2))
+                    "Board" -> JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 0).put("section_count", 2))
                     "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject().put("id", "10").put("title", "A").put("pin_count", 1))
                         .put(JSONObject().put("id", "11").put("title", "B").put("pin_count", 1)))
                     "BoardFeed" -> { feedPages++; JSONObject().put("data", JSONArray()).put("bookmark", "-end-") }
@@ -346,7 +406,7 @@ class PinterestBoardsTest {
             fail("Opaque media must block complete-board export")
         } catch (e: AppError.ExternalAccessBlocked) {
             assertEquals(3, feedPages)
-            assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=3:sections=2:opaque=1:section_missing=0:section_pages=1:section_cursors=0:feed_pages=3:feed_cursors=0", e.stage)
+            assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=3:sections=2:opaque=1:section_mismatches=0:section_pages=1:section_cursors=0:feed_pages=3:feed_cursors=0", e.stage)
         }
     }
     @Test fun `section count mismatches are reported only after every section feed is consumed`() = runBlocking {
@@ -354,7 +414,7 @@ class PinterestBoardsTest {
         try {
             PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, options ->
                 when (name) {
-                    "Board" -> JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2).put("section_count", 2))
+                    "Board" -> JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 0).put("section_count", 2))
                     "BoardSections" -> JSONObject().put("data", JSONArray()
                         .put(JSONObject().put("id", "10").put("title", "A").put("pin_count", 2))
                         .put(JSONObject().put("id", "11").put("title", "B").put("pin_count", 2)))
@@ -370,17 +430,20 @@ class PinterestBoardsTest {
             fail("Section count mismatch must prevent full-board export")
         } catch (e: AppError.ExternalAccessBlocked) {
             assertEquals(3, feedPages)
-            assertEquals("pinterest-board-incomplete:expected=2:seen=2:pages=3:sections=2:opaque=0:section_missing=2:section_pages=1:section_cursors=0:feed_pages=3:feed_cursors=0", e.stage)
+            assertEquals("pinterest-board-incomplete:expected=4:board_feed_expected=0:base_seen=0:seen=2:pages=3:sections=2:opaque=0:section_mismatches=2:section_pages=1:section_cursors=0:feed_pages=3:feed_cursors=0", e.stage)
         }
     }
     @Test fun `pagination cursor survives full resource envelope and array variants`() {
         val wrapped = JSONObject("""{"resource_response":{"data":[]},"resource":{"options":{"bookmarks":["next-page"]}}}""")
         assertEquals("next-page", PinterestPublic.parseResourceEnvelope(wrapped).getString("bookmark"))
         assertEquals("-end-", PinterestPublic.parseResourceEnvelope(JSONObject("""{"resource_response":{"data":[],"bookmarks":["-end-"]}}""")).getString("bookmark"))
+        val multi = PinterestPublic.parseResourceEnvelope(JSONObject("""{"resource_response":{"data":[]},"resource":{"options":{"bookmarks":["one","two","three"]}}}"""))
+        assertEquals(listOf("one", "two", "three"), (0 until multi.getJSONArray("bookmarks").length())
+            .map { multi.getJSONArray("bookmarks").getString(it) })
     }
     @Test fun `independent complete listing can recover a small board but never relax count guard`() = runBlocking {
         val result = PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
-            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2))
+            if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2).put("section_count", 0))
             else JSONObject().put("data", JSONArray(listOf(pin(1)))).put("bookmark", "-end-")
         }, { error("Primary image") }, supplement = { boardId, expected, _ ->
             assertEquals("42", boardId); assertEquals(2L, expected)
@@ -394,6 +457,20 @@ class PinterestBoardsTest {
         try { PinterestPublic.parseWidgetIds(root, "99"); fail("Wrong board must fail") }
         catch (_: AppError.ExternalAccessBlocked) { }
     }
+    @Test fun `gallery-dl carousel extraction keeps each served carousel rendition`() {
+        val carousel = pin(10).put("images", JSONObject().put("orig", JSONObject()
+            .put("url", "https://i.pinimg.com/originals/cover.jpg").put("width", 1000).put("height", 800)))
+            .put("carousel_data", JSONObject().put("carousel_slots", JSONArray()
+                .put(JSONObject().put("id", "slot-a").put("images", JSONObject().put("orig", JSONObject()
+                    .put("url", "https://i.pinimg.com/originals/one.jpg").put("width", 1200).put("height", 900))))
+                .put(JSONObject().put("id", "slot-b").put("images", JSONObject().put("orig", JSONObject()
+                    .put("url", "https://i.pinimg.com/originals/two.jpg").put("width", 800).put("height", 1000))))))
+        val result = PinterestPublic.parseFeedMedia(carousel, "10")!!
+        assertEquals(listOf("10:carousel:slot-a", "10:carousel:slot-b"), result.map { it.id })
+        assertEquals(listOf("https://i.pinimg.com/originals/one.jpg", "https://i.pinimg.com/originals/two.jpg"),
+            result.map { it.directUrl })
+    }
+
     @Test fun `widget recovery retains larger feed renditions and duplicate saved pins one to one`() = runBlocking {
         val richer = PinterestPublic.parseImages(pin(1), "1")!!.single().copy(id = "e1_AAAAA", sourceUrl = full + "#1")
         val first = pin(101).put("images", JSONObject().put("237x", JSONObject()
@@ -410,10 +487,12 @@ class PinterestBoardsTest {
     @Test fun `partial board is not reported as complete`() = runBlocking {
         try {
             PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, _ ->
-                if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2))
+                if (name == "Board") JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2).put("section_count", 0))
                 else JSONObject().put("data", JSONArray(listOf(pin(1)))).put("bookmark", "-end-")
             }, { error("Not a video") })
             fail("Incomplete board must fail")
-        } catch (e: AppError.ExternalAccessBlocked) { assertTrue(e.stage.startsWith("pinterest-board-incomplete:expected=2:seen=1:pages=1")) }
+        } catch (e: AppError.ExternalAccessBlocked) {
+            assertTrue(e.stage.startsWith("pinterest-board-incomplete:expected=2:board_feed_expected=2:base_seen=1:seen=1"))
+        }
     }
 }
