@@ -64,7 +64,8 @@ class PinterestBoardsTest {
                 "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject().put("id", "456").put("title", "Art").put("pin_count", 2)))
                 "BoardFeed" -> JSONObject().put("data", JSONArray())
                 "BoardSectionPins" -> {
-                    val cursor = options.optJSONArray("bookmarks")?.getString(0).orEmpty()
+                    val bookmarks = options.optJSONArray("bookmarks")
+                    val cursor = bookmarks?.takeIf { it.length() > 0 }?.getString(0).orEmpty()
                     cursors += cursor
                     if (cursor.isEmpty()) JSONObject().put("data", JSONArray().put(pin(1))).put("bookmark", "section-page-two")
                     else JSONObject().put("data", JSONArray().put(pin(2))).put("bookmark", "-end-")
@@ -214,20 +215,26 @@ class PinterestBoardsTest {
         val media = PinterestPublic.parseFeedMedia(raw, "opaque")!!.map { it.copy(sourceUrl = "board#opaque") }
         assertEquals("1", media.first().pinImageKey)
         val missing = pin(3).put("is_video", true)
-        val result = PinterestBoards.recoverWidget(listOf(pin(1), missing), media, expected = 1) { throw AppError.NotFound }
-        assertTrue(result.single().isVideo)
-        assertEquals(1, result.single().unavailableSources.size)
+        assertTrue(media.single().isVideo)
+        try {
+            PinterestBoards.recoverWidget(listOf(pin(1), missing), media, expected = 1) { throw AppError.NotFound }
+            fail("Unavailable story reference must not be reported as a complete board")
+        } catch (e: AppError.ExternalAccessBlocked) {
+            assertTrue(e.stage.startsWith("pinterest-board-item-unavailable"))
+        }
     }
 
     @Test fun `unavailable alternate reference requires exact board count and complete feed coverage`() = runBlocking {
         val served = PinterestPublic.parseFeedMedia(pin(1), "1")!!.single().copy(sourceUrl = "board#opaque")
         val missing = pin(3).put("is_video", true)
-        val recovered = PinterestBoards.recoverWidget(listOf(pin(1), pin(2), missing), listOf(served), expected = 2) {
-            throw AppError.NotFound
+        try {
+            PinterestBoards.recoverWidget(listOf(pin(1), pin(2), missing), listOf(served), expected = 2) {
+                throw AppError.NotFound
+            }
+            fail("Alternate listing must not drop an unavailable board pin")
+        } catch (e: AppError.ExternalAccessBlocked) {
+            assertTrue(e.stage.startsWith("pinterest-board-item-unavailable:expected=2:available=2"))
         }
-        assertEquals(2, recovered.size)
-        assertEquals(listOf("https://www.pinterest.com/pin/3/"), recovered.first().unavailableSources)
-        assertEquals(2L, recovered.first().collectionExpected)
         for (expected in listOf<Long?>(null, 3L)) {
             try {
                 PinterestBoards.recoverWidget(listOf(pin(1), missing), listOf(served), expected = expected) { throw AppError.NotFound }
