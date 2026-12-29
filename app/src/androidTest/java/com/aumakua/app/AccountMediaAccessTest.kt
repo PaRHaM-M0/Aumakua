@@ -271,6 +271,15 @@ class AccountMediaAccessTest {
                     .apply { if (video) put("video_versions", org.json.JSONArray().put(org.json.JSONObject()
                         .put("url", "https://cdn.example/$code.mp4").put("width", 720).put("height", 1280))) }
             val api = SessionApi(store, publicAccountEnabled = { true }, accountGraph = { _, name, variables, _ ->
+                if (name == null) {
+                    assertEquals("ReelTwo", variables.getString("shortcode"))
+                    org.json.JSONObject().put("data", org.json.JSONObject().put(
+                        "xdt_api__v1__media__shortcode__web_info", org.json.JSONObject().put("items",
+                            org.json.JSONArray().put(media("ReelTwo", "402", true)))))
+                } else if (name == "PolarisSearchBoxRefetchableQuery") {
+                    assertEquals("sample", variables.getJSONObject("data").getString("query"))
+                    org.json.JSONObject("""{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"sample","is_private":false}}]}}}""")
+                } else {
                 val isReels = name == "PolarisProfileReelsTabContentQuery_connection"
                 assertTrue("Only independent Posts and Reels connections are expected", isReels ||
                     name == "PolarisProfilePostsTabContentQuery_connection")
@@ -296,6 +305,7 @@ class AccountMediaAccessTest {
                     org.json.JSONObject().put("edges", org.json.JSONArray().put(edge))
                         .put("page_info", org.json.JSONObject().put("has_next_page", !second)
                             .put("end_cursor", if (second) "" else if (reel) "reels-page-2" else "posts-page-2"))))
+                }
             })
             val profile = SessionApi.Profile("123", "sample", null, null, false, 2)
 
@@ -314,9 +324,13 @@ class AccountMediaAccessTest {
             val reelsSecond = api.profilePostsPage(profile, reelsFirst.nextCursor, reels = true)
             assertEquals("ReelTwo", reelsSecond.posts.single().shortcode)
             assertNull(reelsSecond.nextCursor)
-            assertEquals(PostType.REEL, reelsSecond.posts.single().type)
-            assertTrue(reelsSecond.posts.single().items.single().isVideo)
-            assertTrue(reelsSecond.posts.single().previewUrls.isNotEmpty())
+            val reelSummary = reelsSecond.posts.single()
+            assertEquals(PostType.REEL, reelSummary.type)
+            assertTrue("Reel page remains a summary until the user selects it", reelSummary.items.isEmpty())
+            assertTrue("Reel page should provide preview candidates", reelSummary.previewUrls.isNotEmpty())
+            val resolvedReel = api.resolveBrowserPost(reelSummary)
+            assertTrue("Selected account Reels path should resolve a video rendition", resolvedReel.items.single().isVideo)
+            assertEquals("https://cdn.example/ReelTwo.mp4", resolvedReel.items.single().videoVariants.single().url)
             assertEquals(listOf(
                 "PolarisProfilePostsTabContentQuery_connection:first",
                 "PolarisProfilePostsTabContentQuery_connection:posts-page-2",
