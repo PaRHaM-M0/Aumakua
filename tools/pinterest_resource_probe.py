@@ -1,6 +1,6 @@
-"""Credential-free, no-transfer comparison of Pinterest's public BoardResource request shapes.
+"""Credential-free, no-transfer comparison of Pinterest's public resource request shapes.
 
-Compares the app's request contract with the public gallery-dl-style contract on one
+Compares the app and gallery-dl contracts with pinterest-dl's board-feed options on one
 reported five-section board and one known-readable mixed board. It never retries a
 challenge/rate-limit, downloads media, logs cookies, or prints response bodies/URLs with
 query strings. A 404 is evidence about that request only, not a reason to bypass access.
@@ -253,9 +253,19 @@ def _resource_page(sample, name, options, contract):
     """Issue one no-transfer BoardFeed/Sections request and report only shape/counts."""
     board_path = '/' + sample['username'] + '/' + sample['slug'] + '/'
     app_contract = contract == 'app-current'
-    source_url = board_path if app_contract else ''
-    payload = {'options': options}
+    pinterest_contract = contract == 'pinterest-dl-options'
     if app_contract:
+        source_url = board_path
+    elif pinterest_contract and name == 'BoardFeed':
+        source_url = board_path
+    elif pinterest_contract and name == 'BoardSectionPins':
+        source_url = f"/board/section/{options.get('section_id', '')}/"
+    elif pinterest_contract:
+        source_url = '/'
+    else:
+        source_url = ''
+    payload = {'options': options}
+    if app_contract or pinterest_contract:
         payload['context'] = {}
     query = urllib.parse.urlencode({
         'source_url': source_url,
@@ -266,7 +276,8 @@ def _resource_page(sample, name, options, contract):
         'Referer': 'https://www.pinterest.com' + (source_url or '/'),
         'X-Requested-With': 'XMLHttpRequest',
         'X-Pinterest-AppState': 'active',
-        'X-Pinterest-PWS-Handler': 'www/[username]/[slug].js' if app_contract else 'www/[username].js',
+        'X-Pinterest-PWS-Handler': ('www/[username]/[slug].js' if app_contract else
+                                    'www/pin/[id].js' if pinterest_contract else 'www/[username].js'),
         'X-App-Version': sample['app_version'] or 'a89153f' if app_contract else 'a89153f',
         'X-CSRFToken': csrf_token(),
     }
@@ -315,14 +326,19 @@ def pagination_contract_probe(sample, board_id):
     """Compare the app and gallery-dl contracts for a bounded first page only."""
     board_url = '/' + sample['username'] + '/' + sample['slug'] + '/'
     output = {}
-    for contract in ('app-current', 'public-gallery-dl'):
+    for contract in ('app-current', 'public-gallery-dl', 'pinterest-dl-options'):
         app_contract = contract == 'app-current'
+        pinterest_contract = contract == 'pinterest-dl-options'
         board_options = {'board_id': board_id, 'field_set_key': 'react_grid_pin', 'prepend': False}
         sections_options = {'board_id': board_id}
         if app_contract:
             board_options['board_url'] = board_url
             sections_options.update(page_size=100, board_url=board_url,
                                     isPrefetch=False, redux_normalize_feed=True)
+        elif pinterest_contract:
+            board_options.update(board_url=board_url, page_size=50, bookmarks=None,
+                                 currentFilter=-1, filter_section_pins=True, sort='default',
+                                 layout='default', redux_normalize_feed=True)
         else:
             board_options['bookmarks'] = None
         board_feed, _, _ = _resource_page(sample, 'BoardFeed', board_options, contract)
@@ -345,6 +361,9 @@ def pagination_contract_probe(sample, board_id):
                 section_options.update(board_id=board_id, board_url=board_url,
                                        field_set_key='react_grid_pin', currentFilter=-1,
                                        redux_normalize_feed=True)
+            elif pinterest_contract:
+                section_options.update(page_size=50, bookmarks=None,
+                                       field_set_key='react_grid_pin', redux_normalize_feed=True)
             section_pins, _, _ = _resource_page(sample, 'BoardSectionPins', section_options, contract)
             entry['BoardSectionPins'] = section_pins
         else:
@@ -357,6 +376,7 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
     """Enumerate IDs only, with bounded cursor traversal and no media downloads."""
     board_path = '/' + sample['username'] + '/' + sample['slug'] + '/'
     app_contract = contract == 'app-current'
+    pinterest_contract = contract == 'pinterest-dl-options'
 
     def walk(name, base_options):
         ids = set()
@@ -428,6 +448,10 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
     base_feed = {'board_id': board_id, 'field_set_key': 'react_grid_pin', 'prepend': False}
     if app_contract:
         base_feed['board_url'] = board_path
+    elif pinterest_contract:
+        base_feed.update(board_url=board_path, page_size=50, bookmarks=None,
+                         currentFilter=-1, filter_section_pins=True, sort='default',
+                         layout='default', redux_normalize_feed=True)
     else:
         base_feed['bookmarks'] = None
     board_result, board_ids = walk('BoardFeed', base_feed)
@@ -439,6 +463,9 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
             section_feed.update(board_id=board_id, board_url=board_path,
                                 field_set_key='react_grid_pin', currentFilter=-1,
                                 redux_normalize_feed=True)
+        elif pinterest_contract:
+            section_feed.update(page_size=50, bookmarks=None,
+                                field_set_key='react_grid_pin', redux_normalize_feed=True)
         stats, section_ids = walk('BoardSectionPins', section_feed)
         all_ids.update(section_ids)
         section_results.append({
@@ -650,7 +677,7 @@ def main():
                 result['control-full-listing'] = {
                     contract: full_listing_probe(primary, control_board_id, control_expected_pins,
                                                  control_expected_sections, contract)
-                    for contract in ('app-current', 'public-gallery-dl')
+                    for contract in ('app-current', 'public-gallery-dl', 'pinterest-dl-options')
                 }
             result['public-widget'] = widget_probe(primary)
             if result['public-widget'].get('stopped') == 'rate-limited-no-retry':
