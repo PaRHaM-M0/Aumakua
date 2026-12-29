@@ -193,6 +193,32 @@ class PackagersTest {
         assertEquals("3_2.mp4", Packagers.zipMediaFileName(2, 1, 2, "old.mp4"))
         assertEquals("1001.jpg", Packagers.zipMediaFileName(1000, 0, 1, "old.jpg"))
     }
+    @Test fun `ZIP carousel entries and manifest paths include the owner and canonical page ID`() {
+        val directory = java.nio.file.Files.createTempDirectory("zip-page-id").toFile()
+        try {
+            val media = listOf(1, 2).map { index ->
+                java.io.File(directory, "$index.jpg").apply { writeText("slide $index") }
+            }
+            val carousel = post(code = "Carousel42").copy(items = listOf(
+                post().items.single().copy(index = 1, mediaId = "child-1"),
+                post().items.single().copy(index = 2, mediaId = "child-2"),
+            ))
+            val bytes = java.io.ByteArrayOutputStream()
+            Packagers.writeZip(bytes, listOf(carousel), listOf(media.map { it.path }),
+                listOf(listOf("first.jpg", "second.jpg")), "root")
+            val entries = mutableMapOf<String, ByteArray>()
+            java.util.zip.ZipInputStream(bytes.toByteArray().inputStream()).use { zip ->
+                while (true) { val entry = zip.nextEntry ?: break; entries[entry.name] = zip.readBytes() }
+            }
+            assertTrue(entries.containsKey("root/user.name/Carousel42/1_1.jpg"))
+            assertTrue(entries.containsKey("root/user.name/Carousel42/1_2.jpg"))
+            val files = org.json.JSONObject(entries.getValue("root/manifest.json").toString(Charsets.UTF_8))
+                .getJSONArray("posts").getJSONObject(0).getJSONArray("files")
+            assertEquals("user.name/Carousel42/1_1.jpg", files.getString(0))
+            assertEquals("user.name/Carousel42/1_2.jpg", files.getString(1))
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun `zip contains one copy of equal media bytes across different posts and providers`() {
         val directory = java.nio.file.Files.createTempDirectory("zip-dedup").toFile()
         try {
@@ -209,7 +235,10 @@ class PackagersTest {
             }
             assertEquals(2, entries.keys.count { it.endsWith(".jpg") })
             assertTrue(entries.containsKey("root/user.name/Code123/1.jpg"))
+            assertTrue(entries.containsKey("root/another/Other9/2_2.jpg"))
             val manifest = org.json.JSONObject(entries.getValue("root/manifest.json").toString(Charsets.UTF_8)).getJSONArray("posts")
+            assertEquals("user.name/Code123/1.jpg", manifest.getJSONObject(0).getJSONArray("files").getString(0))
+            assertEquals("another/Other9/2_2.jpg", manifest.getJSONObject(1).getJSONArray("files").getString(1))
             assertEquals(manifest.getJSONObject(0).getJSONArray("files").getString(0),
                 manifest.getJSONObject(1).getJSONArray("files").getString(0))
         } finally { directory.deleteRecursively() }

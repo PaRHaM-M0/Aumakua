@@ -46,15 +46,7 @@ class BatchViewModel(private val container: AppContainer) : ViewModel() {
 
     suspend fun download(selected: Set<String>, zip: Boolean, choices: Map<String, Int>) {
         val entries = mutable.value.entries
-        val posts = entries.flatMapIndexed { ei, entry -> entry.posts.mapIndexedNotNull { pi, post ->
-            val items = post.items.filter { selected.isEmpty() || key(ei, pi, it.index) in selected }.map { item ->
-                val edge = choices[key(ei, pi, item.index)] ?: 0
-                if (!item.isVideo || edge == 0) item else item.copy(videoVariants = item.videoVariants.filter { v ->
-                    (if (v.width > 0 && v.height > 0) minOf(v.width, v.height) else maxOf(v.width, v.height)) == edge
-                })
-            }
-            post.copy(items = items, sourceItemCount = maxOf(post.sourceItemCount, post.items.size)).takeIf { items.isNotEmpty() }
-        } }
+        val posts = selectedPosts(entries, selected, choices)
         if (zip) {
             val sources = entries.mapIndexedNotNull { ei, entry ->
                 val media = entry.external.filterIndexed { index, _ -> selected.isEmpty() || key(ei, -1, index) in selected }
@@ -80,6 +72,33 @@ class BatchViewModel(private val container: AppContainer) : ViewModel() {
     }
     companion object {
         fun key(entry: Int, post: Int, item: Int) = "$entry:$post:$item"
+
+        /** Apply UI selections before queuing and collapse shared-post aliases by canonical ID. */
+        internal fun selectedPosts(entries: List<Entry>, selected: Set<String>, choices: Map<String, Int>): List<PostInfo> {
+            val resolved = entries.flatMapIndexed { ei, entry -> entry.posts.mapIndexedNotNull { pi, post ->
+                val items = post.items.filter { selected.isEmpty() || key(ei, pi, it.index) in selected }.map { item ->
+                    val edge = choices[key(ei, pi, item.index)] ?: 0
+                    if (!item.isVideo || edge == 0) item else item.copy(videoVariants = item.videoVariants.filter { variant ->
+                        (if (variant.width > 0 && variant.height > 0) minOf(variant.width, variant.height)
+                            else maxOf(variant.width, variant.height)) == edge
+                    })
+                }
+                if (items.isEmpty()) null else {
+                    val identity = post.mediaId?.let { "id:$it" } ?: post.shortcode?.let { "code:$it" } ?: "source:$ei:$pi"
+                    val expected = if (selected.isEmpty()) maxOf(post.sourceItemCount, items.size) else items.size
+                    identity to post.copy(items = items, sourceItemCount = expected)
+                }
+            } }
+            return resolved.groupBy({ it.first }, { it.second }).values.map { aliases ->
+                    if (aliases.size == 1) aliases.single()
+                    else {
+                        val first = aliases.first()
+                        val items = aliases.flatMap { it.items }.distinctBy { it.mediaId ?: "index:${it.index}" }
+                        val expected = if (selected.isEmpty()) maxOf(items.size, aliases.maxOf { it.sourceItemCount }) else items.size
+                        first.copy(items = items, sourceItemCount = expected)
+                    }
+                }
+        }
         fun factory(container: AppContainer) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = BatchViewModel(container) as T

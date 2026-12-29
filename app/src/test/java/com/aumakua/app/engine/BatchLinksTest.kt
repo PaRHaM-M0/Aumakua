@@ -75,6 +75,18 @@ https://www.instagram.com/reel/TWO/""")
         assertEquals("", BatchLinks.numbered(emptyList()))
     }
 
+    @Test fun `Persian and English text is discarded and alternate routes deduplicate by post ID`() {
+        val input = BatchLinks.parse("""چند لینک از دوستانم:
+https://www.instagram.com/reel/SharedCode/?utm_source=share
+duplicate in another format https://instagram.com/p/SharedCode/?img_index=2
+unsupported https://unknown.example/SharedCode
+فقط متن، بدون لینک قابل پردازش""")
+        assertEquals(listOf("https://www.instagram.com/reel/SharedCode"), input.urls)
+        assertEquals(1, input.duplicates)
+        assertEquals(listOf("https://unknown.example/SharedCode"), input.invalid)
+        assertEquals(input.urls, BatchLinks.parse(BatchLinks.numbered(input.urls)).urls)
+    }
+
     @Test fun `plain prose is ignored and unsupported links do not discard valid links`() {
         val proseOnly = BatchLinks.parse("random words, titles, and notes")
         assertTrue(proseOnly.urls.isEmpty())

@@ -21,6 +21,46 @@ import java.util.zip.ZipInputStream
 /** Real Room + MediaStore ZIP publication; offline staged/provider fixtures, not live access proof. */
 @RunWith(AndroidJUnit4::class)
 class GroupedZipPublicationTest {
+    @Test fun separateBatchMediaFilePublishesUnderOwnerAndCanonicalPageId() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        val dao = container.db.downloadDao()
+        val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.GREEN) }
+        val bytes = java.io.ByteArrayOutputStream().also {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            bitmap.recycle()
+        }.toByteArray()
+        val pageId = "BatchPageId42"
+        val post = ThumbnailMedia.from(ExternalMedia("batch_page_media", "Fixture", "batch_owner",
+            "https://invalid.example/page.png", emptyList(), false), "https://www.instagram.com/p/$pageId/")!!
+            .copy(mediaId = "batch_page_media", shortcode = pageId, ownerUsername = "batch_owner")
+        val id = dao.insert(DownloadTaskEntity(title = "Separate batch file", source = post.permalink, kind = "SINGLE",
+            state = "QUEUED", progress = 0, totalItems = 1, doneItems = 0, errorKey = null, errorDetail = null,
+            outputPath = null, createdAt = System.currentTimeMillis(), finishedAt = null, payload = null, mode = "FILES"))
+        val staging = File(context.filesDir, "transfer_staging/$id/instagram").apply { mkdirs() }
+        val staged = File(staging, "0_0.png").apply { writeBytes(bytes) }
+        File(staged.path + ".complete").writeText(bytes.size.toString())
+        var output: Uri? = null
+        try {
+            val worker = TestListenableWorkerBuilder<DownloadWorker>(context).build()
+            InstagramTransfer.run(worker, container, id, listOf(post), DownloadWorker.MODE_FILES,
+                SettingsRepository.Quality.HIGHEST, { true })
+            val task = dao.getById(id)!!
+            assertEquals("DONE", task.state)
+            output = Uri.parse(requireNotNull(task.outputPath))
+            context.contentResolver.query(output!!, arrayOf(android.provider.MediaStore.Downloads.RELATIVE_PATH), null, null, null)!!.use {
+                assertTrue(it.moveToFirst())
+                assertEquals("Download/Aumakua/batch_owner/$pageId/", it.getString(0))
+            }
+            context.contentResolver.openInputStream(output!!)!!.use { saved -> assertArrayEquals(bytes, saved.readBytes()) }
+        } finally {
+            output?.let(container.downloader::discard)
+            container.db.archiveDao().deleteById("batch_page_media")
+            dao.getById(id)?.let { dao.delete(it) }
+            staging.parentFile?.deleteRecursively()
+        }
+    }
+
     @Test fun mixedOwnersAndProvidersPublishOneZipWithNoRepeatedMediaBytes() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val container = (context.applicationContext as AumakuaApp).container
@@ -74,6 +114,14 @@ class GroupedZipPublicationTest {
             assertEquals("Duplicate image bytes must appear once", 2, entries.keys.count { it.endsWith(".png") })
             val manifest = JSONObject(entries.values.zip(entries.keys).first { it.second.endsWith("manifest.json") }.first.toString(Charsets.UTF_8))
             assertEquals(3, manifest.getJSONArray("posts").length())
+            val manifestPosts = manifest.getJSONArray("posts")
+            assertEquals("owner_a/zip_fixture_a/1.png", manifestPosts.getJSONObject(0).getJSONArray("files").getString(0))
+            assertEquals("owner_b/zip_fixture_b/2.png", manifestPosts.getJSONObject(1).getJSONArray("files").getString(0))
+            // The external fixture intentionally has identical bytes to page A; its
+            // manifest must point to the one canonical stored copy, not duplicate it.
+            assertEquals("owner_a/zip_fixture_a/1.png", manifestPosts.getJSONObject(2).getJSONArray("files").getString(0))
+            assertTrue(entries.keys.any { it.endsWith("/owner_a/zip_fixture_a/1.png") })
+            assertTrue(entries.keys.any { it.endsWith("/owner_b/zip_fixture_b/2.png") })
             val archived = (posts.map { it.mediaId!! } + "PINTEREST:${external.id}").map {
                 requireNotNull(container.db.archiveDao().getById(it))
             }

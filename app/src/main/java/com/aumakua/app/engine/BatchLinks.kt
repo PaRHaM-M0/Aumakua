@@ -15,7 +15,8 @@ object BatchLinks {
     }.joinToString("\n")
 
     fun parse(text: String): Input {
-        val urls = linkedSetOf<String>(); val invalid = mutableListOf<String>(); var duplicates = 0
+        val urls = linkedSetOf<String>(); val identities = mutableSetOf<String>()
+        val invalid = mutableListOf<String>(); var duplicates = 0
         // Prose is not a link candidate. In particular, random text must not be
         // reported as an invalid URL or block valid links found elsewhere in the input.
         val candidates = links.findAll(separateLinks(text))
@@ -26,8 +27,17 @@ object BatchLinks {
             val uri = runCatching { java.net.URI(input) }.getOrNull()
             val authorityValid = !starts.containsMatchIn(input) || (uri != null && uri.userInfo == null && uri.port == -1)
             val url = if (authorityValid) LinkParser.inputUrl(input) else null
-            if (url == null || LinkParser.parse(url) is LinkParser.Parsed.Invalid && ServiceLinks.parse(url) == null) invalid.add(input)
-            else if (!urls.add(url)) duplicates++
+            if (url == null || LinkParser.parse(url) is LinkParser.Parsed.Invalid && ServiceLinks.parse(url) == null) {
+                invalid.add(input)
+            } else {
+                // Distinct Instagram routes can resolve to the same canonical post ID.
+                // The first valid URL remains the source used for scanning.
+                val identity = when (val parsed = LinkParser.parse(url)) {
+                    is LinkParser.Parsed.Post -> "instagram-post:${parsed.code}"
+                    else -> ServiceLinks.parse(url)?.let { "${it.service}:${it.url}" } ?: url
+                }
+                if (!identities.add(identity)) duplicates++ else urls.add(url)
+            }
         }
         return Input(urls.toList(), invalid, duplicates)
     }

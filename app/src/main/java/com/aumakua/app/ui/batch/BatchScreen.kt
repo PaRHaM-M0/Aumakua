@@ -137,6 +137,11 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text("${state.scanned} / ${state.total}")
                         TextButton(onClick = vm::stop) { Text(stringResource(R.string.batch_stop_scan)) }
+                    } else if (state.entries.isNotEmpty()) {
+                        val failures = state.entries.count { it.error != null }
+                        Text(stringResource(R.string.batch_scan_result, state.entries.size - failures, failures),
+                            modifier = Modifier.testTag("batch-scan-summary"),
+                            color = if (failures == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
                     }
                     if (!state.busy && state.scanned < state.total) Text(stringResource(R.string.batch_scan_partial, state.scanned, state.total))
                     if (allKeys.isNotEmpty()) {
