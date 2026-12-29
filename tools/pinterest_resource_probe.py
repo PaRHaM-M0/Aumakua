@@ -423,14 +423,12 @@ def main():
                 result.update(result='stopped', stopped_at='rate-limited-no-retry')
                 print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
                 return
-            if not any(row.get('result') == 'board-metadata-returned'
-                       for compare in comparisons for row in compare['requests']):
-                result['owner_board_listing'] = boards_resource(
-                    primary['username'], primary['slug'], primary['app_version'])
-                if result['owner_board_listing'].get('stopped') == 'rate-limited-no-retry':
-                    result.update(result='stopped', stopped_at='rate-limited-no-retry')
-                    print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
-                    return
+            result['owner_board_listing'] = boards_resource(
+                primary['username'], primary['slug'], primary['app_version'])
+            if result['owner_board_listing'].get('stopped') == 'rate-limited-no-retry':
+                result.update(result='stopped', stopped_at='rate-limited-no-retry')
+                print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
+                return
             result['result'] = 'request-contracts-compared'
         except ValueError as exc:
             code = str(exc) if str(exc) in {'redirect-host-rejected'} else 'value-error'
