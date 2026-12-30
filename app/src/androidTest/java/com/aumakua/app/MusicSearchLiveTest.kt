@@ -215,6 +215,23 @@ class MusicSearchLiveTest {
         } finally { file.delete() }
     }
 
+    @Test fun realYouTubeMusicLinkReturnsMetadataFromPublicOEmbed() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val result = MusicSearch.search(context, "https://music.youtube.com/watch?v=dQw4w9WgXcQ")
+            .single { it.service == MusicSearch.Service.YOUTUBE_MUSIC }
+        assertNull("YouTube Music oEmbed metadata unavailable", result.issue)
+        val track = result.tracks.single()
+        assertEquals(MusicSearch.Service.YOUTUBE_MUSIC, track.service)
+        assertTrue("YouTube Music title missing", track.title.isNotBlank())
+        assertTrue("YouTube Music channel/creator missing", track.artist.isNotBlank())
+        assertEquals("https://music.youtube.com/watch?v=dQw4w9WgXcQ", track.url)
+        if (track.cover != null) assertTrue("Untrusted YouTube thumbnail host", track.cover.startsWith("https://i.ytimg.com/"))
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+            putString("stream", "YouTube Music metadata validated: title=true creator=true thumbnail=${track.cover != null}; source=youtube.com/oembed; media_url=false")
+        })
+    }
+
     @Test fun realSearchReturnsSoundCloudAndDeezerTracksWithoutCallingPreviewFullAudio() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
             InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
