@@ -170,9 +170,19 @@ fun FavoritesScreen(container: AppContainer, onBack: () -> Unit, onProfile: (Str
         actions = {
             Box {
                 IconButton({ sortOpen = true }, Modifier.testTag("favorites-sort")) { Icon(Icons.Default.Sort, stringResource(R.string.sort_title)) }
-                DropdownMenu(sortOpen, { sortOpen = false }) {
+                DropdownMenu(sortOpen, { sortOpen = false }, modifier = Modifier.testTag("favorites-sort-menu")) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.favorites_edit)) },
+                        onClick = { sortOpen = false; manager = true },
+                        modifier = Modifier.testTag("favorites-sort-edit"),
+                    )
+                    HorizontalDivider()
                     FavoritesRepository.Sort.entries.forEachIndexed { index, value ->
-                        DropdownMenuItem(text = { Text(stringResource(sortLabels[index])) }, onClick = { sort = value; container.settings.favoritesSort = value; sortOpen = false })
+                        DropdownMenuItem(
+                            text = { Text(stringResource(sortLabels[index])) },
+                            onClick = { sort = value; container.settings.favoritesSort = value; sortOpen = false },
+                            modifier = Modifier.testTag("favorites-sort-$value"),
+                        )
                     }
                 }
             }
@@ -197,7 +207,7 @@ fun FavoritesScreen(container: AppContainer, onBack: () -> Unit, onProfile: (Str
                                 if (selectedProfiles.isNotEmpty()) selectedProfiles = if (selected) selectedProfiles - key else selectedProfiles + key
                                 else onProfile(profile.username)
                             }, onLongClick = { selectedProfiles = selectedProfiles + key }),
-                            shape = RoundedCornerShape(16.dp)) {
+                            shape = RoundedCornerShape(4.dp)) {
                             Column(Modifier.fillMaxWidth().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Box {

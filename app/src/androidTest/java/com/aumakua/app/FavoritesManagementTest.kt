@@ -66,6 +66,32 @@ class FavoritesManagementTest {
         } finally { repo.restore(previous) }
     }
 
+    @Test fun favoritesMenuStartsWithEditThenKeepsSortChoicesAndOpensCategoryManager() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repo = (context.applicationContext as AumakuaApp).container.favorites
+        val previous = repo.state.value
+        try {
+            repo.restore(fixture())
+            openFavorites(repo).use {
+                compose.onNodeWithTag("favorites-sort").performClick()
+                compose.onNodeWithTag("favorites-sort-edit").assertIsDisplayed()
+                compose.onNodeWithTag("favorites-sort-NEWEST").assertIsDisplayed()
+                val editBounds = compose.onNodeWithTag("favorites-sort-edit").fetchSemanticsNode().boundsInRoot
+                val sortBounds = compose.onNodeWithTag("favorites-sort-NEWEST").fetchSemanticsNode().boundsInRoot
+                assertTrue("Edit must appear before the sort choices", editBounds.bottom <= sortBounds.top)
+
+                compose.onNodeWithTag("favorites-sort-edit").performClick()
+                compose.onNodeWithTag("favorite-categories-dialog").assertExists()
+                compose.onNodeWithTag("categories-edit-mode").assertExists()
+                compose.onNodeWithTag("categories-close").performClick()
+                compose.onNodeWithTag("favorite-categories-dialog").assertDoesNotExist()
+
+                compose.onNodeWithTag("favorites-sort").performClick()
+                compose.onNodeWithTag("favorites-sort-FOLLOWERS").assertIsDisplayed()
+            }
+        } finally { repo.restore(previous) }
+    }
+
     @Test fun longPressSelectMoveNoThenYesAndDeleteCancelPreserveMemberships() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val repo = (context.applicationContext as AumakuaApp).container.favorites

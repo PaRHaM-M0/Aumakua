@@ -402,6 +402,7 @@
     <string name="favorites_empty">No favorite profiles yet.</string>
     <string name="favorite_add">Add to favorites</string>
     <string name="favorite_remove">Remove from favorites</string>
+    <string name="favorites_edit">Edit</string>
 
     <string name="categories_title">Categories</string>
     <string name="category_manage">Manage categories</string>

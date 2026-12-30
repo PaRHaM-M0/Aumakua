@@ -402,6 +402,7 @@
     <string name="favorites_empty">هنوز پروفایلی ذخیره نشده است.</string>
     <string name="favorite_add">افزودن به علاقه‌مندی‌ها</string>
     <string name="favorite_remove">حذف از علاقه‌مندی‌ها</string>
+    <string name="favorites_edit">ویرایش</string>
 
     <string name="categories_title">دسته‌بندی‌ها</string>
     <string name="category_manage">مدیریت دسته‌بندی‌ها</string>

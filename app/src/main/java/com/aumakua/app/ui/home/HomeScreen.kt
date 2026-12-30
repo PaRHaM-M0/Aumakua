@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -224,16 +225,7 @@ fun HomeScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.batch_title))
             }
-            Surface(shape = androidx.compose.foundation.shape.CircleShape,
-                color = if (musicMode) androidx.compose.ui.graphics.Color(0xFFFF7800) else
-                    if (MaterialTheme.colorScheme.background.luminance() < .5f) androidx.compose.ui.graphics.Color.Black
-                    else androidx.compose.ui.graphics.Color.White,
-                border = androidx.compose.foundation.BorderStroke(.7.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                IconButton(onClick = { musicMode = !musicMode }, modifier = Modifier.width(48.dp).height(48.dp).testTag("home-music")) {
-                    Icon(androidx.compose.material.icons.Icons.Outlined.MusicNote, stringResource(R.string.music_mode),
-                        tint = if (musicMode) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.onSurface)
-                }
-            }
+            HomeMusicModeButton(musicMode, onToggle = { musicMode = !musicMode })
         }
         Text(stringResource(R.string.home_library), style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
@@ -253,6 +245,23 @@ fun HomeScreen(
                 ShortcutCard(stringResource(R.string.shortcut_archive),
                     { Icon(Icons.Default.Archive, null, tint = MaterialTheme.colorScheme.primary) }, onOpenArchive)
             }
+        }
+    }
+}
+
+@Composable
+internal fun HomeMusicModeButton(musicMode: Boolean, onToggle: () -> Unit) {
+    Surface(
+        modifier = Modifier.size(48.dp).testTag("home-music-surface"),
+        shape = androidx.compose.foundation.shape.CircleShape,
+        color = if (musicMode) androidx.compose.ui.graphics.Color(0xFFFF7800) else
+            if (MaterialTheme.colorScheme.background.luminance() < .5f) androidx.compose.ui.graphics.Color.Black
+            else androidx.compose.ui.graphics.Color.White,
+        border = androidx.compose.foundation.BorderStroke(.7.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        IconButton(onClick = onToggle, modifier = Modifier.fillMaxSize().testTag("home-music")) {
+            Icon(androidx.compose.material.icons.Icons.Outlined.MusicNote, stringResource(R.string.music_mode),
+                tint = if (musicMode) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.onSurface)
         }
     }
 }
