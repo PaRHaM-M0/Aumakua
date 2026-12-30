@@ -86,6 +86,7 @@ class SettingsRedesignTest {
                     hiddenBounds,
                     "Hidden Profiles belongs inside the Privacy subsection",
                 )
+                compose.onNodeWithTag("settings-about-identity").performScrollTo()
                 saveSettingsScreenshot("settings-fa-about-${Build.VERSION.SDK_INT}-LIGHT")
 
                 // The GPL identity opens the license dialog without a separate license control.
