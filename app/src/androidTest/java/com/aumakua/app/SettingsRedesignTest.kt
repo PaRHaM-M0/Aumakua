@@ -104,6 +104,9 @@ class SettingsRedesignTest {
                 compose.onNodeWithTag("legal-notices-dialog").assertDoesNotExist()
                 compose.onNodeWithTag("settings-about-identity").performScrollTo()
                 compose.onNodeWithTag("settings-about-identity").performClick()
+                compose.waitUntil(5_000) {
+                    compose.onAllNodesWithTag("legal-notices-dialog").fetchSemanticsNodes().isNotEmpty()
+                }
                 compose.onNodeWithTag("legal-notices-dialog").assertExists()
             }
         } finally {
