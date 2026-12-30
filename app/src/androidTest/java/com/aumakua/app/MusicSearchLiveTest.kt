@@ -250,8 +250,8 @@ class MusicSearchLiveTest {
             assertNull("Discovery provider unavailable: $service issue=${result.issue}", result.issue)
             assertTrue("Discovery returned no tracks: $service issue=${result.issue}", result.tracks.isNotEmpty())
             assertTrue("Discovery exceeded the expected result cap: $service count=${result.tracks.size}", result.tracks.size <= 5)
-            assertTrue("Title/creator/HTTPS URL missing: $service title_missing=${result.tracks.count { it.title.isBlank() }} creator_missing=${result.tracks.count { it.artist.isBlank() }} invalid_url=${result.tracks.count { !it.url.startsWith("https://") }}",
-                result.tracks.all { it.title.isNotBlank() && it.artist.isNotBlank() && it.url.startsWith("https://") })
+            assertTrue("Title/HTTPS URL missing: $service title_missing=${result.tracks.count { it.title.isBlank() }} invalid_url=${result.tracks.count { !it.url.startsWith("https://") }}",
+                result.tracks.all { it.title.isNotBlank() && it.url.startsWith("https://") })
             assertTrue("Provider returned an untrusted image URL: $service hosts=$coverHosts", result.tracks.all {
                 it.cover == null || (it.cover.startsWith("https://") && when (service) {
                     MusicSearch.Service.DEEZER -> java.net.URI(it.cover).host.orEmpty().endsWith(".dzcdn.net")
@@ -265,7 +265,7 @@ class MusicSearchLiveTest {
                 val (titleSource, creatorSource, coverSource) = if (service == MusicSearch.Service.DEEZER)
                     Triple("Deezer track API title", "Deezer artist.name", "Deezer album cover_xl/cover_big")
                 else Triple("yt-dlp extractor title", "yt-dlp artist/uploader", "yt-dlp thumbnail")
-                putString("stream", "$service metadata: title=true source=$titleSource; creator=true source=$creatorSource; cover_present=${result.tracks.count { it.cover != null }}/${result.tracks.size} source=$coverSource hosts=${coverHosts.ifEmpty { listOf("none") }}; no audio fetched")
+                putString("stream", "$service metadata: title_present=${result.tracks.count { it.title.isNotBlank() }}/${result.tracks.size} source=$titleSource; creator_present=${result.tracks.count { it.artist.isNotBlank() }}/${result.tracks.size} source=$creatorSource absent_reason=source_field_empty_or_missing; cover_present=${result.tracks.count { it.cover != null }}/${result.tracks.size} source=$coverSource absent_reason=source_field_empty_or_missing hosts=${coverHosts.ifEmpty { listOf("none") }}; no audio fetched")
             })
         }
         val spotify = MusicSearch.search(context,

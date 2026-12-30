@@ -10,6 +10,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
+private fun instagramGuestRefusal(error: com.aumakua.app.core.AppError): String? = when (error) {
+    com.aumakua.app.core.AppError.RateLimited -> "upstream-rate-limit"
+    is com.aumakua.app.core.AppError.ExternalAccessBlocked -> when (error.stage) {
+        "public-feed-http-401", "guest-bootstrap-endpoint-cooldown" -> error.stage
+        else -> null
+    }
+    else -> null
+}
+
 /** Live guest gate: real app API, posts and transferred/decoded covers when available.
  * A rate limit is explicitly reported as unavailable, never empty-list or download success.
  * This proves access only for these public samples, never signed-in account access.
@@ -19,9 +28,10 @@ class PublicProfilePostsLiveTest {
     @Test fun appleSearchReturnsAnActualAccount() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveProfilePosts") == "true")
         val users = try { PublicInstagramClient().searchUsers("apple") }
-        catch (_: com.aumakua.app.core.AppError.RateLimited) {
+        catch (e: com.aumakua.app.core.AppError) {
+            val reason = instagramGuestRefusal(e) ?: throw e
             InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-                putString("stream", "Instagram guest search unavailable: reason=upstream-rate-limit; no account/post result claimed")
+                putString("stream", "Instagram guest search unavailable: reason=$reason; no account/post result claimed")
             })
             return
         }
@@ -71,9 +81,10 @@ class PublicProfilePostsLiveTest {
             Thread.sleep(3000)
             profilesCompleted++
         }
-        } catch (_: com.aumakua.app.core.AppError.RateLimited) {
+        } catch (e: com.aumakua.app.core.AppError) {
+            val reason = instagramGuestRefusal(e) ?: throw e
             InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-                putString("stream", "Instagram guest posts/covers unavailable: reason=upstream-rate-limit; completed_profiles=$profilesCompleted; decoded_covers=$decoded; feed_not_claimed_complete")
+                putString("stream", "Instagram guest posts/covers unavailable: reason=$reason; completed_profiles=$profilesCompleted; decoded_covers=$decoded; feed_not_claimed_complete")
             })
             return
         }

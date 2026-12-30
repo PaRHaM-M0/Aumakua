@@ -10,6 +10,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
+private fun reelsGuestRefusal(error: com.aumakua.app.core.AppError): String? = when (error) {
+    com.aumakua.app.core.AppError.RateLimited -> "upstream-rate-limit"
+    is com.aumakua.app.core.AppError.ExternalAccessBlocked -> when (error.stage) {
+        "public-feed-http-401", "guest-bootstrap-endpoint-cooldown" -> error.stage
+        else -> null
+    }
+    else -> null
+}
+
 /** Real, anonymous Reels connection check; does not substitute a filtered Posts page. */
 @RunWith(AndroidJUnit4::class)
 class PublicReelsLiveTest {
@@ -42,8 +51,9 @@ class PublicReelsLiveTest {
                         bitmap.recycle()
                     }
                     if (decoded) break
-                } catch (e: com.aumakua.app.core.AppError.RateLimited) { throw e }
-                catch (_: com.aumakua.app.core.AppError) { }
+                } catch (e: com.aumakua.app.core.AppError) {
+                    if (reelsGuestRefusal(e) != null) throw e
+                }
                 catch (_: java.io.IOException) { }
                 finally { file.delete() }
             }
@@ -52,9 +62,10 @@ class PublicReelsLiveTest {
                 putString("stream", "Instagram public Reels: reels=${page.posts.size} cover_transferred_decoded=true")
             })
         } finally { file.delete() }
-        } catch (_: com.aumakua.app.core.AppError.RateLimited) {
+        } catch (e: com.aumakua.app.core.AppError) {
+            val reason = reelsGuestRefusal(e) ?: throw e
             InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-                putString("stream", "Instagram public Reels unavailable: reason=upstream-rate-limit; no Reel/cover success claimed")
+                putString("stream", "Instagram public Reels unavailable: reason=$reason; no Reel/cover success claimed")
             })
             return
         }

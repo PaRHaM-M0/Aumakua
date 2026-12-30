@@ -110,13 +110,13 @@ if os.environ.get('LIVE_LOGIN_FORM') == 'true':
 if os.environ.get('LIVE_PROFILE_POSTS') == 'true':
     require_pass('com.aumakua.app.PublicProfilePostsLiveTest',
         'realPublicProfilesReturnPostsAndEverySampledCoverDecodes', 'Live profile posts and covers',
-        'Either all public-profile samples/covers transferred and decoded, or an explicit upstream rate-limit was retained as unavailable; see test stream outcome, and do not infer completed downloads from a refusal')
+        'Either all public-profile samples/covers transferred and decoded, or an exact upstream rate-limit/401/bootstrap-cooldown refusal was retained as unavailable; see test stream outcome, and do not infer completed downloads from a refusal')
     require_pass('com.aumakua.app.PublicProfilePostsLiveTest',
         'appleSearchReturnsAnActualAccount', 'Live Apple search',
-        'Either guest search found the actual apple account, or an explicit upstream rate-limit was retained as unavailable; see test stream outcome')
+        'Either guest search found the actual apple account, or an exact upstream rate-limit/401/bootstrap-cooldown refusal was retained as unavailable; see test stream outcome')
     require_pass('com.aumakua.app.PublicReelsLiveTest',
         'publicReelsUseIndependentConnectionAndReturnDecodableCover', 'Live independent public Reels',
-        'Either independent public Reels returned a transferred/decoded cover, or an explicit upstream rate-limit was retained as unavailable; see test stream outcome')
+        'Either independent public Reels returned a transferred/decoded cover, or an exact upstream rate-limit/401/bootstrap-cooldown refusal was retained as unavailable; see test stream outcome')
 if os.environ.get('LIVE_REPORTED') == 'true':
     require_pass('com.aumakua.app.PublicCollectionsUiLiveTest',
         'newlyReportedNazaninListsExactStoryAndSharedHighlightAndTransfersImage', 'Reported Nazanin Android acceptance',
