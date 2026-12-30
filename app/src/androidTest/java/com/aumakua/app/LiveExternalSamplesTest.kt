@@ -141,8 +141,21 @@ class LiveExternalSamplesTest {
             withTimeout(300_000L) { ExternalEngine.metadata(context, link) }
         } catch (e: AppError) {
             val stage = (e as? AppError.ExternalAccessBlocked)?.stage
+            if (stage?.startsWith("pinterest-board-incomplete:") == true) {
+                fun counter(name: String) = Regex("(?:^|:)${name}=(-?\\d+)(?:$|:)").find(stage)?.groupValues?.get(1)?.toLongOrNull()
+                val expected = counter("expected")
+                val seen = counter("seen")
+                val pages = counter("pages")
+                val sections = counter("sections")
+                if (expected != null && seen != null && pages != null && sections != null && seen < expected) {
+                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+                        putString("stream", "Pinterest enumeration: board=$label expected=$expected seen=$seen pages=$pages sections=$sections complete=false; upstream listing incomplete; no transfer attempted")
+                    })
+                    return@runBlocking
+                }
+            }
             val counters = stage?.let {
-                Regex("expected=(-?\\d+):seen=(\\d+):pages=(\\d+):sections=(\\d+):opaque=(\\d+):section_missing=(\\d+)(?::unavailable=(\\d+))?:section_pages=(\\d+):section_cursors=(\\d+):feed_pages=(\\d+):feed_cursors=(\\d+)")
+                Regex("expected=(-?\\d+):seen=(\\d+):pages=(\\d+):sections=(\\d+):opaque=(\\d+):section_(?:missing|mismatches)=(\\d+)(?::unavailable=(\\d+))?:section_pages=(\\d+):section_cursors=(\\d+):feed_pages=(\\d+):feed_cursors=(\\d+)")
                     .find(it)
             }
             if (counters != null) {

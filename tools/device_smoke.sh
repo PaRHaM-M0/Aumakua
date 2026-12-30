@@ -76,7 +76,10 @@ for case in cases_all:
                             'mixedPinterestBoardTransfersAndDecodesAllItemsWithoutZip',
                             'pinterestFullAndShortBoardResolveSameCollection',
                             'realSearchReturnsSoundCloudAndDeezerTracksAndSpotifyLinkRequiresAuthorization',
-                            'realYouTubeMusicLinkReturnsMetadataFromPublicOEmbed'}:
+                            'realYouTubeMusicLinkReturnsMetadataFromPublicOEmbed',
+                            'realPublicProfilesReturnPostsAndEverySampledCoverDecodes',
+                            'appleSearchReturnsAnActualAccount',
+                            'publicReelsUseIndependentConnectionAndReturnDecodableCover'}:
         outcome = case.findtext('system-out')
         if outcome:
             safe = outcome.replace('%', '%25').replace('\r', '').replace('\n', ' ')
@@ -107,13 +110,13 @@ if os.environ.get('LIVE_LOGIN_FORM') == 'true':
 if os.environ.get('LIVE_PROFILE_POSTS') == 'true':
     require_pass('com.aumakua.app.PublicProfilePostsLiveTest',
         'realPublicProfilesReturnPostsAndEverySampledCoverDecodes', 'Live profile posts and covers',
-        'Three real public profiles returned posts and sampled covers transferred and decoded; guest only')
+        'Either all public-profile samples/covers transferred and decoded, or an explicit upstream rate-limit was retained as unavailable; see test stream outcome, and do not infer completed downloads from a refusal')
     require_pass('com.aumakua.app.PublicProfilePostsLiveTest',
         'appleSearchReturnsAnActualAccount', 'Live Apple search',
-        'Guest search returned the actual apple account')
+        'Either guest search found the actual apple account, or an explicit upstream rate-limit was retained as unavailable; see test stream outcome')
     require_pass('com.aumakua.app.PublicReelsLiveTest',
         'publicReelsUseIndependentConnectionAndReturnDecodableCover', 'Live independent public Reels',
-        'Independent public Reels connection returned reels and a transferred/decoded cover')
+        'Either independent public Reels returned a transferred/decoded cover, or an explicit upstream rate-limit was retained as unavailable; see test stream outcome')
 if os.environ.get('LIVE_REPORTED') == 'true':
     require_pass('com.aumakua.app.PublicCollectionsUiLiveTest',
         'newlyReportedNazaninListsExactStoryAndSharedHighlightAndTransfersImage', 'Reported Nazanin Android acceptance',

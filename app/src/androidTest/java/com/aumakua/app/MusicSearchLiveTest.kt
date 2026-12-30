@@ -229,7 +229,7 @@ class MusicSearchLiveTest {
         assertEquals("https://music.youtube.com/watch?v=dQw4w9WgXcQ", track.url)
         if (track.cover != null) assertTrue("Untrusted YouTube thumbnail host", track.cover.startsWith("https://i.ytimg.com/"))
         InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-            putString("stream", "YouTube Music metadata validated: title=true creator=true thumbnail=${track.cover != null}; source=youtube.com/oembed; media_url=false")
+            putString("stream", "YouTube Music metadata: title=true source=youtube.com/oembed title; creator=true source=youtube.com/oembed author_name; thumbnail=${if (track.cover != null) "present" else "not-provided"} source=youtube.com/oembed thumbnail_url; audio/media URL not fetched")
         })
     }
 
@@ -241,11 +241,18 @@ class MusicSearchLiveTest {
         val results = MusicSearch.search(context, "Daft Punk")
         for (service in listOf(MusicSearch.Service.SOUNDCLOUD, MusicSearch.Service.DEEZER)) {
             val result = results.single { it.service == service }
-            assertNull("Discovery provider unavailable: $service", result.issue)
-            assertTrue("Discovery returned no tracks: $service", result.tracks.isNotEmpty())
-            assertTrue(result.tracks.size <= 5)
-            assertTrue(result.tracks.all { it.title.isNotBlank() && it.artist.isNotBlank() && it.url.startsWith("https://") })
-            assertTrue("Provider returned an untrusted image URL: $service", result.tracks.all {
+            val coverHosts = result.tracks.mapNotNull { track -> track.cover?.let { cover ->
+                runCatching { java.net.URI(cover).host }.getOrNull() ?: "invalid-url"
+            } }.distinct()
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                putString("stream", "$service metadata observed: issue=${result.issue ?: "none"}; tracks=${result.tracks.size}; title_missing=${result.tracks.count { it.title.isBlank() }}; creator_missing=${result.tracks.count { it.artist.isBlank() }}; cover_present=${result.tracks.count { it.cover != null }}; cover_hosts=${coverHosts.ifEmpty { listOf("none") }}; no audio fetched")
+            })
+            assertNull("Discovery provider unavailable: $service issue=${result.issue}", result.issue)
+            assertTrue("Discovery returned no tracks: $service issue=${result.issue}", result.tracks.isNotEmpty())
+            assertTrue("Discovery exceeded the expected result cap: $service count=${result.tracks.size}", result.tracks.size <= 5)
+            assertTrue("Title/creator/HTTPS URL missing: $service title_missing=${result.tracks.count { it.title.isBlank() }} creator_missing=${result.tracks.count { it.artist.isBlank() }} invalid_url=${result.tracks.count { !it.url.startsWith("https://") }}",
+                result.tracks.all { it.title.isNotBlank() && it.artist.isNotBlank() && it.url.startsWith("https://") })
+            assertTrue("Provider returned an untrusted image URL: $service hosts=$coverHosts", result.tracks.all {
                 it.cover == null || (it.cover.startsWith("https://") && when (service) {
                     MusicSearch.Service.DEEZER -> java.net.URI(it.cover).host.orEmpty().endsWith(".dzcdn.net")
                     MusicSearch.Service.SOUNDCLOUD -> java.net.URI(it.cover).host.orEmpty().let { host ->
@@ -254,7 +261,6 @@ class MusicSearchLiveTest {
                     else -> false
                 })
             })
-            val coverHosts = result.tracks.mapNotNull { it.cover?.let { cover -> java.net.URI(cover).host } }.distinct()
             InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
                 val (titleSource, creatorSource, coverSource) = if (service == MusicSearch.Service.DEEZER)
                     Triple("Deezer track API title", "Deezer artist.name", "Deezer album cover_xl/cover_big")

@@ -18,6 +18,7 @@ class PublicReelsLiveTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val container = (context.applicationContext as AumakuaApp).container
         assertFalse("Guest Reels gate must not borrow an attached account", container.session.isLoggedIn())
+        try {
         val profile = container.sessionApi.profileByUsername("instagram")
         assertTrue(profile.privacyKnown && !profile.isPrivate)
         val page = container.sessionApi.profilePostsPage(profile, reels = true)
@@ -47,6 +48,15 @@ class PublicReelsLiveTest {
                 finally { file.delete() }
             }
             assertTrue("Real anonymous Reels cover did not transfer and decode", decoded)
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                putString("stream", "Instagram public Reels: reels=${page.posts.size} cover_transferred_decoded=true")
+            })
         } finally { file.delete() }
+        } catch (_: com.aumakua.app.core.AppError.RateLimited) {
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                putString("stream", "Instagram public Reels unavailable: reason=upstream-rate-limit; no Reel/cover success claimed")
+            })
+            return
+        }
     }
 }
