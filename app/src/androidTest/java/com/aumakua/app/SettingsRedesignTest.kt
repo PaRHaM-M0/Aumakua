@@ -84,11 +84,12 @@ class SettingsRedesignTest {
             }
 
             compose.waitForIdle()
-            saveSettingsScreenshot("settings-fa-quality-${android.os.Build.VERSION.SDK_INT}-LIGHT")
             val row = compose.onNodeWithTag("settings-quality-row").fetchSemanticsNode().boundsInRoot
             val dropdown = compose.onNodeWithTag("settings-quality-dropdown").fetchSemanticsNode().boundsInRoot
             assertTrue("Quality row must be laid out", row.width > 0f && row.height > 0f)
             assertBoundsContain(row, dropdown, "Quality selector must stay inside its row")
+            compose.onNodeWithTag("settings-quality-dropdown").assertIsDisplayed()
+            saveSettingsScreenshot("settings-fa-quality-${android.os.Build.VERSION.SDK_INT}-LIGHT")
             compose.onNodeWithTag("settings-quality-dropdown").performClick()
             compose.onNodeWithTag("choice-MAX_720").performClick()
             assertTrue(container.settings.defaultQuality == com.aumakua.app.core.SettingsRepository.Quality.MAX_720)
@@ -129,6 +130,14 @@ class SettingsRedesignTest {
     private fun saveSettingsScreenshot(name: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
+        instrumentation.waitForIdleSync()
+        repeat(2) {
+            val frame = java.util.concurrent.CountDownLatch(1)
+            instrumentation.runOnMainSync {
+                android.view.Choreographer.getInstance().postFrameCallback { frame.countDown() }
+            }
+            check(frame.await(10, java.util.concurrent.TimeUnit.SECONDS)) { "Settings screenshot frame did not render" }
+        }
         val original = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
         val scaled = android.graphics.Bitmap.createScaledBitmap(
             original,
@@ -140,7 +149,7 @@ class SettingsRedesignTest {
         check(directory.isDirectory || directory.mkdirs())
         val image = java.io.File(directory, "$name.jpg")
         try {
-            image.outputStream().use { check(scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, it)) }
+            image.outputStream().use { check(scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 50, it)) }
             instrumentation.uiAutomation.executeShellCommand("mkdir -p /data/local/tmp/aumakua-smoke").use {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
             }
