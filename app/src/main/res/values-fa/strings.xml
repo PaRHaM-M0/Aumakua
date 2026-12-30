@@ -53,6 +53,7 @@
     <string name="preview_received">دریافت: %1$s</string>
     <string name="preview_post_id">شناسه پست: %1$s</string>
     <string name="preview_open_page">بازکردن پروفایل</string>
+    <string name="preview_username_action">نام کاربری</string>
     <string name="preview_open_post">بازکردن اینستاگرام</string>
     <string name="preview_likes">لایک: %1$s</string>
     <string name="preview_comments">کامنت: %1$s</string>
@@ -380,7 +381,7 @@
     <string name="login_access_summary">استوری و هایلایت با این نشست دریافت شوند. احتمال محدودیت حساب وجود دارد.</string>
     <string name="login_access_accept">استفاده از حساب</string>
     <string name="login_access_guest">ادامه در حالت مهمان</string>
-    <string name="download_thumbnail">دانلود تصویر بندانگشتی</string>
+    <string name="download_thumbnail">تامبنیل</string>
     <string name="preview_linked_item_unavailable">آیتم اشاره‌شده در لینک در دسترس نیست؛ سایر آیتم‌های مجموعه نمایش داده شده‌اند.</string>
     <string name="login_blank_page">بارگذاری اینستاگرام تمام شده، اما فرم ورود یا بررسی امنیتی نمایش داده نشده است. دوباره تلاش کنید یا نمایش دسکتاپ را امتحان کنید. ورود انجام نشده است.</string>
     <string name="login_desktop_page">امتحان نمایش دسکتاپ</string>

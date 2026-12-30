@@ -53,6 +53,7 @@
     <string name="preview_received">Received: %1$s</string>
     <string name="preview_post_id">Post ID: %1$s</string>
     <string name="preview_open_page">Open profile</string>
+    <string name="preview_username_action">Username</string>
     <string name="preview_open_post">Open Instagram</string>
     <string name="preview_likes">Likes: %1$s</string>
     <string name="preview_comments">Comments: %1$s</string>
@@ -380,7 +381,7 @@
     <string name="login_access_summary">Stories and highlights can use this session. Account restrictions are possible.</string>
     <string name="login_access_accept">Use account</string>
     <string name="login_access_guest">Keep guest mode</string>
-    <string name="download_thumbnail">Download thumbnail</string>
+    <string name="download_thumbnail">Thumbnail</string>
     <string name="preview_linked_item_unavailable">The linked item is unavailable; the remaining collection is shown.</string>
     <string name="login_blank_page">Instagram finished loading but did not display a sign-in form or security check. Retry, or explicitly try the desktop page. This is not a signed-in session.</string>
     <string name="login_desktop_page">Try desktop page</string>

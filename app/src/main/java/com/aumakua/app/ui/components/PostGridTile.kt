@@ -2,6 +2,8 @@ package com.aumakua.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Collections
@@ -23,7 +25,7 @@ import com.aumakua.app.engine.PostInfo
 @Composable
 fun PostGridTile(post: PostInfo, selected: Boolean, onOpen: () -> Unit, onToggle: () -> Unit, imageLoader: coil.ImageLoader? = null,
     resolveCover: (suspend (PostInfo) -> PostInfo?)? = null) {
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).testTag("profile-post-tile")
+    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp)).testTag("profile-post-tile")
         .background(MaterialTheme.colorScheme.surfaceVariant)
         .combinedClickable(onClick = onOpen, onLongClick = onToggle)) {
         var refreshed by remember(post.shortcode) { mutableStateOf<PostInfo?>(null) }

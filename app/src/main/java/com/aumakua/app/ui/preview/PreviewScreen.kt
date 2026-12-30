@@ -9,6 +9,7 @@ import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -59,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +69,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.draw.clip
@@ -525,22 +529,26 @@ internal fun DetailsContent(
         )
         post.mediaId?.let { DetailRow(stringResource(R.string.preview_post_id, it)) }
 
-        androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().testTag("details-action-container"),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (post.ownerUsername.isNotBlank()) OutlinedButton(onClick = { onOpenProfile(post.ownerUsername) },
-                modifier = Modifier.heightIn(min = 32.dp).testTag("details-account-action"),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
-                Text("@${post.ownerUsername}", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelSmall)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("details-action-container"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (post.ownerUsername.isNotBlank()) OutlinedButton(onClick = { onOpenProfile(post.ownerUsername) },
+                    modifier = Modifier.heightIn(min = 40.dp).testTag("details-account-action"),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text(stringResource(R.string.preview_username_action), maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                }
+                if (post.permalink.isNotBlank()) OutlinedButton(onClick = { onOpenUrl(post.permalink) },
+                    modifier = Modifier.heightIn(min = 40.dp).testTag("details-open-action"),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                    Text(stringResource(R.string.preview_open_post), maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
+                }
+                extraActions(Modifier.heightIn(min = 40.dp))
             }
-            if (post.permalink.isNotBlank()) OutlinedButton(onClick = { onOpenUrl(post.permalink) },
-                modifier = Modifier.heightIn(min = 32.dp).testTag("details-open-action"),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
-                Text(stringResource(R.string.preview_open_post), maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
-            }
-            extraActions(Modifier)
         }
 
         post.location?.takeIf { it.isNotBlank() }?.let {

@@ -205,7 +205,7 @@ fun HomeScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = { submitInput() },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).height(48.dp),
                 enabled = inputAction != HomeInputRouter.Action.Invalid,
             ) {
                 Icon(Icons.Default.Search, contentDescription = null)

@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PreviewDetailsLayoutTest {
     @get:Rule val compose = createEmptyComposeRule()
-    @Test fun detailActionsWrapWithoutOverlapAtNarrowWidthAndLargeFont() {
+    @Test fun detailActionsStayInOneScrollableRowAtNarrowWidthAndLargeFont() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val container = (context.applicationContext as AumakuaApp).container
         val post = ThumbnailMedia.from(ExternalMedia("55", "Fixture", "very.long.account.name", "https://invalid.example/thumb.jpg",
@@ -41,19 +41,24 @@ class PreviewDetailsLayoutTest {
                 }
             } } }
             compose.waitUntil(10000) { runCatching { compose.onAllNodesWithTag("download-thumbnail").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false) }
-            val bounds = listOf("details-account-action", "details-open-action", "download-thumbnail")
-                .map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+            val actionTags = listOf("details-account-action", "details-open-action", "download-thumbnail")
+            val bounds = actionTags.map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+            compose.onNodeWithTag("details-account-action").assertTextContains("Username")
+            compose.onNodeWithTag("details-open-action").assertTextContains("Open Instagram")
+            compose.onNodeWithTag("download-thumbnail").assertTextContains("Thumbnail")
             compose.onNodeWithTag("details-collaborators").assertTextEquals("Collaborators: @collab.account")
             val copy = compose.onNodeWithTag("details-copy-caption").fetchSemanticsNode().boundsInRoot
             assertTrue(copy.bottom <= bounds[2].top + 1f)
             assertTrue(bounds.all { it.width > 0 && it.height > 0 })
-            for (i in bounds.indices) for (j in i + 1 until bounds.size) {
-                val a = bounds[i]; val b = bounds[j]
-                assertTrue("Detail actions overlap: $a / $b", a.right <= b.left + 1f || b.right <= a.left + 1f ||
-                    a.bottom <= b.top + 1f || b.bottom <= a.top + 1f)
-            }
+            assertTrue("Every action must share one row", bounds.all { kotlin.math.abs(it.top - bounds[0].top) < 1f })
             val parent = compose.onNodeWithTag("details-action-container").fetchSemanticsNode().boundsInRoot
-            assertTrue(bounds.all { it.left >= parent.left - 1f && it.right <= parent.right + 1f })
+            assertTrue("Action row must be narrower than its contents at this test width",
+                bounds.last().right > parent.right)
+            val firstLeft = bounds.first().left
+            compose.onNodeWithTag("details-action-container").performTouchInput { swipeLeft() }
+            compose.waitForIdle()
+            val scrolledFirstLeft = compose.onNodeWithTag("details-account-action").fetchSemanticsNode().boundsInRoot.left
+            assertTrue("Narrow action row should scroll horizontally", scrolledFirstLeft < firstLeft)
         }
     }
     @Test fun completedBorderFadesAfterFiveSecondsButActiveBorderRemains() {

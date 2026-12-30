@@ -274,14 +274,16 @@ fun ArchiveScreen(container: AppContainer, onOpenProfile: (String) -> Unit = {})
                 },
                 actions = {
                     if (selectionMode) {
-                        com.aumakua.app.ui.components.SelectionActions(
-                            { selected = items.map { it.id }.toSet() }, { selected = emptySet() },
-                            selected.isNotEmpty(), modifier = Modifier.width(96.dp))
-                        IconButton(onClick = { confirmDelete = true }) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = stringResource(R.string.delete),
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("archive-selection-actions")) {
+                            com.aumakua.app.ui.components.SelectionActions(
+                                { selected = items.map { it.id }.toSet() }, { selected = emptySet() },
+                                selected.isNotEmpty(), modifier = Modifier.width(80.dp))
+                            IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(40.dp)) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.delete),
+                                )
+                            }
                         }
                     } else {
                         Box {
@@ -418,7 +420,7 @@ private fun GridCell(
         Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(4.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         if (entity.thumbUrl != null) {

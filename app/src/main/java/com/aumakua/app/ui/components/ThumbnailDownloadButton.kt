@@ -49,7 +49,7 @@ fun ThumbnailDownloadButton(container: AppContainer, thumbnail: PostInfo?,
             else capsuleProgressStops(start, progress, outline, color)).toTypedArray())
     OutlinedButton(shape = CircleShape, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         border = androidx.compose.foundation.BorderStroke(if (borderAlpha > .01f) 2.dp else 1.dp, brush),
-        modifier = modifier.heightIn(min = 32.dp).testTag("download-thumbnail")
+        modifier = modifier.heightIn(min = 40.dp).testTag("download-thumbnail")
         .semantics {
             if (active) progressBarRangeInfo = if (indeterminate) ProgressBarRangeInfo.Indeterminate
                 else ProgressBarRangeInfo(fraction.coerceIn(0f, 1f), 0f..1f)
