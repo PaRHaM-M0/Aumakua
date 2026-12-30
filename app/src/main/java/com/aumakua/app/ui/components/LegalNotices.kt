@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -16,11 +17,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun LegalNotices() {
+fun LegalNotices(trigger: @Composable (() -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     val context = LocalContext.current
-    TextButton(onClick = { open = true }) { Text(stringResource(R.string.legal_notices)) }
+    trigger { open = true }
     LaunchedEffect(open) {
         if (open && text.isEmpty()) text = withContext(Dispatchers.IO) {
             context.assets.list("licenses").orEmpty().sorted().joinToString("\n\n────────\n\n") { file ->
@@ -28,7 +29,9 @@ fun LegalNotices() {
             }
         }
     }
-    if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(R.string.legal_notices)) },
+    if (open) AlertDialog(onDismissRequest = { open = false },
+        modifier = Modifier.testTag("legal-notices-dialog"),
+        title = { Text(stringResource(R.string.legal_notices)) },
         text = {
             SelectionContainer {
                 Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {

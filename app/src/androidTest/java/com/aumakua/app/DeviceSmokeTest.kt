@@ -115,7 +115,7 @@ class DeviceSmokeTest {
                 // Wait for the destination, not a guessed sleep or a retried click.
                 try {
                     compose.waitUntil(10_000) {
-                        compose.onAllNodes(androidx.compose.ui.test.hasTestTag("choice-MAX_480"), useUnmergedTree = true)
+                        compose.onAllNodes(androidx.compose.ui.test.hasTestTag("settings-quality-dropdown"), useUnmergedTree = true)
                             .fetchSemanticsNodes().size == 1
                     }
                 } catch (error: Throwable) {
@@ -124,9 +124,16 @@ class DeviceSmokeTest {
                     throw AssertionError("settings destination missing quality: mode=$mode tags=$tags", error)
                 }
                 compose.onNodeWithTag("tab-settings").assertIsSelected()
-                val lastQuality = compose.onNodeWithTag("choice-MAX_480", useUnmergedTree = true).performScrollTo().getUnclippedBoundsInRoot()
-                assertTrue("Fourth quality must retain readable width", (lastQuality.right - lastQuality.left).value >= 70)
-                assertTrue("Fourth quality cannot become a vertical sliver", (lastQuality.bottom - lastQuality.top).value < 90)
+                val qualitySelector = compose.onNodeWithTag("settings-quality-dropdown", useUnmergedTree = true)
+                val selectorBounds = qualitySelector.performScrollTo().getUnclippedBoundsInRoot()
+                assertTrue("Quality selector must retain readable width", (selectorBounds.right - selectorBounds.left).value >= 100)
+                assertTrue("Quality selector cannot become a vertical sliver", (selectorBounds.bottom - selectorBounds.top).value < 100)
+                qualitySelector.performClick()
+                compose.waitUntil(10_000) {
+                    compose.onAllNodes(androidx.compose.ui.test.hasTestTag("choice-MAX_480"), useUnmergedTree = true)
+                        .fetchSemanticsNodes().size == 1
+                }
+                compose.onNodeWithTag("choice-MAX_480", useUnmergedTree = true).performClick()
                 compose.waitForIdle()
                 saveScreenshot(instrumentation, context, "settings-${Build.VERSION.SDK_INT}-$mode")
                 compose.onNodeWithTag("tab-home").performClick()

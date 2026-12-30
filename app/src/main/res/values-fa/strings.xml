@@ -199,7 +199,8 @@
     <string name="settings_notify_story">اعلان استوری جدید</string>
     <string name="settings_update">به‌روزرسانی</string>
     <string name="settings_check_update">بررسی به‌روزرسانی</string>
-    <string name="settings_update_none">به‌روز هستید (%1$s)</string>
+    <string name="settings_update_none">برنامه به‌روز است.</string>
+    <string name="settings_update_idle">برای دیدن وضعیت نسخهٔ جدید، به‌روزرسانی را بررسی کنید.</string>
     <string name="settings_update_available">نسخهٔ %1$s موجود است</string>
     <string name="settings_download_update">دانلود به‌روزرسانی</string>
     <string name="settings_install_update">نصب</string>
@@ -207,8 +208,9 @@
     <string name="settings_update_ready">به‌روزرسانی دانلود شد. برای نصب بزنید.</string>
     <string name="settings_version">نسخهٔ %1$s (%2$d)</string>
     <string name="settings_privacy">حریم خصوصی</string>
-    <string name="settings_privacy_text">اوماکوا هیچ آنالیتیکسی جمع نمی‌کند و هیچ داده‌ای از شما به شخص ثالث نمی‌فرستد. دانلودها، آرشیو و تنظیمات روی دستگاه شما می‌مانند. کوکی نشست رمزنگاری‌شده ذخیره می‌شود. بررسی به‌روزرسانی فقط انتشارهای عمومی GitHub را می‌خواند.</string>
+    <string name="settings_privacy_text">بدون تحلیل‌گر. دانلودها، آرشیو و تنظیمات روی دستگاه می‌مانند؛ کوکی نشست رمزنگاری شده است. بررسی به‌روزرسانی فقط انتشارهای عمومی GitHub را می‌خواند.</string>
     <string name="settings_about">درباره</string>
+    <string name="settings_about_identity">اوماکوا · com.aumakua.app · GPL-3.0-only</string>
     <string name="settings_clear_archive">پاک‌کردن آرشیو</string>
     <string name="settings_clear_archive_confirm">همهٔ فراداده‌های آرشیو حذف شوند؟ فایل‌های دانلودشده دست‌نخورده می‌مانند.</string>
     <string name="settings_storage">پوشهٔ ذخیره</string>

@@ -11,26 +11,32 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -49,6 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
@@ -262,7 +270,6 @@ fun SettingsScreen(
     var theme by remember { mutableStateOf(settings.themeMode) }
     var language by remember { mutableStateOf(settings.language) }
     var calendar by remember { mutableStateOf(settings.calendarType) }
-    var showStats by remember { mutableStateOf(settings.showStats) }
     var quality by remember { mutableStateOf(settings.defaultQuality) }
     var autoMeta by remember { mutableStateOf(settings.autoMetadata) }
     var notifyPost by remember { mutableStateOf(settings.notifyNewPost) }
@@ -405,17 +412,13 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
-                SettingChoice(
+                SettingDropdown(
                     label = stringResource(R.string.settings_default_quality),
                     options = listOf(
-                        SettingsRepository.Quality.HIGHEST to
-                            stringResource(R.string.quality_highest),
-                        SettingsRepository.Quality.MAX_1080 to
-                            stringResource(R.string.quality_max_1080),
-                        SettingsRepository.Quality.MAX_720 to
-                            stringResource(R.string.quality_max_720),
-                        SettingsRepository.Quality.MAX_480 to
-                            stringResource(R.string.quality_max_480),
+                        SettingsRepository.Quality.HIGHEST to stringResource(R.string.quality_highest),
+                        SettingsRepository.Quality.MAX_1080 to stringResource(R.string.quality_max_1080),
+                        SettingsRepository.Quality.MAX_720 to stringResource(R.string.quality_max_720),
+                        SettingsRepository.Quality.MAX_480 to stringResource(R.string.quality_max_480),
                     ),
                     selected = quality,
                     onSelect = {
@@ -477,7 +480,7 @@ fun SettingsScreen(
 
             PersonalizationBackupCard(container) {
                 theme = settings.themeMode; language = settings.language; calendar = settings.calendarType
-                showStats = settings.showStats; quality = settings.defaultQuality; autoMeta = settings.autoMetadata
+                quality = settings.defaultQuality; autoMeta = settings.autoMetadata
                 notifyPost = settings.notifyNewPost; notifyStory = settings.notifyNewStory
                 onThemeChanged(settings.themeMode)
                 (context as? android.app.Activity)?.recreate()
@@ -540,56 +543,44 @@ fun SettingsScreen(
                 }
             }
 
-            HiddenProfilesCard(container)
-
-            // ---------- Privacy ----------
-            SectionCard(stringResource(R.string.settings_privacy)) {
+            // ---------- About and privacy ----------
+            SectionCard(stringResource(R.string.settings_about), Modifier.testTag("settings-about-card")) {
+                com.aumakua.app.ui.components.LegalNotices { open ->
+                    TextButton(onClick = open, modifier = Modifier.fillMaxWidth().testTag("settings-about-identity")) {
+                        Text(
+                            stringResource(R.string.settings_about_identity),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
                 Text(
-                    stringResource(R.string.settings_privacy_text),
+                    stringResource(R.string.settings_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().testTag("settings-version"),
                 )
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { confirmClearArchive = true }) {
-                    Text(
-                        stringResource(R.string.settings_clear_archive),
-                        color = MaterialTheme.colorScheme.error,
-                    )
+
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Column(Modifier.fillMaxWidth().testTag("settings-privacy-container"),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.settings_privacy), style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.settings_privacy_text), style = MaterialTheme.typography.bodySmall)
+                    HiddenProfilesContent(container)
+                    TextButton(onClick = { confirmClearArchive = true }, modifier = Modifier.testTag("settings-clear-archive")) {
+                        Text(stringResource(R.string.settings_clear_archive), color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
 
             // ---------- Updates ----------
-            SectionCard(stringResource(R.string.settings_about)) {
-                Text(
-                    "Aumakua · com.aumakua.app · GPL-3.0-only",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    stringResource(
-                        R.string.settings_version,
-                        BuildConfig.VERSION_NAME,
-                        BuildConfig.VERSION_CODE,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                com.aumakua.app.ui.components.LegalNotices()
-
-                Text(
-                    stringResource(
-                        R.string.settings_version,
-                        BuildConfig.VERSION_NAME,
-                        BuildConfig.VERSION_CODE,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(Modifier.height(8.dp))
+            SectionCard(stringResource(R.string.settings_update), Modifier.testTag("settings-updates-card")) {
                 when (val s = updateState) {
-                    is SettingsViewModel.UpdateState.Idle,
-                    is SettingsViewModel.UpdateState.NoUpdate,
-                    -> Text(
-                        stringResource(R.string.settings_update_none, BuildConfig.VERSION_NAME),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    is SettingsViewModel.UpdateState.Idle -> Text(
+                        stringResource(R.string.settings_update_idle), style = MaterialTheme.typography.bodyMedium)
+                    is SettingsViewModel.UpdateState.NoUpdate -> Text(
+                        stringResource(R.string.settings_update_none), style = MaterialTheme.typography.bodyMedium)
                     is SettingsViewModel.UpdateState.Checking -> {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text(stringResource(R.string.loading))
@@ -693,6 +684,49 @@ private fun <T> SettingChoice(
                     onClick = { onSelect(value) },
                     label = { Text(text, maxLines = 2) },
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> SettingDropdown(
+    label: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = options.firstOrNull { it.first == selected }?.second.orEmpty()
+    Row(
+        Modifier.fillMaxWidth().testTag("settings-quality-row"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(Modifier.weight(1.2f)) {
+            OutlinedButton(
+                onClick = { expanded = true },
+                modifier = Modifier.fillMaxWidth().testTag("settings-quality-dropdown"),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) {
+                Text(selectedLabel, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+            }
+            DropdownMenu(expanded, { expanded = false }) {
+                options.forEach { (value, text) ->
+                    DropdownMenuItem(
+                        text = { Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                        onClick = { onSelect(value); expanded = false },
+                        modifier = Modifier.testTag("choice-$value"),
+                    )
+                }
             }
         }
     }

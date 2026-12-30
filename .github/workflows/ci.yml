@@ -285,6 +285,11 @@ jobs:
       - name: Settings visual evidence
         if: always() && matrix.api == 33
         run: python3 tools/report_visual.py LIGHT settings
+      - name: Persian RTL Settings visual evidence
+        if: always() && matrix.api == 33
+        run: |
+          python3 tools/report_visual.py LIGHT settings-fa
+          python3 tools/report_visual.py DARK settings-fa
       - name: Batch visual evidence
         if: always() && matrix.api == 33
         run: python3 tools/report_visual.py LIGHT batch

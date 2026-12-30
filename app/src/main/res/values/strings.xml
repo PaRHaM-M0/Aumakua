@@ -199,7 +199,8 @@
     <string name="settings_notify_story">Notify on new stories</string>
     <string name="settings_update">Updates</string>
     <string name="settings_check_update">Check for updates</string>
-    <string name="settings_update_none">You are up to date (%1$s)</string>
+    <string name="settings_update_none">You are up to date.</string>
+    <string name="settings_update_idle">Check for updates to see the latest version status.</string>
     <string name="settings_update_available">Version %1$s is available</string>
     <string name="settings_download_update">Download update</string>
     <string name="settings_install_update">Install</string>
@@ -207,8 +208,9 @@
     <string name="settings_update_ready">Update downloaded. Tap Install.</string>
     <string name="settings_version">Version %1$s (%2$d)</string>
     <string name="settings_privacy">Privacy</string>
-    <string name="settings_privacy_text">Aumakua collects no analytics and sends no data about you to third parties. Downloads, archive and settings stay on your device. The session cookie is stored encrypted. Update checks only read public GitHub releases.</string>
+    <string name="settings_privacy_text">No analytics. Downloads, archive and settings stay on-device; the session cookie is encrypted. Update checks read public GitHub releases.</string>
     <string name="settings_about">About</string>
+    <string name="settings_about_identity">Aumakua · com.aumakua.app · GPL-3.0-only</string>
     <string name="settings_clear_archive">Clear archive</string>
     <string name="settings_clear_archive_confirm">Delete ALL metadata entries from the archive? Downloaded files are not touched.</string>
     <string name="settings_storage">Storage folder</string>
