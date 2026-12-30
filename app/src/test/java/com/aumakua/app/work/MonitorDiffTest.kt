@@ -61,7 +61,7 @@ class MonitorDiffTest {
     }
 
     @Test fun `story retention caps oldest IDs but leaves newest IDs in the rolling baseline`() {
-        val previous = ("0".."199").toSet()
+        val previous = (0..199).map { it.toString() }.toSet()
         val kept = MonitorDiff.rememberIds(previous, listOf("200", "201"), limit = 200)
         assertEquals(200, kept.size)
         assertFalse("0" in kept)
