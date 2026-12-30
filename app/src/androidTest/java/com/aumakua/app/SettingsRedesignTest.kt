@@ -8,9 +8,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.*
@@ -48,10 +50,18 @@ class SettingsRedesignTest {
                 activity.setContent {
                     AumakuaTheme(mode = appearance) {
                         val current = LocalDensity.current
-                        val persianConfig = android.content.res.Configuration(LocalConfiguration.current).apply {
-                            setLocale(java.util.Locale.forLanguageTag("fa"))
+                        val deviceConfig = LocalConfiguration.current
+                        val persianConfig = remember(deviceConfig) {
+                            android.content.res.Configuration(deviceConfig).apply {
+                                setLocale(java.util.Locale.forLanguageTag("fa"))
+                            }
+                        }
+                        val baseContext = LocalContext.current
+                        val persianContext = remember(baseContext, persianConfig) {
+                            baseContext.createConfigurationContext(persianConfig)
                         }
                         CompositionLocalProvider(
+                            LocalContext provides persianContext,
                             LocalDensity provides Density(current.density, 1.5f),
                             LocalConfiguration provides persianConfig,
                             LocalLayoutDirection provides LayoutDirection.Rtl,
