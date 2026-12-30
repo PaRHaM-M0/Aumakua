@@ -355,6 +355,8 @@
     <string name="downloads_stat_duration">زمان فعال</string>
     <string name="downloads_stat_average">میانگین سرعت</string>
     <string name="downloads_rate_value">%1$s/s</string>
+    <string name="downloads_notification_progress">%1$s · %2$d٪</string>
+    <string name="downloads_notification_failed">دانلود ناموفق بود؛ برای جزئیات Downloads را باز کنید.</string>
     <string name="browser_load_more">نمایش پست‌های بیشتر</string>
     <string name="storage_title">فضای داخلی برنامه</string>
     <string name="storage_runtime">موتور دانلود</string>
@@ -368,6 +370,7 @@
     <string name="youtube_verification_blocked">یوتیوب برای این درخواست تأیید هویت خواسته است. اوماکوا این بررسی را دور نمی‌زند؛ از برنامه یا سایت رسمی یوتیوب استفاده کنید یا بعداً دوباره تلاش کنید.</string>
     <string name="profile_download_entire">Download all posts</string>
     <string name="profile_archive_scan">دریافت فهرست تمام پست‌ها · @%1$s</string>
+    <string name="profile_archive_scanning">در حال بررسی @%1$s · %2$d پست پیدا شده</string>
     <string name="account_public_access_title">دریافت محتوای عمومی اینستاگرام با حساب من</string>
     <string name="account_public_access_summary">پیش‌فرض خاموش؛ فقط برای حسابی که صریحاً تأیید می‌کنی. حالت مهمان مستقل می‌ماند.</string>
     <string name="account_public_access_risk">اطلاعات پروفایل، عکس، پست‌ها، استوری و هایلایت عمومی ممکن است با نشست حساب واردشدهٔ تو دریافت شوند. دریافت خودکار می‌تواند باعث محدودیت درخواست، درخواست تأیید یا محدودیت حساب شود؛ خطر صفر تضمین نمی‌شود. اطلاعات ورود فقط روی همین دستگاه می‌ماند و فقط به اینستاگرام ارسال می‌شود، نه پینترست یا سرویس دیگر. اجازه فقط برای همین حساب است و اینجا خاموش می‌شود. دسترسی خصوصی همچنان بررسی می‌شود.</string>
@@ -477,6 +480,14 @@
     <string name="music_youtube_unavailable">اطلاعات YouTube Music از پیوند دریافت نشد؛ جست‌وجوی کاتالوگ با خودِ پیوند انجام نشد.</string>
     <string name="music_metadata_incomplete">منبع عنوان و هنرمند/کانال را کامل نداد؛ جست‌وجوی حدسی انجام نشد.</string>
     <string name="music_match_candidates_note">نتیجه‌های سرویس‌ها فقط گزینه‌های احتمالی‌اند، نه تطبیق قطعی. عنوان و هنرمند را بررسی کنید؛ موردی خودکار انتخاب نمی‌شود.</string>
+    <string name="genius_lyrics_rights_notice">Aumakua تلاش می‌کند متن را از صفحهٔ عمومی آهنگ در Genius بخواند. ممکن است بعضی آهنگ‌ها در دسترس نباشند؛ حقوق متن برای صاحبان مربوطه محفوظ است.</string>
+    <string name="genius_open_search">دریافت متن از Genius</string>
+    <string name="genius_loading_lyrics">در حال دریافت متن…</string>
+    <string name="genius_lyrics_source">صفحهٔ متن · %1$s</string>
+    <string name="genius_open_source_page">بازکردن منبع در Genius</string>
+    <string name="genius_copy_lyrics">کپی متن آهنگ</string>
+    <string name="genius_done">انجام شد</string>
+    <string name="genius_open_error">Genius باز نشد؛ وجود مرورگر را بررسی کنید.</string>
     <string name="music_artist_unknown">هنرمند یا کانال ارائه نشده</string>
     <string name="music_provider_unavailable">دانلود آهنگ کامل برای این نتیجه در دسترس نیست. پیش‌نمایشی دانلود نشد.</string>
     <string name="music_spotify_auth">جست‌وجوی اسپاتیفای به دسترسی مجاز API نیاز دارد و در این نسخه فعال نیست.</string>

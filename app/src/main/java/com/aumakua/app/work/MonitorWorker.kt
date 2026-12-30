@@ -129,46 +129,35 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             }.toString())
         }
         val previousHighlights = org.json.JSONObject(page.highlightSnapshot ?: "{}")
-        val removedHighlights = if (page.highlightSnapshot == null) 0 else
-            previousHighlights.keys().asSequence().count { !highlightState.has(it) && "highlights" in options }
         val isNewPage = page.profileSnapshot == null
+        val oldStoryIds = parseIdSet(page.baselineStoryIds)
+        val oldHighlightIds = parseIdSet(page.baselineHighlightIds)
+        val currentHighlightMap = highlightState.keys().asSequence().associateWith { highlightState.optString(it) }
+        val previousHighlightMap = page.highlightSnapshot?.let {
+            previousHighlights.keys().asSequence().associateWith { id -> previousHighlights.optString(id) }
+        }
+        val highlightDelta = MonitorDiff.highlights(currentHighlightMap, oldHighlightIds,
+            previousHighlightMap.takeIf { "highlights" in options }, isNewPage)
+        val removedHighlights = highlightDelta.removedCount
 
         // ---- new posts ----
-        val newPosts: List<PostInfo> = if (isNewPage) {
-            emptyList()
-        } else {
-            val baseline = page.baselineMediaId
-            val idx = posts.indexOfFirst { it.mediaId == baseline || it.shortcode == baseline }
-            val candidates = if (idx >= 0) posts.take(idx) else {
-                // Baseline post fell out of the recent window: use time filter.
-                val since = (page.lastCheckedAt ?: page.addedAt) / 1000
-                posts.filter { (it.takenAt ?: 0) > since }
-            }
-            candidates.filter { p ->
-                val id = p.mediaId ?: p.shortcode ?: return@filter false
-                runCatching { container.db.archiveDao().getById(id) }.getOrNull() == null
-            }
+        // A missing baseline falls back to a timestamp, then archive IDs suppress reposts already saved.
+        val candidates = MonitorDiff.postsSinceBaseline(posts, page.baselineMediaId, isNewPage,
+            page.lastCheckedAt, page.addedAt)
+        val newPosts = candidates.filter { post ->
+            val id = post.mediaId ?: post.shortcode ?: return@filter false
+            runCatching { container.db.archiveDao().getById(id) }.getOrNull() == null
         }
 
-        // ---- new stories ----
-        val oldStoryIds = parseIdSet(page.baselineStoryIds)
-        val newStories = if (isNewPage) emptyList() else
-            stories.filter { it.mediaId !in oldStoryIds }
-
-        // ---- new highlights ----
-        val oldHighlightIds = parseIdSet(page.baselineHighlightIds)
-        val newHighlights = if (isNewPage) emptyList() else
-            highlights.filter { it.id !in oldHighlightIds || (page.highlightSnapshot != null &&
-                previousHighlights.optString(it.id) != highlightState.optString(it.id)) }
+        // ---- new stories and highlights ----
+        val newStoryIds = MonitorDiff.newStories(stories.map { it.mediaId }, oldStoryIds, isNewPage).toSet()
+        val newStories = stories.filter { it.mediaId in newStoryIds }
+        val newHighlights = highlights.filter { it.id in highlightDelta.changedIds }
 
         // ---- baseline bookkeeping ----
-        val newBaselineMediaId = if (isNewPage) {
-            posts.firstOrNull()?.mediaId ?: posts.firstOrNull()?.shortcode
-        } else {
-            posts.firstOrNull()?.mediaId ?: posts.firstOrNull()?.shortcode
-        }
-        val storyIdSet = (oldStoryIds + stories.map { it.mediaId }).toList().takeLast(200)
-        val highlightIdSet = (oldHighlightIds + highlights.map { it.id }).toList()
+        val newBaselineMediaId = MonitorDiff.newestMediaId(posts)
+        val storyIdSet = MonitorDiff.rememberIds(oldStoryIds, stories.map { it.mediaId })
+        val highlightIdSet = oldHighlightIds + highlights.map { it.id }
 
         val behavior = behaviorOverride ?: page.behavior
         val newCount = newPosts.size + newStories.size + newHighlights.size + profileChanges.size + removedHighlights

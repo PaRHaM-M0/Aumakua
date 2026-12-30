@@ -23,8 +23,9 @@ object ProfileArchiveTransfer {
         val dao = container.db.downloadDao()
         val task = dao.getById(taskId) ?: return
         val nid = (taskId % 1_000_000).toInt() + 1_000_000
-        worker.setForeground(ForegroundInfo(nid, NotificationHelper.progressNotification(container.appContext,
-            nid, task.title, container.appContext.getString(R.string.status_running), 0),
+        fun scanNotification(found: Int) = NotificationHelper.progressNotification(container.appContext,
+            nid, task.title, container.appContext.getString(R.string.profile_archive_scanning, username, found), null)
+        worker.setForeground(ForegroundInfo(nid, scanNotification(0),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC))
         val directory = File(container.appContext.filesDir, "transfer_staging/$taskId").apply { mkdirs() }
         val checkpoint = AtomicFile(File(directory, "profile-scan.json"))
@@ -64,8 +65,10 @@ object ProfileArchiveTransfer {
             cursor = page.nextCursor
             complete = cursor == null
             save()
-            // Discovery count, not a fabricated byte-transfer percentage.
+            // Report discovered-item count, not a fabricated byte-transfer percentage.
             dao.updateProgress(taskId, "RUNNING", 0, posts.size)
+            runCatching { androidx.core.app.NotificationManagerCompat.from(container.appContext)
+                .notify(nid, scanNotification(posts.size)) }
         }
         com.aumakua.app.engine.ProfileArchiveParts.validateCount(profile.mediaCount, posts.size)
         if (posts.isEmpty()) throw AppError.NotFound
