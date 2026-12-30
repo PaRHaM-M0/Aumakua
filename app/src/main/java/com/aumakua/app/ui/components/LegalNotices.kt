@@ -44,5 +44,9 @@ fun LegalNotices(trigger: @Composable (() -> Unit) -> Unit) {
                     Text(text, style = MaterialTheme.typography.bodySmall)
                 }
             }
-        }, confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.back)) } })
+        }, confirmButton = {
+            TextButton(onClick = { open = false }, modifier = Modifier.testTag("legal-notices-close")) {
+                Text(stringResource(R.string.back))
+            }
+        })
 }

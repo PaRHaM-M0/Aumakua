@@ -88,6 +88,17 @@ class SettingsRedesignTest {
                 )
                 saveSettingsScreenshot("settings-fa-about-${Build.VERSION.SDK_INT}-LIGHT")
 
+                // The GPL identity opens the license dialog without a separate license control.
+                compose.onNodeWithTag("legal-notices-dialog").assertDoesNotExist()
+                compose.onNodeWithTag("settings-about-identity").performScrollTo()
+                compose.onNodeWithTag("settings-about-identity").performClick()
+                compose.waitUntil(5_000) {
+                    compose.onAllNodesWithTag("legal-notices-dialog").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("legal-notices-dialog").assertExists()
+                compose.onNodeWithTag("legal-notices-close").performClick()
+                compose.onNodeWithTag("legal-notices-dialog").assertDoesNotExist()
+
                 // Reload with dark colors while preserving the real Settings destination and app locale.
                 container.settings.themeMode = SettingsRepository.ThemeMode.DARK
                 scenario.recreate()
@@ -100,14 +111,8 @@ class SettingsRedesignTest {
                 saveSettingsScreenshot("settings-fa-quality-${Build.VERSION.SDK_INT}-DARK")
 
                 // Persian string resources and RTL layout are active through the app's own locale handling.
-                compose.onNodeWithText("اوماکوا · com.aumakua.app · GPL-3.0-only").assertExists()
-                compose.onNodeWithTag("legal-notices-dialog").assertDoesNotExist()
                 compose.onNodeWithTag("settings-about-identity").performScrollTo()
-                compose.onNodeWithTag("settings-about-identity").performClick()
-                compose.waitUntil(5_000) {
-                    compose.onAllNodesWithTag("legal-notices-dialog").fetchSemanticsNodes().isNotEmpty()
-                }
-                compose.onNodeWithTag("legal-notices-dialog").assertExists()
+                compose.onNodeWithText("اوماکوا · com.aumakua.app · GPL-3.0-only").assertExists()
             }
         } finally {
             preferences.edit()
