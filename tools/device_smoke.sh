@@ -4,12 +4,6 @@ set -uo pipefail
 mkdir -p device-smoke
 args=()
 app_id=com.aumakua.app.debug
-if [ "${LIVE_PHASE2:-false}" = "true" ]; then
-  LIVE_PROFILE_POSTS=true
-  LIVE_YOUTUBE=true
-  LIVE_PINTEREST_ENUMERATION=true
-  LIVE_MUSIC_METADATA=true
-fi
 if [ "${ISOLATED_TRIAL:-false}" = "true" ]; then
   version_code=$(sed -n 's/^VERSION_CODE=//p' gradle.properties)
   if ! [[ "$version_code" =~ ^[0-9]+$ ]]; then echo "Invalid trial version code" >&2; exit 1; fi
