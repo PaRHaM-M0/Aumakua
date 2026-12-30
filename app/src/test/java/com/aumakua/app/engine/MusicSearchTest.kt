@@ -42,6 +42,9 @@ class MusicSearchTest {
         val untrustedThumbnail = MusicSearch.parseYouTubeMusicOEmbed(id,
             JSONObject("""{"type":"video","title":"Song title","author_name":"Artist channel","thumbnail_url":"https://evil.invalid/image.jpg"}"""))
         assertNull(untrustedThumbnail.cover)
+        assertThrows(MusicSearch.MetadataIncompleteException::class.java) {
+            MusicSearch.parseYouTubeMusicOEmbed(id, JSONObject("""{"type":"video","title":"No creator"}"""))
+        }
     }
 
     @Test fun `music link classification requires track routes not just a provider hostname`() {
@@ -54,9 +57,67 @@ class MusicSearchTest {
 
 
     @Test fun `plain title searches Deezer first and keeps SoundCloud independent`() {
-        assertEquals(listOf(MusicSearch.Service.DEEZER, MusicSearch.Service.SOUNDCLOUD, MusicSearch.Service.SPOTIFY),
+        assertEquals(listOf(MusicSearch.Service.DEEZER, MusicSearch.Service.SOUNDCLOUD),
             MusicSearch.sourceOrder(null))
         assertEquals(listOf(MusicSearch.Service.SOUNDCLOUD), MusicSearch.sourceOrder(MusicSearch.Service.SOUNDCLOUD))
+    }
+
+
+    @Test fun `provider failures stay attached to their source and do not replace other results`() = kotlinx.coroutines.runBlocking {
+        val seen = mutableMapOf<MusicSearch.Service, String>()
+        val results = MusicSearch.aggregate("Song Artist", MusicSearch.sourceOrder(null)) { service, query ->
+            seen[service] = query
+            if (service == MusicSearch.Service.DEEZER) throw java.io.IOException("offline")
+            listOf(MusicSearch.Track(service, "sc-1", "Song", "Artist", null,
+                "https://soundcloud.com/artist/song"))
+        }
+        assertEquals(listOf(MusicSearch.Service.DEEZER, MusicSearch.Service.SOUNDCLOUD), results.map { it.service })
+        assertEquals("music-provider-unavailable", results[0].issue)
+        assertTrue(results[0].tracks.isEmpty())
+        assertNull(results[1].issue)
+        assertEquals("sc-1", results[1].tracks.single().id)
+        assertEquals("Song Artist", seen[MusicSearch.Service.DEEZER])
+        assertEquals("Song Artist", seen[MusicSearch.Service.SOUNDCLOUD])
+    }
+
+    @Test fun `resolved YouTube title and artist feed both provider queries without auto selection`() = kotlinx.coroutines.runBlocking {
+        val seed = MusicSearch.Track(MusicSearch.Service.YOUTUBE_MUSIC, "dQw4w9WgXcQ", "Echoes", "Artist Name",
+            null, "https://music.youtube.com/watch?v=dQw4w9WgXcQ")
+        val seen = mutableMapOf<MusicSearch.Service, String>()
+        val results = MusicSearch.aggregateResolved(seed) { service, query ->
+            seen[service] = query
+            listOf(MusicSearch.Track(service, "${service.name.lowercase()}-1", "Echoes (candidate)", "Artist Name",
+                null, if (service == MusicSearch.Service.DEEZER) "https://www.deezer.com/track/123" else "https://soundcloud.com/artist/echoes"))
+        }
+        assertEquals("Echoes Artist Name", seen[MusicSearch.Service.DEEZER])
+        assertEquals("Echoes Artist Name", seen[MusicSearch.Service.SOUNDCLOUD])
+        assertEquals(listOf(MusicSearch.Service.DEEZER, MusicSearch.Service.SOUNDCLOUD, MusicSearch.Service.YOUTUBE_MUSIC),
+            results.map { it.service })
+        assertEquals(1, results[0].tracks.size)
+        assertEquals(1, results[1].tracks.size)
+        assertEquals("dQw4w9WgXcQ", results[2].tracks.single().id)
+    }
+
+    @Test fun `incomplete resolved metadata is not used for guessed catalog searches`() = kotlinx.coroutines.runBlocking {
+        val incomplete = MusicSearch.Track(MusicSearch.Service.YOUTUBE_MUSIC, "dQw4w9WgXcQ", "Echoes", "", null,
+            "https://music.youtube.com/watch?v=dQw4w9WgXcQ")
+        var called = false
+        val result = MusicSearch.aggregateResolved(incomplete) { _, _ ->
+            called = true
+            emptyList()
+        }.single()
+        assertFalse(called)
+        assertEquals("music-metadata-incomplete", result.issue)
+    }
+
+    @Test fun `Streamrip Deezer metadata rows are parsed without preview audio URLs`() {
+        val payload = JSONObject("""{"data":[{"id":123,"title":"Track","artist":{"name":"Artist"},"album":{"cover_xl":"https://e-cdns-images.dzcdn.net/images/cover/art.jpg"}}]}""")
+        val track = MusicSearch.parseDeezer(payload).single()
+        assertEquals("123", track.id)
+        assertEquals("Track", track.title)
+        assertEquals("Artist", track.artist)
+        assertNull(track.previewUrl)
+        assertEquals("https://www.deezer.com/track/123", track.url)
     }
 
     @Test fun `soundcloud search never accepts arbitrary extractor URLs`() {

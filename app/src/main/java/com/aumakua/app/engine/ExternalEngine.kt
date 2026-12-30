@@ -59,10 +59,12 @@ object ExternalEngine {
         initialized = true
     }
 
-    /** Run the pinned SoundCloud-only Streamrip bridge inside the wrapper's Android CPython runtime. */
+    /** Run the pinned metadata/authorized-transfer bridge inside Android's CPython runtime. */
     private fun streamrip(context: Context, operation: String, url: String? = null, output: File? = null): JSONObject {
         init(context)
-        require(operation in setOf("probe", "download", "self-test"))
+        require(operation in setOf("probe", "download", "self-test", "deezer-search", "deezer-resolve"))
+        if (operation == "deezer-search") require(url != null && url.isNotBlank() && url.length <= 300 && output == null)
+        if (operation == "deezer-resolve") require(url?.matches(Regex("[0-9]{1,20}")) == true && output == null)
         val root = File(context.noBackupFilesDir, "youtubedl-android")
         val pythonRoot = File(root, "packages/python")
         val python = File(context.applicationInfo.nativeLibraryDir, "libpython.so")
@@ -70,13 +72,15 @@ object ExternalEngine {
         check(python.isFile && bridge.isFile) { "Streamrip runtime not prepared" }
         val command = mutableListOf(python.absolutePath, bridge.absolutePath, operation)
         if (operation != "self-test") {
-            command += url ?: throw IllegalArgumentException("SoundCloud URL required")
+            command += url ?: throw IllegalArgumentException("Streamrip input required")
             output?.let { command += it.absolutePath }
-            val clientId = streamripClientId
-            val appVersion = streamripAppVersion
-            if (!clientId.isNullOrBlank() && !appVersion.isNullOrBlank()) {
-                command += clientId
-                command += appVersion
+            if (operation == "probe" || operation == "download") {
+                val clientId = streamripClientId
+                val appVersion = streamripAppVersion
+                if (!clientId.isNullOrBlank() && !appVersion.isNullOrBlank()) {
+                    command += clientId
+                    command += appVersion
+                }
             }
         }
         val ffmpegDir = File(root, "packages/ffmpeg/usr/lib")
@@ -101,6 +105,16 @@ object ExternalEngine {
         response.optString("client_id").takeIf { it.isNotBlank() }?.let { streamripClientId = it }
         response.optString("app_version").takeIf { it.isNotBlank() }?.let { streamripAppVersion = it }
         return response
+    }
+
+    /** Streamrip's public Deezer track search; this adapter exposes metadata only. */
+    suspend fun searchDeezerMetadata(context: Context, query: String): JSONObject = mutex.withLock {
+        withContext(Dispatchers.IO) { streamrip(context, "deezer-search", query) }
+    }
+
+    /** Resolve an exact public Deezer track ID through Streamrip metadata APIs only. */
+    suspend fun resolveDeezerMetadata(context: Context, trackId: String): JSONObject = mutex.withLock {
+        withContext(Dispatchers.IO) { streamrip(context, "deezer-resolve", trackId) }
     }
 
     private fun soundcloudBitrate(file: File): Int? =
@@ -531,8 +545,8 @@ object ExternalEngine {
         withContext(Dispatchers.IO) { init(context); execute(YoutubeDLRequest(emptyList()).addOption("--version")).trim() }
     }
 
-    /** Offline test that the exact pinned Streamrip SoundCloud client is importable on Android. */
-    suspend fun streamripVersion(context: Context): String = mutex.withLock {
-        withContext(Dispatchers.IO) { streamrip(context, "self-test").optString("version") }
+    /** Offline self-test for the pinned Streamrip metadata adapters and SoundCloud client. */
+    suspend fun streamripSelfTest(context: Context): JSONObject = mutex.withLock {
+        withContext(Dispatchers.IO) { streamrip(context, "self-test") }
     }
 }

@@ -18,6 +18,7 @@ object MusicSearch {
         val cover: String?, val url: String, val previewUrl: String? = null, val previewAdvertised: Boolean = previewUrl != null,
         val previewHost: String? = null, val previewRejected: String? = null)
     data class Result(val service: Service, val tracks: List<Track>, val issue: String? = null)
+    internal class MetadataIncompleteException : IllegalStateException()
     private val client = Http.client.newBuilder().cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(false).followSslRedirects(false).callTimeout(25, TimeUnit.SECONDS).build()
 
@@ -45,26 +46,92 @@ object MusicSearch {
         }
     }.getOrNull()
 
-    suspend fun search(context: Context, input: String): List<Result> = supervisorScope {
+    suspend fun search(context: Context, input: String): List<Result> {
         val query = input.trim().take(300)
         require(query.isNotBlank())
-        val linked = linkService(query)
-        // Keep independent Deezer and SoundCloud results, with Deezer surfaced first.
-        sourceOrder(linked).map { service -> async {
-            try {
-                when (service) {
-                    Service.SOUNDCLOUD -> Result(service, ExternalEngine.searchSoundCloud(context, query))
-                    Service.DEEZER -> Result(service, withContext(Dispatchers.IO) { deezer(query, linked != null) })
-                    Service.SPOTIFY -> Result(service, emptyList(), "spotify-authorization-required")
-                    Service.YOUTUBE_MUSIC -> Result(service, withContext(Dispatchers.IO) { youtubeMusic(query) })
+        return when (val linked = linkService(query)) {
+            null -> aggregate(query, sourceOrder(null)) { service, term -> searchProvider(context, service, term) }
+            Service.DEEZER -> aggregate(query, listOf(Service.DEEZER)) { _, _ -> deezer(context, query, linked = true) }
+            Service.SOUNDCLOUD -> aggregate(query, listOf(Service.SOUNDCLOUD)) { _, _ ->
+                ExternalEngine.searchSoundCloud(context, query)
+            }
+            Service.SPOTIFY -> listOf(Result(Service.SPOTIFY, emptyList(), "spotify-authorization-required"))
+            Service.YOUTUBE_MUSIC -> {
+                val resolvedResult = try {
+                    Result(Service.YOUTUBE_MUSIC, youtubeMusic(query))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: MetadataIncompleteException) {
+                    Result(Service.YOUTUBE_MUSIC, emptyList(), "music-metadata-incomplete")
+                } catch (_: Exception) {
+                    Result(Service.YOUTUBE_MUSIC, emptyList(), "youtube-music-metadata-unavailable")
                 }
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { Result(service, emptyList(), "music-provider-unavailable") }
-        } }.awaitAll()
+                val resolved = resolvedResult.tracks.singleOrNull()
+                if (resolved == null) {
+                    listOf(resolvedResult)
+                } else {
+                    // Resolve the source link first, then independently search both catalog providers
+                    // with the returned title/creator. Never send the original URL as a search term.
+                    aggregateResolved(resolved) { service, searchTerm ->
+                        searchProvider(context, service, searchTerm)
+                    }
+                }
+            }
+        }
     }
 
     internal fun sourceOrder(linked: Service?): List<Service> =
-        linked?.let { listOf(it) } ?: listOf(Service.DEEZER, Service.SOUNDCLOUD, Service.SPOTIFY)
+        linked?.let { listOf(it) } ?: listOf(Service.DEEZER, Service.SOUNDCLOUD)
+
+    internal fun metadataQuery(track: Track): String = listOf(track.title.trim().take(200), track.artist.trim().take(100))
+        .filter { it.isNotBlank() }.joinToString(" ").take(300)
+
+    internal suspend fun aggregateResolved(
+        track: Track,
+        searcher: suspend (Service, String) -> List<Track>,
+    ): List<Result> {
+        if (track.title.isBlank() || track.artist.isBlank())
+            return listOf(Result(track.service, emptyList(), "music-metadata-incomplete"))
+        val catalog = aggregate(metadataQuery(track), sourceOrder(null), searcher)
+        return catalog + Result(track.service, listOf(track))
+    }
+
+    internal suspend fun aggregate(
+        query: String,
+        sources: List<Service>,
+        searcher: suspend (Service, String) -> List<Track>,
+    ): List<Result> = supervisorScope {
+        sources.map { service -> async {
+            try {
+                Result(service, searcher(service, query))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Result(service, emptyList(), "music-provider-unavailable")
+            }
+        } }.awaitAll()
+    }
+
+    private suspend fun searchProvider(context: Context, service: Service, query: String): List<Track> = when (service) {
+        Service.DEEZER -> deezer(context, query, linked = false)
+        Service.SOUNDCLOUD -> ExternalEngine.searchSoundCloud(context, query)
+        Service.SPOTIFY -> throw IllegalArgumentException("Spotify metadata requires authorization")
+        Service.YOUTUBE_MUSIC -> throw IllegalArgumentException("YouTube Music accepts links, not catalog text search")
+    }
+
+    private suspend fun deezer(context: Context, query: String, linked: Boolean): List<Track> = withContext(Dispatchers.IO) {
+        val payload = if (linked) {
+            val trackId = Regex("/(?:[a-z]{2}/)?track/([0-9]{1,20})/?", RegexOption.IGNORE_CASE)
+                .matchEntire(URI(query).rawPath.orEmpty())?.groupValues?.get(1)
+                ?: return@withContext emptyList()
+            ExternalEngine.resolveDeezerMetadata(context, trackId)
+        } else {
+            ExternalEngine.searchDeezerMetadata(context, query)
+        }
+        check(payload.optString("source") == "deezer") { "Unexpected Deezer adapter response" }
+        val results = payload.optJSONArray("results") ?: org.json.JSONArray()
+        parseDeezer(JSONObject().put("data", results))
+    }
 
     private suspend fun youtubeMusic(query: String): List<Track> = withContext(Dispatchers.IO) {
         val uri = URI(query)
@@ -86,51 +153,19 @@ object MusicSearch {
     /** Parse only metadata returned for the exact YouTube video ID; never expose media URLs. */
     internal fun parseYouTubeMusicOEmbed(id: String, root: JSONObject): Track {
         require(id.matches(Regex("[A-Za-z0-9_-]{11}")))
-        require(root.optString("type") == "video") { "YouTube response is not video metadata" }
-        val title = root.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: error("YouTube title missing")
-        val artist = root.optString("author_name").takeIf { it.isNotBlank() && it != "null" } ?: error("YouTube channel missing")
+        if (root.optString("type") != "video") throw MetadataIncompleteException()
+        val title = root.optString("title").takeIf { it.isNotBlank() && it != "null" }
+            ?: throw MetadataIncompleteException()
+        val artist = root.optString("author_name").takeIf { it.isNotBlank() && it != "null" }
+            ?: throw MetadataIncompleteException()
         val thumbnail = root.optString("thumbnail_url").takeIf { raw ->
             runCatching { URI(raw) }.getOrNull()?.let {
                 it.scheme == "https" && it.host?.lowercase(java.util.Locale.ROOT) == "i.ytimg.com"
             } == true
         }
-        return Track(Service.YOUTUBE_MUSIC, id, title, artist, thumbnail,
+        return Track(Service.YOUTUBE_MUSIC, id, title.take(500), artist.take(300), thumbnail,
             "https://music.youtube.com/watch?v=$id")
     }
-
-    private suspend fun deezer(query: String, linked: Boolean): List<Track> = withContext(Dispatchers.IO) {
-        val endpoint = if (linked) {
-            val path = URI(query).path
-            val id = Regex("/(?:[a-z]{2}/)?track/([0-9]+)/?").matchEntire(path)?.groupValues?.get(1)
-                ?: return@withContext emptyList()
-            "https://api.deezer.com/track/$id".toHttpUrl()
-        } else "https://api.deezer.com/search".toHttpUrl().newBuilder()
-            .addQueryParameter("q", query).addQueryParameter("limit", "5").build()
-        val tracks = client.newCall(Request.Builder().url(endpoint).header("Accept", "application/json").build()).execute().use { response ->
-            check(response.isSuccessful)
-            val text = response.body?.byteStream()?.use { it.readBytesBounded(2 * 1024 * 1024) }?.toString(Charsets.UTF_8) ?: error("body")
-            parseDeezer(JSONObject(text), linked)
-        }
-        if (linked) tracks else coroutineScope {
-            tracks.map { track -> async {
-                if (track.previewUrl != null) track else enrichDeezerPreview(track)
-            } }.awaitAll()
-        }
-    }
-
-    /** The search endpoint may omit preview URLs; resolve only the same public track ID. */
-    private fun enrichDeezerPreview(track: Track): Track = runCatching {
-        val endpoint = "https://api.deezer.com/track/${track.id}".toHttpUrl()
-        client.newCall(Request.Builder().url(endpoint).header("Accept", "application/json").build()).execute().use { response ->
-            if (!response.isSuccessful) return@runCatching track
-            val text = response.body?.byteStream()?.use { it.readBytesBounded(512 * 1024) }?.toString(Charsets.UTF_8)
-                ?: return@runCatching track
-            val detail = parseDeezer(JSONObject(text), single = true).singleOrNull()
-            track.copy(previewUrl = detail?.previewUrl, previewAdvertised = detail?.previewAdvertised ?: track.previewAdvertised,
-                previewHost = detail?.previewHost ?: track.previewHost,
-                previewRejected = detail?.previewRejected ?: track.previewRejected)
-        }
-    }.getOrDefault(track)
 
     internal fun parseDeezer(root: JSONObject, single: Boolean = false): List<Track> {
         if (root.has("error")) error("Deezer refused search")
@@ -169,18 +204,6 @@ object MusicSearch {
             uri.host?.lowercase() != "cdnt-preview.dzcdn.net" &&
                 uri.host?.matches(Regex("cdns-preview-[a-z0-9-]+\\.dzcdn\\.net", RegexOption.IGNORE_CASE)) != true -> "host"
             else -> null
-        }
-    }
-
-    /** Fetch only Deezer's advertised short preview, with strict host and size limits. */
-    internal fun fetchDeezerPreview(track: Track): ByteArray {
-        val url = track.previewUrl?.takeIf(::isValidDeezerPreview) ?: error("Deezer preview unavailable")
-        client.newCall(Request.Builder().url(url).header("Accept", "audio/mpeg").build()).execute().use { response ->
-            check(response.isSuccessful) { "Deezer preview unavailable" }
-            val bytes = response.body?.byteStream()?.use { it.readBytesBounded(8 * 1024 * 1024) }
-                ?: error("Deezer preview unavailable")
-            check(bytes.size >= 4096) { "Deezer preview unavailable" }
-            return bytes
         }
     }
 

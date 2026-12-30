@@ -189,7 +189,7 @@ val requireMediaEngine by tasks.registering {
             "Run python3 tools/prepare_media_engine.py before Gradle (hash-locked media engine)."
         }
         check(layout.buildDirectory.file("generated/mediaEngine/assets/media-engine/streamrip.zip").get().asFile.exists()) {
-            "Run python3 tools/prepare_media_engine.py before Gradle (pinned Streamrip SoundCloud client)."
+            "Run python3 tools/prepare_media_engine.py before Gradle (pinned Streamrip metadata adapters)."
         }
     }
 }

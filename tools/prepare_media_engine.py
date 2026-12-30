@@ -15,11 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCK = json.loads((ROOT / 'tools/media-engine.lock.json').read_text())
 DEST = ROOT / 'app/build/generated/mediaEngine/assets/media-engine'
 STREAMRIP_LOCK = json.loads((ROOT / 'tools/streamrip.lock.json').read_text())
+DEEZER_PY_LOCK = json.loads((ROOT / 'tools/deezer-py.lock.json').read_text())
 
 
 
 def prepare_streamrip(notices):
-    """Bundle only Streamrip's upstream SoundCloud client plus a restricted bridge."""
+    """Bundle Streamrip's pinned metadata clients with a no-Deezer-download adapter."""
     package = STREAMRIP_LOCK
     with urllib.request.urlopen(package['url'], timeout=90) as response:
         source = response.read(12_000_001)
@@ -35,6 +36,7 @@ def prepare_streamrip(notices):
             'LICENSE',
             'streamrip/client/client.py',
             'streamrip/client/soundcloud.py',
+            'streamrip/client/deezer.py',
         }
         extracted = {}
         for member in members:
@@ -45,14 +47,28 @@ def prepare_streamrip(notices):
                 raise RuntimeError('Unsafe Streamrip archive member')
             extracted[relative] = archive.extractfile(member).read()
         if set(extracted) != wanted:
-            raise RuntimeError('Streamrip SoundCloud sources or license missing')
+            raise RuntimeError('Streamrip metadata client sources or license missing')
+
+    with urllib.request.urlopen(DEEZER_PY_LOCK['url'], timeout=90) as response:
+        deezer_wheel = response.read(2_000_001)
+    if len(deezer_wheel) > 2_000_000 or hashlib.sha256(deezer_wheel).hexdigest() != DEEZER_PY_LOCK['sha256']:
+        raise RuntimeError('deezer-py wheel hash mismatch')
+    with zipfile.ZipFile(io.BytesIO(deezer_wheel)) as wheel:
+        deezer_files = {name: wheel.read(name) for name in wheel.namelist()
+                        if name.startswith('deezer/') and name.endswith('.py')}
+        expected_deezer = {'deezer/__init__.py', 'deezer/api.py', 'deezer/errors.py', 'deezer/gw.py', 'deezer/utils.py'}
+        if set(deezer_files) != expected_deezer:
+            raise RuntimeError('Unexpected deezer-py source tree')
+        deezer_license = wheel.read('deezer_py-1.3.6.dist-info/LICENSE.txt')
     bridge = (ROOT / 'tools/streamrip_bridge.py').read_bytes()
     entries = {
         '__main__.py': bridge,
-        'streamrip/__init__.py': b'"""SoundCloud-only upstream Streamrip module bundle."""\n',
+        'streamrip/__init__.py': b'"""Pinned upstream Streamrip metadata adapter bundle."""\n',
         'streamrip/client/__init__.py': b'"""Streamrip client package."""\n',
         'streamrip/client/client.py': extracted['streamrip/client/client.py'],
         'streamrip/client/soundcloud.py': extracted['streamrip/client/soundcloud.py'],
+        'streamrip/client/deezer.py': extracted['streamrip/client/deezer.py'],
+        **deezer_files,
     }
     target = DEST / 'streamrip.zip'
     with zipfile.ZipFile(target, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
@@ -63,11 +79,13 @@ def prepare_streamrip(notices):
             archive.writestr(info, data)
     (DEST / 'streamrip.sha256').write_text(hashlib.sha256(target.read_bytes()).hexdigest() + '\n')
     (notices / 'streamrip-GPL-3.0.txt').write_bytes(extracted['LICENSE'])
-    (notices / 'streamrip-SOUNDCloud-SOURCE.txt').write_text(
-        'Streamrip v2.2.0 SoundCloud client source files are bundled in streamrip.zip.\n'
+    (notices / 'deezer-py-GPL-3.0.txt').write_bytes(deezer_license)
+    (notices / 'streamrip-METADATA-SOURCE.txt').write_text(
+        'Streamrip v2.2.0 SoundCloud and Deezer metadata client sources are bundled in streamrip.zip.\n'
         'Upstream: https://github.com/nathom/streamrip/tree/v2.2.0\n'
-        'License: GPL-3.0-only; see streamrip-GPL-3.0.txt.\n'
-        'The Android bridge uses only the SoundCloud client and does not bundle or invoke other providers.\n',
+        'The Deezer adapter calls Streamrip search(track) and metadata(track ID) only; it never calls get_downloadable.\n'
+        'The bundled Deezer API client is deezer-py 1.3.6; its public API shim is restricted to api.deezer.com metadata endpoints.\n'
+        'See streamrip-GPL-3.0.txt and deezer-py-GPL-3.0.txt.\n',
         encoding='utf-8')
 
 

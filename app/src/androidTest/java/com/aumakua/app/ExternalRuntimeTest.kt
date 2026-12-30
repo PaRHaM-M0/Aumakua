@@ -16,7 +16,9 @@ class ExternalRuntimeTest {
     @Test fun pinnedEngineQuickJsAndSeparateAvMuxRunOnAndroid() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertEquals("2026.12.12", ExternalEngine.runtimeVersion(context))
-        assertEquals("2.2.0", ExternalEngine.streamripVersion(context))
+        val streamrip = ExternalEngine.streamripSelfTest(context)
+        assertEquals("2.2.0", streamrip.optString("version"))
+        assertEquals("soundcloud-original+deezer-metadata-only", streamrip.optString("mode"))
         val directory = File(context.cacheDir, "offline-native-smoke")
         try {
             val merged = ExternalEngine.offlinePipelineSmoke(context, directory)

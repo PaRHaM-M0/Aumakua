@@ -1,6 +1,5 @@
-"""SoundCloud-only Android bridge around Streamrip's pinned SoundcloudClient.
-The bridge exposes only creator-enabled original downloads; it never uses Streamrip
-for another provider or falls back to its public HLS stream.
+"""Android bridge for pinned Streamrip metadata adapters and SoundCloud originals.
+Deezer operations expose metadata search/resolve only; the Deezer download API is never called.
 """
 from __future__ import annotations
 
@@ -16,6 +15,7 @@ import urllib.request
 from pathlib import Path
 
 MAX_RESPONSE = 12 * 1024 * 1024
+MAX_METADATA_RESPONSE = 1024 * 1024
 MAX_AUDIO = 512 * 1024 * 1024
 
 
@@ -36,6 +36,112 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
 
 
 _OPENER = urllib.request.build_opener(_Redirects())
+
+
+def _allowed_deezer_url(url: str) -> bool:
+    parsed = urllib.parse.urlsplit(url)
+    return (parsed.scheme == "https" and parsed.hostname == "api.deezer.com" and
+            parsed.username is None and parsed.password is None and parsed.port is None)
+
+
+class _DeezerRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        absolute = urllib.parse.urljoin(req.full_url, newurl)
+        if not _allowed_deezer_url(absolute):
+            raise urllib.error.URLError("Deezer metadata redirect host not allowed")
+        return super().redirect_request(req, fp, code, msg, headers, absolute)
+
+
+_DEEZER_OPENER = urllib.request.build_opener(_DeezerRedirects())
+
+
+class _RequestsHTTPError(Exception): pass
+class _RequestsConnectionError(Exception): pass
+class _RequestsTimeout(Exception): pass
+
+
+class _DeezerResponse:
+    def __init__(self, body, status):
+        self._body, self.status_code = body, status
+
+    def json(self):
+        return json.loads(self._body.decode("utf-8"))
+
+
+class _DeezerSession:
+    """Minimal requests-shaped adapter restricted to public Deezer metadata endpoints."""
+    def __init__(self, *_, **__):
+        self.calls = 0
+
+    def get(self, url, params=None, headers=None, timeout=20, **_):
+        self.calls += 1
+        if self.calls > 3:
+            raise _RequestsHTTPError("Deezer retry limit exceeded")
+        parsed = urllib.parse.urlsplit(url)
+        path = parsed.path or "/"
+        if not _allowed_deezer_url(url) or not (
+            path == "/search/track" or re.fullmatch(r"/track/[0-9]{1,20}", path) or
+            re.fullmatch(r"/album/[0-9]{1,20}(?:/tracks)?", path)
+        ):
+            raise ValueError("Deezer metadata endpoint not allowed")
+        query = dict(params or {})
+        if set(query) - {"q", "index", "limit", "strict", "order"}:
+            raise ValueError("Deezer metadata parameters not allowed")
+        if path == "/search/track":
+            term = str(query.get("q") or "").strip()
+            try:
+                limit = int(query.get("limit", 5))
+                index = int(query.get("index", 0))
+            except (TypeError, ValueError):
+                raise ValueError("Invalid Deezer search bounds")
+            if not term or len(term) > 300 or not 1 <= limit <= 5 or index != 0:
+                raise ValueError("Invalid Deezer search bounds")
+        request_url = url
+        if query:
+            request_url += ("&" if parsed.query else "?") + urllib.parse.urlencode(query)
+        request = urllib.request.Request(request_url, headers=headers or {})
+        try:
+            response = _DEEZER_OPENER.open(request, timeout=min(max(int(timeout), 1), 20))
+        except urllib.error.HTTPError as error:
+            raise _RequestsHTTPError("Deezer metadata request refused") from error
+        except (urllib.error.URLError, TimeoutError) as error:
+            raise _RequestsConnectionError("Deezer metadata unavailable") from error
+        with response:
+            if not _allowed_deezer_url(response.geturl()):
+                raise ValueError("Deezer metadata final host not allowed")
+            body = response.read(MAX_METADATA_RESPONSE + 1)
+            if len(body) > MAX_METADATA_RESPONSE:
+                raise ValueError("Deezer metadata response too large")
+            return _DeezerResponse(body, response.status)
+
+
+# deezer-py expects requests, but this bridge deliberately supplies only a
+# metadata-only implementation above; no cookie or download methods are exposed.
+requests = types.ModuleType("requests")
+requests.Session = _DeezerSession
+requests.ConnectionError = _RequestsConnectionError
+requests.Timeout = _RequestsTimeout
+requests.HTTPError = _RequestsHTTPError
+requests.exceptions = types.SimpleNamespace(
+    ConnectionError=_RequestsConnectionError, Timeout=_RequestsTimeout, HTTPError=_RequestsHTTPError
+)
+requests.cookies = types.SimpleNamespace(create_cookie=lambda **_: None)
+sys.modules["requests"] = requests
+
+
+class _DisabledAES:
+    MODE_ECB = 1
+    @staticmethod
+    def new(*_, **__):
+        raise RuntimeError("Deezer download crypto is disabled in metadata bridge")
+
+
+cryptodome = types.ModuleType("Cryptodome")
+cipher_mod = types.ModuleType("Cryptodome.Cipher")
+cipher_mod.AES = _DisabledAES
+cryptodome.Cipher = cipher_mod
+sys.modules["Cryptodome"] = cryptodome
+sys.modules["Cryptodome.Cipher"] = cipher_mod
 
 
 def _read_response(url: str, params=None, headers=None, limit=MAX_RESPONSE):
@@ -113,8 +219,8 @@ class _Limiter:
 aiolimiter.AsyncLimiter = _Limiter
 sys.modules["aiolimiter"] = aiolimiter
 
-# Load the exact upstream SoundCloud client without importing unrelated Streamrip
-# providers/configuration (or its Deezer crypto/conversion code).
+# Load only the pinned SoundCloud and Deezer clients; Streamrip's CLI, provider
+# dispatcher, conversion stack, and account/configuration modules stay excluded.
 streamrip = types.ModuleType("streamrip")
 streamrip.__path__ = [str(Path(__file__).resolve().parent / "streamrip")]
 sys.modules["streamrip"] = streamrip
@@ -126,7 +232,11 @@ config_mod.Config = object
 sys.modules["streamrip.config"] = config_mod
 exceptions_mod = types.ModuleType("streamrip.exceptions")
 class NonStreamableError(Exception): pass
+class AuthenticationError(Exception): pass
+class MissingCredentialsError(Exception): pass
 exceptions_mod.NonStreamableError = NonStreamableError
+exceptions_mod.AuthenticationError = AuthenticationError
+exceptions_mod.MissingCredentialsError = MissingCredentialsError
 sys.modules["streamrip.exceptions"] = exceptions_mod
 utils_pkg = types.ModuleType("streamrip.utils")
 utils_pkg.__path__ = []
@@ -145,11 +255,16 @@ class SoundcloudDownloadable:
         self.session = session
         self.url = info["url"]
         self.file_type = info["type"]
+class DeezerDownloadable:
+    def __init__(self, *_, **__):
+        raise RuntimeError("Deezer downloads are disabled in metadata bridge")
 downloadable_mod.Downloadable = Downloadable
 downloadable_mod.SoundcloudDownloadable = SoundcloudDownloadable
+downloadable_mod.DeezerDownloadable = DeezerDownloadable
 sys.modules["streamrip.client.downloadable"] = downloadable_mod
 
 from streamrip.client.soundcloud import SoundcloudClient  # noqa: E402
+from streamrip.client.deezer import DeezerClient  # noqa: E402
 
 
 def _new_client(client_id="", app_version=""):
@@ -159,6 +274,61 @@ def _new_client(client_id="", app_version=""):
     file = types.SimpleNamespace(soundcloud=types.SimpleNamespace(client_id="", app_version=""))
     config = types.SimpleNamespace(session=session, file=file)
     return SoundcloudClient(config)
+
+
+def _new_deezer_client():
+    deezer_config = types.SimpleNamespace(arl="")
+    downloads = types.SimpleNamespace(verify_ssl=True, requests_per_minute=30)
+    config = types.SimpleNamespace(session=types.SimpleNamespace(deezer=deezer_config, downloads=downloads))
+    return DeezerClient(config)
+
+
+def _public_deezer_track(raw):
+    track_id = str(raw.get("id", ""))
+    title = str(raw.get("title") or "").strip()
+    artist_obj = raw.get("artist") or {}
+    artist = str(artist_obj.get("name") or "").strip() if isinstance(artist_obj, dict) else ""
+    album_obj = raw.get("album") or {}
+    cover = ""
+    if isinstance(album_obj, dict):
+        candidate = str(album_obj.get("cover_xl") or album_obj.get("cover_big") or "")
+        parsed = urllib.parse.urlsplit(candidate)
+        if parsed.scheme == "https" and parsed.hostname in {"e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net"}:
+            cover = candidate[:2048]
+    if not re.fullmatch(r"[0-9]{1,20}", track_id) or not title:
+        return None
+    return {"id": track_id, "title": title[:500], "artist": artist[:300],
+            "cover": cover or None, "url": f"https://www.deezer.com/track/{track_id}"}
+
+
+async def _deezer_search(query):
+    client = _new_deezer_client()
+    pages = await client.search("track", query, limit=5)
+    rows = pages[0].get("data", []) if pages else []
+    tracks = []
+    seen = set()
+    incomplete_count = 0
+    for row in rows[:5]:
+        if not isinstance(row, dict):
+            incomplete_count += 1
+            continue
+        track = _public_deezer_track(row)
+        if track is None:
+            incomplete_count += 1
+        elif track["id"] not in seen:
+            seen.add(track["id"])
+            tracks.append(track)
+    total = pages[0].get("total", len(tracks)) if pages else 0
+    return {"ok": True, "source": "deezer", "total": int(total) if isinstance(total, int) else len(tracks),
+            "incomplete_count": incomplete_count, "results": tracks}
+
+
+async def _deezer_resolve(track_id):
+    client = _new_deezer_client()
+    raw = await client.get_metadata(track_id, "track")
+    track = _public_deezer_track(raw)
+    return {"ok": True, "source": "deezer", "total": 1 if track else 0,
+            "results": [track] if track else []}
 
 
 def _public_track(raw):
@@ -241,7 +411,31 @@ async def main(args):
         custom_id = SoundcloudClient._get_custom_id(sample)
         if custom_id != "123|_original_download":
             raise RuntimeError("Streamrip SoundCloud client smoke test failed")
-        _emit({"ok": True, "library": "streamrip", "version": "2.2.0", "mode": "soundcloud-original"})
+        deezer = _new_deezer_client()
+        deezer.client.api.search_track = lambda query, limit: {"total": 1, "data": [
+            {"id": 123, "title": "Metadata fixture", "artist": {"name": "Fixture artist"}, "album": {}}
+        ]}
+        def download_must_not_run(*_args, **_kwargs):
+            raise RuntimeError("Deezer download path was called by metadata self-test")
+        deezer.get_downloadable = download_must_not_run
+        page = (await deezer.search("track", "fixture query", limit=1))[0]
+        public = _public_deezer_track(page["data"][0])
+        if page.get("total") != 1 or not public or public["id"] != "123" or "preview" in public:
+            raise RuntimeError("Streamrip Deezer metadata adapter smoke test failed")
+        _emit({"ok": True, "library": "streamrip", "version": "2.2.0",
+               "mode": "soundcloud-original+deezer-metadata-only"})
+        return
+    if len(args) == 2 and args[0] in {"deezer-search", "deezer-resolve"}:
+        operation, value = args
+        if operation == "deezer-search":
+            query = value.strip()
+            if not query or len(query) > 300 or re.match(r"(?i)^(?:https?://|www\.)", query):
+                raise ValueError("Invalid Deezer metadata query")
+            _emit(await _deezer_search(query))
+        else:
+            if not re.fullmatch(r"[0-9]{1,20}", value):
+                raise ValueError("Invalid Deezer track ID")
+            _emit(await _deezer_resolve(value))
         return
     if len(args) < 2 or len(args) > 5:
         raise ValueError("Invalid Streamrip bridge arguments")

@@ -3,7 +3,6 @@ package com.aumakua.app.ui.music
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,24 +19,25 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.aumakua.app.R
 import com.aumakua.app.di.AppContainer
-import com.aumakua.app.engine.*
+import com.aumakua.app.engine.MusicSearch
 import kotlinx.coroutines.*
 
 @Composable
-fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit,
-    onDownloads: () -> Unit) {
+fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit) {
     var results by remember(query) { mutableStateOf<List<MusicSearch.Result>?>(null) }
     var filter by remember { mutableStateOf<MusicSearch.Service?>(null) }
     var menu by remember { mutableStateOf(false) }
-    var busyId by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var previewId by remember { mutableStateOf<String?>(null) }
     var preparingPreviewId by remember { mutableStateOf<String?>(null) }
     val playerRef = remember { mutableStateOf<MediaPlayer?>(null) }
     val scope = rememberCoroutineScope()
-    val providerError = stringResource(R.string.music_provider_unavailable)
-    val qualityError = stringResource(R.string.music_quality_unavailable)
     val previewError = stringResource(R.string.music_preview_unavailable)
+    val selectedFilterLabel = when (filter) {
+        MusicSearch.Service.YOUTUBE_MUSIC -> stringResource(R.string.music_youtube_music)
+        null -> stringResource(R.string.music_all)
+        else -> filter?.name.orEmpty()
+    }
     LaunchedEffect(query) { results = MusicSearch.search(container.appContext, query) }
     DisposableEffect(Unit) {
         onDispose {
@@ -102,7 +102,7 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
                 TextButton(onClick = onBack) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
                 Text(stringResource(R.string.music_results), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Box {
-                    TextButton(onClick = { menu = true }) { Text((filter?.name ?: stringResource(R.string.music_all)) + " ▾") }
+                    TextButton(onClick = { menu = true }) { Text(selectedFilterLabel + " ▾") }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.music_all)) }, onClick = { filter = null; menu = false })
                         MusicSearch.Service.entries.forEach { service -> DropdownMenuItem(text = {
@@ -113,14 +113,20 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
             }
         }
         if (results == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text(stringResource(R.string.music_match_candidates_note), Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         message?.let { Text(it, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error) }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
             results.orEmpty().filter { filter == null || it.service == filter }.forEach { result ->
                 item {
                     Text(if (result.service == MusicSearch.Service.YOUTUBE_MUSIC) stringResource(R.string.music_youtube_music)
                         else result.service.name, style = MaterialTheme.typography.labelLarge)
-                    if (result.issue != null) Text(stringResource(if (result.issue == "spotify-authorization-required")
-                        R.string.music_spotify_auth else R.string.music_provider_unavailable), style = MaterialTheme.typography.bodySmall)
+                    if (result.issue != null) Text(stringResource(when (result.issue) {
+                        "spotify-authorization-required" -> R.string.music_spotify_auth
+                        "youtube-music-metadata-unavailable" -> R.string.music_youtube_unavailable
+                        "music-metadata-incomplete" -> R.string.music_metadata_incomplete
+                        else -> R.string.music_metadata_provider_error
+                    }), style = MaterialTheme.typography.bodySmall)
                     else if (result.tracks.isEmpty()) Text(stringResource(R.string.music_no_results))
                 }
                 items(result.tracks, key = { "${it.service}:${it.id}:${it.url}" }) { track ->
@@ -130,49 +136,27 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
                         MusicSearch.Service.DEEZER -> Color(0xFFA238FF)
                         MusicSearch.Service.YOUTUBE_MUSIC -> Color(0xFFFF0033)
                     }
-                    val isSoundCloud = track.service == MusicSearch.Service.SOUNDCLOUD
                     Surface(shape = RoundedCornerShape(18.dp), border = BorderStroke(.6.dp, border.copy(alpha = .38f)),
-                        modifier = Modifier.fillMaxWidth().then(if (isSoundCloud) Modifier.clickable(enabled = busyId == null) {
-                            stopPreview()
-                            busyId = track.url; message = null
-                            scope.launch {
-                                try {
-                                    val link = ServiceLinks.parse(track.url) ?: error("Invalid music link")
-                                    val media = ExternalEngine.metadata(container.appContext, link)
-                                    require(media.isNotEmpty()) { "No downloadable media was listed" }
-                                    val single = media.singleOrNull()
-                                    val audio = single?.audio
-                                    if (single != null && audio != null && runCatching { audio.select() }.isFailure) {
-                                        message = qualityError
-                                        return@launch
-                                    }
-                                    com.aumakua.app.work.DownloadLauncher.launchExternal(container, track.url,
-                                        track.title, media.map { it.id }.toSet(), emptyMap(), false)
-                                    onDownloads()
-                                } catch (e: CancellationException) { throw e }
-                                catch (_: Exception) { message = providerError }
-                                finally { busyId = null }
-                            }
-                        } else Modifier)) {
+                        modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             AsyncImage(track.cover, null, Modifier.size(64.dp), contentScale = ContentScale.Crop)
                             Column(Modifier.weight(1f)) {
                                 Text(track.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                                Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                Text(if (track.artist.isBlank()) stringResource(R.string.music_artist_unknown) else track.artist,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                                 Text(stringResource(when (track.service) {
-                                    MusicSearch.Service.SOUNDCLOUD -> R.string.music_check_full
+                                    MusicSearch.Service.SOUNDCLOUD -> R.string.music_metadata_only
                                     MusicSearch.Service.DEEZER -> if (track.previewUrl != null) R.string.music_preview_note else R.string.music_preview_no_source
                                     MusicSearch.Service.SPOTIFY, MusicSearch.Service.YOUTUBE_MUSIC -> R.string.music_metadata_only
                                 }), style = MaterialTheme.typography.labelSmall)
                             }
                             when (track.service) {
-                                MusicSearch.Service.SOUNDCLOUD -> if (busyId == track.url)
-                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                MusicSearch.Service.SOUNDCLOUD -> Unit
                                 MusicSearch.Service.DEEZER -> TextButton(onClick = {
                                     if (previewId == track.id) stopPreview() else startPreview(track)
-                                }, enabled = busyId == null && track.previewUrl != null) {
+                                }, enabled = track.previewUrl != null) {
                                     Text(stringResource(when {
                                         preparingPreviewId == track.id -> R.string.music_preview_loading
                                         previewId == track.id -> R.string.music_preview_stop
