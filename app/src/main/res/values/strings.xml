@@ -466,6 +466,7 @@
     <string name="soundcloud_likely_lyrics">Possible lyrics from track info — review before embedding</string>
     <string name="soundcloud_embed_reviewed_lyrics">Embed this text as lyrics</string>
     <string name="soundcloud_track_info">About this track</string>
+    <string name="music_youtube_music">YouTube Music</string>
     <string name="music_results">Search results</string>
     <string name="music_all">All services</string>
     <string name="music_hint">Search tracks or paste a music link</string>

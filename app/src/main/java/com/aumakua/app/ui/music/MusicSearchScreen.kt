@@ -105,8 +105,9 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
                     TextButton(onClick = { menu = true }) { Text((filter?.name ?: stringResource(R.string.music_all)) + " ▾") }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.music_all)) }, onClick = { filter = null; menu = false })
-                        MusicSearch.Service.entries.forEach { service -> DropdownMenuItem(text = { Text(service.name) },
-                            onClick = { filter = service; menu = false }) }
+                        MusicSearch.Service.entries.forEach { service -> DropdownMenuItem(text = {
+                            Text(if (service == MusicSearch.Service.YOUTUBE_MUSIC) stringResource(R.string.music_youtube_music) else service.name)
+                        }, onClick = { filter = service; menu = false }) }
                     }
                 }
             }
@@ -116,7 +117,8 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
             results.orEmpty().filter { filter == null || it.service == filter }.forEach { result ->
                 item {
-                    Text(result.service.name, style = MaterialTheme.typography.labelLarge)
+                    Text(if (result.service == MusicSearch.Service.YOUTUBE_MUSIC) stringResource(R.string.music_youtube_music)
+                        else result.service.name, style = MaterialTheme.typography.labelLarge)
                     if (result.issue != null) Text(stringResource(if (result.issue == "spotify-authorization-required")
                         R.string.music_spotify_auth else R.string.music_provider_unavailable), style = MaterialTheme.typography.bodySmall)
                     else if (result.tracks.isEmpty()) Text(stringResource(R.string.music_no_results))
@@ -126,6 +128,7 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
                         MusicSearch.Service.SOUNDCLOUD -> Color(0xFFFF6A18)
                         MusicSearch.Service.SPOTIFY -> Color(0xFF1DB954)
                         MusicSearch.Service.DEEZER -> Color(0xFFA238FF)
+                        MusicSearch.Service.YOUTUBE_MUSIC -> Color(0xFFFF0033)
                     }
                     val isSoundCloud = track.service == MusicSearch.Service.SOUNDCLOUD
                     Surface(shape = RoundedCornerShape(18.dp), border = BorderStroke(.6.dp, border.copy(alpha = .38f)),
@@ -161,7 +164,7 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
                                 Text(stringResource(when (track.service) {
                                     MusicSearch.Service.SOUNDCLOUD -> R.string.music_check_full
                                     MusicSearch.Service.DEEZER -> if (track.previewUrl != null) R.string.music_preview_note else R.string.music_preview_no_source
-                                    MusicSearch.Service.SPOTIFY -> R.string.music_metadata_only
+                                    MusicSearch.Service.SPOTIFY, MusicSearch.Service.YOUTUBE_MUSIC -> R.string.music_metadata_only
                                 }), style = MaterialTheme.typography.labelSmall)
                             }
                             when (track.service) {
@@ -177,7 +180,7 @@ fun MusicSearchScreen(container: AppContainer, query: String, onBack: () -> Unit
                                         else -> R.string.music_preview_play
                                     }), maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 }
-                                MusicSearch.Service.SPOTIFY -> Unit
+                                MusicSearch.Service.SPOTIFY, MusicSearch.Service.YOUTUBE_MUSIC -> Unit
                             }
                         }
                     }

@@ -1,9 +1,8 @@
 package com.aumakua.app.ui.home
 
 import com.aumakua.app.engine.LinkParser
-import com.aumakua.app.engine.MusicSearch
 
-/** A recognized link always follows its content route; the music toggle only changes plain-text intent. */
+/** A recognized provider link follows its provider route; only plain text uses the music toggle. */
 internal object HomeInputRouter {
     sealed interface Action {
         data class OpenLink(val url: String) : Action
@@ -11,25 +10,24 @@ internal object HomeInputRouter {
         data object Invalid : Action
     }
 
-    private val urlLike = Regex("(?i)(?:https?://|www\\.)")
-    private val urlToken = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+    private val urlLike = Regex("(?i)(?:[a-z][a-z0-9+.-]*://|www\\.|spotify:)")
 
     fun route(input: String, musicMode: Boolean): Action {
         val text = input.trim()
         if (text.isEmpty()) return Action.Invalid
 
-        // Instagram and supported external media links are always opened directly,
-        // even if the user left music search toggled on.
+        // Track links embedded in a title/prefix are routed to their own metadata
+        // resolver before generic media links (notably SoundCloud and YouTube).
+        val musicLinks = MusicInputLinkParser.parseAll(text)
+        if (musicLinks.isNotEmpty()) {
+            if (musicLinks.size != 1) return Action.Invalid
+            return Action.SearchMusic(musicLinks.single().url)
+        }
+
+        // Preserve direct routes for supported non-music media links.
         LinkParser.extractUrl(text)?.let { return Action.OpenLink(it) }
 
-        // Deezer/Spotify track URLs use their provider-specific resolver rather than
-        // the generic media preview. They are links too, so they are never sent back
-        // as raw artist/title search terms by accident.
-        val providerLink = urlToken.find(text)?.value?.trimEnd(',', '.', ';', ')', ']', '}')
-        if (providerLink != null && MusicSearch.linkService(providerLink) != null)
-            return Action.SearchMusic(providerLink)
-
-        // Don't turn a malformed or unsupported URL into a search for its whole URL.
+        // Never pass malformed, unsupported, or ambiguous URL-looking input to a provider search.
         if (urlLike.containsMatchIn(text)) return Action.Invalid
 
         if (musicMode) return Action.SearchMusic(text)

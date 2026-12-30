@@ -13,7 +13,7 @@ import java.io.InputStream
 
 /** Discovery is never evidence of permission, full-track availability or bitrate. */
 object MusicSearch {
-    enum class Service { SOUNDCLOUD, DEEZER, SPOTIFY }
+    enum class Service { DEEZER, SOUNDCLOUD, SPOTIFY, YOUTUBE_MUSIC }
     data class Track(val service: Service, val id: String, val title: String, val artist: String,
         val cover: String?, val url: String, val previewUrl: String? = null, val previewAdvertised: Boolean = previewUrl != null,
         val previewHost: String? = null, val previewRejected: String? = null)
@@ -21,13 +21,26 @@ object MusicSearch {
     private val client = Http.client.newBuilder().cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(false).followSslRedirects(false).callTimeout(25, TimeUnit.SECONDS).build()
 
+    /** Return a source only for a syntactically valid direct track URL. */
     fun linkService(input: String): Service? = runCatching {
         val uri = URI(input.trim())
-        if (uri.scheme !in setOf("https", "http") || uri.userInfo != null || uri.port != -1) return null
-        when (uri.host?.lowercase()) {
-            "soundcloud.com", "www.soundcloud.com", "m.soundcloud.com" -> Service.SOUNDCLOUD
-            "deezer.com", "www.deezer.com" -> Service.DEEZER
-            "open.spotify.com" -> Service.SPOTIFY
+        if (!uri.scheme.equals("https", true) && !uri.scheme.equals("http", true)) return null
+        if (uri.rawUserInfo != null || uri.port != -1) return null
+        val path = uri.rawPath.orEmpty()
+        when (uri.host?.lowercase(java.util.Locale.ROOT)) {
+            "deezer.com", "www.deezer.com" ->
+                if (Regex("/(?:[a-z]{2}/)?track/[0-9]{1,20}/?", RegexOption.IGNORE_CASE).matches(path)) Service.DEEZER else null
+            "open.spotify.com" ->
+                if (Regex("/(?:intl-[a-z]{2}(?:-[a-z]{2})?/)?track/[A-Za-z0-9]{22}/?", RegexOption.IGNORE_CASE).matches(path)) Service.SPOTIFY else null
+            "soundcloud.com", "www.soundcloud.com", "m.soundcloud.com" -> {
+                val link = ServiceLinks.parse(input)?.takeIf { it.service == ServiceLinks.Service.SOUNDCLOUD }
+                if (link != null && URI(link.url).path.orEmpty().trim('/').split('/').size == 2) Service.SOUNDCLOUD else null
+            }
+            "music.youtube.com" -> {
+                val ids = if (path.trimEnd('/') == "/watch") uri.rawQuery.orEmpty().split('&')
+                    .filter { it.startsWith("v=") }.map { it.substringAfter('=') }.distinct() else emptyList()
+                if (ids.size == 1 && ids.single().matches(Regex("[A-Za-z0-9_-]{11}"))) Service.YOUTUBE_MUSIC else null
+            }
             else -> null
         }
     }.getOrNull()
@@ -36,16 +49,53 @@ object MusicSearch {
         val query = input.trim().take(300)
         require(query.isNotBlank())
         val linked = linkService(query)
-        (if (linked != null) listOf(linked) else Service.entries).map { service -> async {
+        // Keep independent Deezer and SoundCloud results, with Deezer surfaced first.
+        sourceOrder(linked).map { service -> async {
             try {
                 when (service) {
                     Service.SOUNDCLOUD -> Result(service, ExternalEngine.searchSoundCloud(context, query))
                     Service.DEEZER -> Result(service, withContext(Dispatchers.IO) { deezer(query, linked != null) })
                     Service.SPOTIFY -> Result(service, emptyList(), "spotify-authorization-required")
+                    Service.YOUTUBE_MUSIC -> Result(service, withContext(Dispatchers.IO) { youtubeMusic(query) })
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { Result(service, emptyList(), "music-provider-unavailable") }
         } }.awaitAll()
+    }
+
+    internal fun sourceOrder(linked: Service?): List<Service> =
+        linked?.let { listOf(it) } ?: listOf(Service.DEEZER, Service.SOUNDCLOUD, Service.SPOTIFY)
+
+    private suspend fun youtubeMusic(query: String): List<Track> = withContext(Dispatchers.IO) {
+        val uri = URI(query)
+        val videoIds = uri.rawQuery.orEmpty().split('&').filter { it.startsWith("v=") }
+            .map { it.substringAfter('=') }.distinct()
+        val videoId = videoIds.singleOrNull()?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+            ?: return@withContext emptyList()
+        val endpoint = "https://www.youtube.com/oembed".toHttpUrl().newBuilder()
+            .addQueryParameter("url", "https://www.youtube.com/watch?v=$videoId")
+            .addQueryParameter("format", "json").build()
+        val responseText = client.newCall(Request.Builder().url(endpoint).header("Accept", "application/json").build())
+            .execute().use { response ->
+                check(response.isSuccessful)
+                response.body?.byteStream()?.use { it.readBytesBounded(512 * 1024) }?.toString(Charsets.UTF_8) ?: error("body")
+            }
+        listOf(parseYouTubeMusicOEmbed(videoId, JSONObject(responseText)))
+    }
+
+    /** Parse only metadata returned for the exact YouTube video ID; never expose media URLs. */
+    internal fun parseYouTubeMusicOEmbed(id: String, root: JSONObject): Track {
+        require(id.matches(Regex("[A-Za-z0-9_-]{11}")))
+        require(root.optString("type") == "video") { "YouTube response is not video metadata" }
+        val title = root.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: error("YouTube title missing")
+        val artist = root.optString("author_name").takeIf { it.isNotBlank() && it != "null" } ?: error("YouTube channel missing")
+        val thumbnail = root.optString("thumbnail_url").takeIf { raw ->
+            runCatching { URI(raw) }.getOrNull()?.let {
+                it.scheme == "https" && it.host?.lowercase(java.util.Locale.ROOT) == "i.ytimg.com"
+            } == true
+        }
+        return Track(Service.YOUTUBE_MUSIC, id, title, artist, thumbnail,
+            "https://music.youtube.com/watch?v=$id")
     }
 
     private suspend fun deezer(query: String, linked: Boolean): List<Track> = withContext(Dispatchers.IO) {

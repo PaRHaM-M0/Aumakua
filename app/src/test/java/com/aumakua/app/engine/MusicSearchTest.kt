@@ -26,8 +26,39 @@ class MusicSearchTest {
     @Test fun `music links reject credential and port spoofing`() {
         assertNull(MusicSearch.linkService("https://open.spotify.com@evil.invalid/track/x"))
         assertNull(MusicSearch.linkService("https://open.spotify.com:444/track/x"))
-        assertEquals(MusicSearch.Service.SPOTIFY, MusicSearch.linkService("https://open.spotify.com/track/x?si=tracking"))
+        assertEquals(MusicSearch.Service.SPOTIFY, MusicSearch.linkService("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=tracking"))
     }
+
+    @Test fun `youtube music oembed resolves only title channel and a safe thumbnail`() {
+        val id = "dQw4w9WgXcQ"
+        val track = MusicSearch.parseYouTubeMusicOEmbed(id,
+            JSONObject("""{"type":"video","title":"Song title","author_name":"Artist channel","thumbnail_url":"https://i.ytimg.com/vi/$id/hqdefault.jpg"}"""))
+        assertEquals(MusicSearch.Service.YOUTUBE_MUSIC, track.service)
+        assertEquals(id, track.id)
+        assertEquals("Song title", track.title)
+        assertEquals("Artist channel", track.artist)
+        assertNull(track.previewUrl)
+        assertTrue(track.url.startsWith("https://music.youtube.com/watch?v="))
+        val untrustedThumbnail = MusicSearch.parseYouTubeMusicOEmbed(id,
+            JSONObject("""{"type":"video","title":"Song title","author_name":"Artist channel","thumbnail_url":"https://evil.invalid/image.jpg"}"""))
+        assertNull(untrustedThumbnail.cover)
+    }
+
+    @Test fun `music link classification requires track routes not just a provider hostname`() {
+        assertNull(MusicSearch.linkService("https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC"))
+        assertNull(MusicSearch.linkService("https://www.deezer.com/track/not-numeric"))
+        assertNull(MusicSearch.linkService("https://music.youtube.com/watch?list=playlist"))
+        assertEquals(MusicSearch.Service.DEEZER, MusicSearch.linkService("https://www.deezer.com/track/123"))
+        assertEquals(MusicSearch.Service.SOUNDCLOUD, MusicSearch.linkService("https://soundcloud.com/artist/track"))
+    }
+
+
+    @Test fun `plain title searches Deezer first and keeps SoundCloud independent`() {
+        assertEquals(listOf(MusicSearch.Service.DEEZER, MusicSearch.Service.SOUNDCLOUD, MusicSearch.Service.SPOTIFY),
+            MusicSearch.sourceOrder(null))
+        assertEquals(listOf(MusicSearch.Service.SOUNDCLOUD), MusicSearch.sourceOrder(MusicSearch.Service.SOUNDCLOUD))
+    }
+
     @Test fun `soundcloud search never accepts arbitrary extractor URLs`() {
         val tracks = MusicSearch.parseSoundCloud(JSONObject("""{"entries":[{"id":"1","title":"Good","url":"https://soundcloud.com/artist/track?utm_source=share"},{"id":"2","url":"https://evil.invalid/file"}]}"""))
         assertEquals(1, tracks.size)

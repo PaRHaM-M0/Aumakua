@@ -466,6 +466,7 @@
     <string name="soundcloud_likely_lyrics">متن احتمالی آهنگ از توضیحات — پیش از ذخیره بررسی کنید</string>
     <string name="soundcloud_embed_reviewed_lyrics">این متن در فیلد متن آهنگ ذخیره شود</string>
     <string name="soundcloud_track_info">دربارهٔ این آهنگ</string>
+    <string name="music_youtube_music">YouTube Music</string>
     <string name="music_results">نتایج جست‌وجو</string>
     <string name="music_all">همهٔ سرویس‌ها</string>
     <string name="music_hint">جست‌وجوی آهنگ یا پیوند موسیقی</string>

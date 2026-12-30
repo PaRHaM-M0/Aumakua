@@ -101,7 +101,7 @@ fun HomeScreen(
         val clip = cm?.primaryClip
         if (clip != null && clip.itemCount > 0) {
             val text = clip.getItemAt(0).coerceToText(context)?.toString() ?: return null
-            if (LinkParser.extractUrl(text) != null) return text
+            if (LinkParser.extractUrl(text) != null || MusicInputLinkParser.parseAll(text).isNotEmpty()) return text
         }
         return null
     }
@@ -110,7 +110,7 @@ fun HomeScreen(
         val text = readClipboard()
         clipboardHint = text != null && linkValue.text.isBlank()
         if (text != null && linkValue.text.isBlank()) {
-            replaceLink(LinkParser.extractUrl(text) ?: "")
+            replaceLink(if (MusicInputLinkParser.parseAll(text).isNotEmpty()) text else LinkParser.extractUrl(text) ?: "")
         }
     }
 
@@ -154,7 +154,7 @@ fun HomeScreen(
         OutlinedTextField(
             value = linkValue,
             onValueChange = { next ->
-                val extracted = LinkParser.extractUrl(next.text)
+                val extracted = if (MusicInputLinkParser.parseAll(next.text).isEmpty()) LinkParser.extractUrl(next.text) else null
                 linkValue = if (extracted != null && extracted != next.text)
                     androidx.compose.ui.text.input.TextFieldValue(extracted, androidx.compose.ui.text.TextRange(extracted.length))
                 else next
@@ -178,7 +178,8 @@ fun HomeScreen(
                 IconButton(onClick = {
                     val text = readClipboard()
                     if (text != null) {
-                        replaceLink(LinkParser.extractUrl(text) ?: text.trim())
+                        replaceLink(if (MusicInputLinkParser.parseAll(text).isNotEmpty()) text.trim()
+                            else LinkParser.extractUrl(text) ?: text.trim())
                         clipboardHint = false
                     } else {
                         clipboardHint = true
