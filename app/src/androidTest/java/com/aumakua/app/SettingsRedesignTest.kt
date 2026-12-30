@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.view.View
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -20,7 +19,6 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
@@ -135,13 +133,17 @@ class SettingsRedesignTest {
 
     private fun centerSettingsNode(tag: String) {
         val scroll = compose.onNodeWithTag("settings-scroll-content")
-        repeat(5) {
+        repeat(24) {
             val viewport = scroll.fetchSemanticsNode().boundsInRoot
             val target = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
             val offset = target.center.y - viewport.center.y
-            if (abs(offset) < viewport.height * 0.1f) return
-            scroll.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
-                scrollBy(0f, offset)
+            if (kotlin.math.abs(offset) < viewport.height * 0.2f) return
+            scroll.performTouchInput {
+                if (offset > 0f) {
+                    swipeUp(startY = height * 0.72f, endY = height * 0.57f)
+                } else {
+                    swipeDown(startY = height * 0.43f, endY = height * 0.58f)
+                }
             }
         }
     }
