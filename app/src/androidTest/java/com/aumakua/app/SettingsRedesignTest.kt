@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.view.View
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -19,6 +20,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
@@ -86,10 +88,7 @@ class SettingsRedesignTest {
                     hiddenBounds,
                     "Hidden Profiles belongs inside the Privacy subsection",
                 )
-                repeat(2) {
-                    compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeUp() }
-                }
-                compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeDown() }
+                centerSettingsNode("settings-about-identity")
                 compose.onNodeWithTag("settings-about-identity").assertIsDisplayed()
                 saveSettingsScreenshot("settings-fa-about-${Build.VERSION.SDK_INT}-LIGHT")
 
@@ -110,10 +109,7 @@ class SettingsRedesignTest {
                 compose.waitUntil(10_000) {
                     compose.onAllNodesWithTag("settings-about-identity").fetchSemanticsNodes().isNotEmpty()
                 }
-                repeat(2) {
-                    compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeUp() }
-                }
-                compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeDown() }
+                centerSettingsNode("settings-about-identity")
                 compose.onNodeWithTag("settings-about-identity").assertIsDisplayed()
                 saveSettingsScreenshot("settings-fa-about-${Build.VERSION.SDK_INT}-DARK")
                 repeat(2) {
@@ -135,6 +131,25 @@ class SettingsRedesignTest {
                 .commit()
             setSystemFontScale(instrumentation, originalFontScale)
         }
+    }
+
+    private fun centerSettingsNode(tag: String) {
+        val scroll = compose.onNodeWithTag("settings-scroll-content")
+        repeat(6) {
+            val viewport = scroll.fetchSemanticsNode().boundsInRoot
+            val target = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            val offset = target.center.y - viewport.center.y
+            if (abs(offset) < viewport.height * 0.12f) return
+            scroll.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy ->
+                scrollBy(0f, offset)
+            }
+        }
+        val viewport = scroll.fetchSemanticsNode().boundsInRoot
+        val target = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Settings item $tag must be centered in the scroll viewport: target=$target viewport=$viewport",
+            target.top >= viewport.top && target.bottom <= viewport.bottom,
+        )
     }
 
     private fun assertBoundsContain(parent: Rect, child: Rect, message: String) {
