@@ -205,7 +205,7 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
 internal fun BatchPostTile(image: String?, owner: String, ordinal: Int, carousel: Boolean, video: Boolean,
     selected: Boolean, onToggle: () -> Unit, onOpen: () -> Unit, thumbnailAction: @Composable () -> Unit) {
     Card(Modifier.fillMaxWidth().testTag("batch-post-tile").clickable(onClick = onOpen),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
             AsyncImage(image, owner, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Checkbox(selected, { onToggle() }, Modifier.align(Alignment.TopStart).size(36.dp).testTag("batch-post-select"))

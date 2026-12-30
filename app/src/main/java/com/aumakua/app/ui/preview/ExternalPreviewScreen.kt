@@ -278,7 +278,7 @@ fun ExternalPreviewScreen(container: AppContainer, url: String, onBack: () -> Un
 @Composable
 internal fun ExternalMediaGridTile(item: ExternalMedia, selected: Boolean, onToggle: () -> Unit, onOpen: () -> Unit) {
     Card(Modifier.fillMaxWidth().testTag("external-media-tile").clickable(onClick = onOpen),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             AsyncImage(item.thumbnail ?: item.directUrl, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Checkbox(selected, { onToggle() }, Modifier.align(Alignment.TopStart).size(36.dp).testTag("external-media-select"))

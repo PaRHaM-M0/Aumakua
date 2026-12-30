@@ -58,6 +58,8 @@ class PreviewDetailsLayoutTest {
             assertTrue("Horizontal scroll should reveal more of the trailing action",
                 thumbnail.width > initialThumbnail.width && thumbnail.width > 0f)
             assertTrue("All three actions stay on one row", kotlin.math.abs(thumbnail.top - first.top) < 1f)
+            assertTrue("Thumbnail keeps a 40dp touch target",
+                thumbnail.height >= 40f * context.resources.displayMetrics.density - 1f)
         }
     }
     @Test fun completedBorderFadesAfterFiveSecondsButActiveBorderRemains() {

@@ -336,7 +336,7 @@ internal fun LoadedContent(
                             .fillMaxWidth()
                             .aspectRatio(1f)
                             .bringIntoViewRequester(bringIntoView)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .combinedClickable(
                                 onClick = { onTap(item.index) },
                                 onLongClick = { onLongPress(item.index) },
