@@ -19,6 +19,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.aumakua.app.data.db.DownloadTaskEntity
 import com.aumakua.app.engine.MusicSearch
 import com.aumakua.app.ui.downloads.DownloadsScreen
+import com.aumakua.app.ui.downloads.TaskCard
 import com.aumakua.app.ui.music.MusicTrackCard
 import org.junit.Assert.*
 import org.junit.Rule
@@ -53,17 +54,9 @@ class MusicAndDownloadsResponsiveTest {
         }
     }
 
-    @Test fun downloadsQueueSummaryReflowsWithoutClippingInRtlAtNarrowWidthAndLargeText() {
+    @Test fun downloadsQueueSummaryAndSortReflowInNarrowRtlLargeText() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val container = (context.applicationContext as AumakuaApp).container
-        val dao = container.db.downloadDao()
-        val fixtureId = kotlinx.coroutines.runBlocking {
-            dao.insert(DownloadTaskEntity(title = "Responsive queue fixture", source = "offline",
-                kind = "EXTERNAL", state = "RUNNING", progress = 48, totalItems = 2, doneItems = 1,
-                errorKey = null, errorDetail = null, outputPath = null, createdAt = System.currentTimeMillis(),
-                finishedAt = null, payload = null, mode = "FILES", transferredBytes = 512 * 1024L))
-        }
-        try {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity -> activity.setContent { MaterialTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,
@@ -71,29 +64,42 @@ class MusicAndDownloadsResponsiveTest {
                     Box(Modifier.width(280.dp)) { DownloadsScreen(container) }
                 }
             } } }
-            compose.waitUntil(10_000) {
-                runCatching { compose.onNodeWithTag("download-task-$fixtureId").fetchSemanticsNode() }.isSuccess
-            }
-            compose.onNodeWithTag("download-task-$fixtureId").performScrollTo()
-            compose.waitForIdle()
-            compose.onNodeWithTag("download-task-header-$fixtureId").assertExists()
-            val taskCard = compose.onNodeWithTag("download-task-$fixtureId").fetchSemanticsNode().boundsInRoot
-            val pause = compose.onNodeWithTag("download-action-pause-$fixtureId").fetchSemanticsNode().boundsInRoot
-            val cancel = compose.onNodeWithTag("download-action-cancel-$fixtureId").fetchSemanticsNode().boundsInRoot
-            assertTrue("pause button should fit inside task card: card=$taskCard pause=$pause",
-                pause.left >= taskCard.left - 1 && pause.right <= taskCard.right + 1)
-            assertTrue("cancel button should fit inside task card: card=$taskCard cancel=$cancel",
-                cancel.left >= taskCard.left - 1 && cancel.right <= taskCard.right + 1)
-            assertTrue("large-font actions should stack vertically", pause.bottom <= cancel.top + 1)
             val tags = listOf("queue-stat-running", "queue-stat-queued", "queue-stat-paused")
             val bounds = tags.map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
             bounds.forEach { assertTrue("queue stat must be visible", it.width > 0 && it.height > 0) }
             bounds.zipWithNext().forEach { (a, b) ->
                 assertTrue("compact queue stats should stack, not overlap", a.bottom <= b.top + 1)
             }
-            val sort = compose.onNodeWithTag("downloads-sort").fetchSemanticsNode().boundsInRoot
-            assertTrue("sort action must remain on-screen", sort.width > 0)
+            assertTrue(compose.onNodeWithTag("downloads-sort").fetchSemanticsNode().boundsInRoot.width > 0)
         }
-        } finally { kotlinx.coroutines.runBlocking { dao.getById(fixtureId)?.let { dao.delete(it) } } }
+    }
+
+    @Test fun downloadTaskActionsStackInsideNarrowRtlCardAtLargeFont() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val container = (context.applicationContext as AumakuaApp).container
+        val id = 4_321L
+        val task = DownloadTaskEntity(id = id, title = "Long running transfer fixture", source = "offline",
+            kind = "EXTERNAL", state = "RUNNING", progress = 48, totalItems = 2, doneItems = 1,
+            errorKey = null, errorDetail = null, outputPath = null, createdAt = System.currentTimeMillis(),
+            finishedAt = null, payload = null, mode = "FILES", transferredBytes = 512 * 1024L)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent { MaterialTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,
+                    LocalDensity provides Density(LocalDensity.current.density, 1.5f)) {
+                    Box(Modifier.width(280.dp)) {
+                        TaskCard(task, container, onCancel = {}, onRetry = {}, onPause = {}, onResume = {}, onOpen = {})
+                    }
+                }
+            } } }
+            val card = compose.onNodeWithTag("download-task-$id").fetchSemanticsNode().boundsInRoot
+            val pause = compose.onNodeWithTag("download-action-pause-$id").fetchSemanticsNode().boundsInRoot
+            val cancel = compose.onNodeWithTag("download-action-cancel-$id").fetchSemanticsNode().boundsInRoot
+            assertTrue("task card should be measured", card.width > 0 && card.height > 0)
+            assertTrue("pause button should fit inside task card: card=$card pause=$pause",
+                pause.width > 0 && pause.left >= card.left - 1 && pause.right <= card.right + 1)
+            assertTrue("cancel button should fit inside task card: card=$card cancel=$cancel",
+                cancel.width > 0 && cancel.left >= card.left - 1 && cancel.right <= card.right + 1)
+            assertTrue("large-font actions should stack vertically", pause.bottom <= cancel.top + 1)
+        }
     }
 }

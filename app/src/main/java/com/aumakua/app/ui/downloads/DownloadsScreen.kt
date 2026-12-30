@@ -305,7 +305,7 @@ private fun DownloadTaskItem(
 }
 
 @Composable
-private fun TaskCard(
+internal fun TaskCard(
     task: DownloadTaskEntity,
     container: AppContainer,
     onCancel: () -> Unit,
