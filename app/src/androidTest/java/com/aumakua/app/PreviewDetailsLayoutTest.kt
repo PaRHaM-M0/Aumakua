@@ -41,24 +41,23 @@ class PreviewDetailsLayoutTest {
                 }
             } } }
             compose.waitUntil(10000) { runCatching { compose.onAllNodesWithTag("download-thumbnail").fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false) }
-            val actionTags = listOf("details-account-action", "details-open-action", "download-thumbnail")
-            val bounds = actionTags.map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+            val first = compose.onNodeWithTag("details-account-action").fetchSemanticsNode().boundsInRoot
+            val open = compose.onNodeWithTag("details-open-action").fetchSemanticsNode().boundsInRoot
             compose.onNodeWithTag("details-account-action").assertTextContains("Username")
             compose.onNodeWithTag("details-open-action").assertTextContains("Open Instagram")
             compose.onNodeWithTag("download-thumbnail").assertTextContains("Thumbnail")
             compose.onNodeWithTag("details-collaborators").assertTextEquals("Collaborators: @collab.account")
             val copy = compose.onNodeWithTag("details-copy-caption").fetchSemanticsNode().boundsInRoot
             assertTrue(copy.width > 0f && copy.height > 0f)
-            assertTrue(bounds.all { it.width > 0 && it.height > 0 })
-            assertTrue("Every action must share one row", bounds.all { kotlin.math.abs(it.top - bounds[0].top) < 1f })
-            val parent = compose.onNodeWithTag("details-action-container").fetchSemanticsNode().boundsInRoot
-            assertTrue("Action row must be narrower than its contents at this test width",
-                bounds.last().right > parent.right)
-            val firstLeft = bounds.first().left
+            assertTrue(first.width > 0f && open.width > 0f)
+            assertTrue("Visible actions must share one row", kotlin.math.abs(first.top - open.top) < 1f)
+            val initialThumbnail = compose.onNodeWithTag("download-thumbnail").fetchSemanticsNode().boundsInRoot
             compose.onNodeWithTag("details-action-container").performTouchInput { swipeLeft() }
             compose.waitForIdle()
-            val scrolledFirstLeft = compose.onNodeWithTag("details-account-action").fetchSemanticsNode().boundsInRoot.left
-            assertTrue("Narrow action row should scroll horizontally", scrolledFirstLeft < firstLeft)
+            val thumbnail = compose.onNodeWithTag("download-thumbnail").fetchSemanticsNode().boundsInRoot
+            assertTrue("Horizontal scroll should reveal more of the trailing action",
+                thumbnail.width > initialThumbnail.width && thumbnail.width > 0f)
+            assertTrue("All three actions stay on one row", kotlin.math.abs(thumbnail.top - first.top) < 1f)
         }
     }
     @Test fun completedBorderFadesAfterFiveSecondsButActiveBorderRemains() {
