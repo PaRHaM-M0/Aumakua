@@ -17,15 +17,15 @@ class BatchViewModel(private val container: AppContainer) : ViewModel() {
     data class Entry(val url: String, val posts: List<PostInfo> = emptyList(),
                      val external: List<ExternalMedia> = emptyList(), val error: AppError? = null)
     data class State(val entries: List<Entry> = emptyList(), val busy: Boolean = false,
-                     val scanned: Int = 0, val total: Int = 0)
+                     val scanned: Int = 0, val total: Int = 0, val rejectedInputs: Int = 0)
     private val mutable = MutableStateFlow(State())
     val state = mutable.asStateFlow()
     private var scan: Job? = null
 
-    fun scan(urls: List<String>) {
+    fun scan(urls: List<String>, rejectedInputs: Int = 0) {
         if (mutable.value.busy) return
         scan = viewModelScope.launch {
-            mutable.value = State(busy = true, total = urls.size)
+            mutable.value = State(busy = true, total = urls.size, rejectedInputs = rejectedInputs)
             try {
                 for ((index, url) in urls.withIndex()) {
                     ensureActive()
@@ -48,8 +48,12 @@ class BatchViewModel(private val container: AppContainer) : ViewModel() {
         val entries = mutable.value.entries
         val posts = selectedPosts(entries, selected, choices)
         if (zip) {
+            val seenExternal = mutableSetOf<String>()
             val sources = entries.mapIndexedNotNull { ei, entry ->
+                val link = ServiceLinks.parse(entry.url) ?: return@mapIndexedNotNull null
+                val service = link.service
                 val media = entry.external.filterIndexed { index, _ -> selected.isEmpty() || key(ei, -1, index) in selected }
+                    .filter { item -> seenExternal.add("$service:${item.id}") }
                 if (media.isEmpty()) null else org.json.JSONObject().put("external_url", entry.url)
                     .put("selected_ids", org.json.JSONArray(media.map { it.id }))
                     .put("choices", org.json.JSONObject(entry.external.mapIndexedNotNull { index, item ->
@@ -63,15 +67,35 @@ class BatchViewModel(private val container: AppContainer) : ViewModel() {
             "Batch · ${posts.size}", "batch-preview", if (zip) "ZIP" else "GROUP",
             if (zip) DownloadWorker.MODE_ZIP else DownloadWorker.MODE_FILES,
             SettingsRepository.Quality.HIGHEST, true))
+        val seenExternal = mutableSetOf<String>()
         entries.forEachIndexed { ei, entry ->
+            val link = ServiceLinks.parse(entry.url) ?: return@forEachIndexed
             val media = entry.external.filterIndexed { index, _ -> selected.isEmpty() || key(ei, -1, index) in selected }
+                .filter { item -> seenExternal.add("${link.service}:${item.id}") }
             if (media.isNotEmpty()) DownloadLauncher.launchExternal(container, entry.url,
                 media.first().collectionName ?: media.first().title, media.map { it.id }.toSet(),
-                entry.external.mapIndexedNotNull { index, item -> choices[key(ei, -1, index)]?.let { item.id to it } }.toMap(), zip)
+                entry.external.mapIndexedNotNull { index, item ->
+                    choices[key(ei, -1, index)]?.let { item.id to it }
+                }.toMap(), zip)
         }
     }
     companion object {
         fun key(entry: Int, post: Int, item: Int) = "$entry:$post:$item"
+
+        /** Count the canonical media units that the same selection will actually queue. */
+        internal fun selectedItemCount(entries: List<Entry>, selected: Set<String>): Int {
+            val posts = selectedPosts(entries, selected, emptyMap())
+            val instagram = posts.sumOf { maxOf(1, it.items.size, it.sourceItemCount) }
+            val external = linkedSetOf<String>()
+            entries.forEachIndexed { ei, entry ->
+                val link = ServiceLinks.parse(entry.url) ?: return@forEachIndexed
+                entry.external.forEachIndexed { index, item ->
+                    if (selected.isEmpty() || key(ei, -1, index) in selected)
+                        external += "${link.service}:${item.id}"
+                }
+            }
+            return instagram + external.size
+        }
 
         /** Apply UI selections before queuing and collapse shared-post aliases by canonical ID. */
         internal fun selectedPosts(entries: List<Entry>, selected: Set<String>, choices: Map<String, Int>): List<PostInfo> {

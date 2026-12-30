@@ -115,13 +115,16 @@ class GroupedZipPublicationTest {
             val manifest = JSONObject(entries.values.zip(entries.keys).first { it.second.endsWith("manifest.json") }.first.toString(Charsets.UTF_8))
             assertEquals(3, manifest.getJSONArray("posts").length())
             val manifestPosts = manifest.getJSONArray("posts")
-            assertEquals("owner_a/zip_fixture_a/1.png", manifestPosts.getJSONObject(0).getJSONArray("files").getString(0))
-            assertEquals("owner_b/zip_fixture_b/2.png", manifestPosts.getJSONObject(1).getJSONArray("files").getString(0))
+            assertEquals("owner_a/zip_fixture_a/owner_a_post_zip_fixture_a.png",
+                manifestPosts.getJSONObject(0).getJSONArray("files").getString(0))
+            assertEquals("owner_b/zip_fixture_b/owner_b_post_zip_fixture_b.png",
+                manifestPosts.getJSONObject(1).getJSONArray("files").getString(0))
             // The external fixture intentionally has identical bytes to page A; its
             // manifest must point to the one canonical stored copy, not duplicate it.
-            assertEquals("owner_a/zip_fixture_a/1.png", manifestPosts.getJSONObject(2).getJSONArray("files").getString(0))
-            assertTrue(entries.keys.any { it.endsWith("/owner_a/zip_fixture_a/1.png") })
-            assertTrue(entries.keys.any { it.endsWith("/owner_b/zip_fixture_b/2.png") })
+            assertEquals("owner_a/zip_fixture_a/owner_a_post_zip_fixture_a.png",
+                manifestPosts.getJSONObject(2).getJSONArray("files").getString(0))
+            assertTrue(entries.keys.any { it.endsWith("/owner_a/zip_fixture_a/owner_a_post_zip_fixture_a.png") })
+            assertTrue(entries.keys.any { it.endsWith("/owner_b/zip_fixture_b/owner_b_post_zip_fixture_b.png") })
             val archived = (posts.map { it.mediaId!! } + "PINTEREST:${external.id}").map {
                 requireNotNull(container.db.archiveDao().getById(it))
             }

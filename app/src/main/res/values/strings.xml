@@ -300,6 +300,7 @@
     <string name="batch_clean_links">Clean and number</string>
     <string name="batch_no_processable_links">No processable links yet. Paste a supported link to enable scanning.</string>
     <string name="batch_scan_result">Scan result: %1$d resolved · %2$d failed. Failed links are listed below.</string>
+    <string name="batch_scan_rejected">%1$d malformed or unsupported link(s) were not scanned.</string>
     <string name="batch_queuing">Saving queue…</string>
     <string name="batch_start">Queue all downloads</string>
     <string name="settings_storage_folder">Storage folder: Download/Aumakua/&lt;username&gt;/</string>

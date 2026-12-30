@@ -34,7 +34,7 @@ object BatchLinks {
                 // The first valid URL remains the source used for scanning.
                 val identity = when (val parsed = LinkParser.parse(url)) {
                     is LinkParser.Parsed.Post -> "instagram-post:${parsed.code}"
-                    else -> ServiceLinks.parse(url)?.let { "${it.service}:${it.url}" } ?: url
+                    else -> ServiceLinks.parse(url)?.let(ServiceLinks::identity) ?: url
                 }
                 if (!identities.add(identity)) duplicates++ else urls.add(url)
             }

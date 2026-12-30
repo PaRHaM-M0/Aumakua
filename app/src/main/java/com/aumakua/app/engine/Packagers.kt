@@ -145,10 +145,27 @@ object Packagers {
     fun captionFileName(index: Int, total: Int): String =
         "${index + 1}.txt"
 
-    /** One-based post number, with a slide sub-number for carousels. */
+    /** Legacy display helper retained for reading old naming expectations. New archives use the
+     * exact DownloadNames.media basename used by a separate-file export. */
     fun zipMediaFileName(postIndex: Int, itemIndex: Int, itemCount: Int, original: String): String {
         val stem = if (itemCount > 1) "${postIndex + 1}_${itemIndex + 1}" else "${postIndex + 1}"
         return "$stem.${original.substringAfterLast('.', "bin")}"
+    }
+
+    private fun zipRootSegment(name: String): String {
+        require(name.isNotBlank() && '/' !in name && '\\' !in name) { "ZIP root must be a single directory name" }
+        return sanitizeFileName(name).take(120)
+    }
+
+    private fun zipLeaf(name: String): String {
+        require(name.isNotBlank() && name != "." && name != ".." && '/' !in name && '\\' !in name) {
+            "ZIP media name must be a single file name"
+        }
+        val safe = sanitizeFileName(name)
+        require(safe.substringAfterLast('.', "").matches(Regex("[A-Za-z0-9]{2,8}"))) {
+            "ZIP media name must have a safe extension"
+        }
+        return safe
     }
 
     // ------------------------------------------------------------------
@@ -216,11 +233,13 @@ object Packagers {
         checkActive: () -> Unit = {},
     ) {
         require(posts.size == files.size && posts.size == fileNames.size)
-        // Deduplicate actual media bytes, not filenames or signed CDN addresses.
-        // Every manifest item still references the canonical entry, so no slide's
-        // provenance is lost when two sources contain identical content.
+        // ZIP and separate-file exports share the same basename and owner/page directory
+        // contract. Deduplicate actual bytes, not filenames or signed CDN addresses; every
+        // manifest item points to the one canonical archive entry when bytes repeat.
+        val safeRoot = zipRootSegment(rootName)
         val canonical = mutableMapOf<String, String>()
-        val numberedNames = fileNames.mapIndexed { pi, names ->
+        val pathHashes = mutableMapOf<String, String>()
+        val archivePaths = fileNames.mapIndexed { pi, names ->
             require(names.size == files[pi].size)
             val postFolder = "${StoragePaths.owner(posts[pi].ownerUsername)}/${StoragePaths.pageId(DownloadNames.pageId(posts[pi]))}"
             names.mapIndexed { ii, name ->
@@ -230,7 +249,16 @@ object Packagers {
                     while (true) { checkActive(); val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
                 }
                 val hash = digest.digest().joinToString("") { "%02x".format(it) }
-                canonical.getOrPut(hash) { "$postFolder/${zipMediaFileName(pi, ii, names.size, name)}" }
+                canonical[hash] ?: run {
+                    val path = "$postFolder/${zipLeaf(name)}"
+                    val previousHash = pathHashes[path]
+                    require(previousHash == null || previousHash == hash) {
+                        "Different media bytes resolve to the same canonical ZIP path"
+                    }
+                    pathHashes[path] = hash
+                    canonical[hash] = path
+                    path
+                }
             }
         }
         ZipOutputStream(out.buffered()).use { zip ->
@@ -238,9 +266,9 @@ object Packagers {
             val written = mutableSetOf<String>()
             files.forEachIndexed { pi, paths ->
                 paths.forEachIndexed media@ { fi, path ->
-                    val name = numberedNames[pi][fi]
+                    val name = archivePaths[pi][fi]
                     if (!written.add(name)) return@media
-                    zip.putNextEntry(ZipEntry("$rootName/$name"))
+                    zip.putNextEntry(ZipEntry("$safeRoot/$name"))
                     java.io.File(path).inputStream().use { input ->
                         val buffer = ByteArray(64 * 1024)
                         while (true) {
@@ -256,21 +284,21 @@ object Packagers {
             // Captions
             posts.forEachIndexed { i, p ->
                 checkActive()
-                zip.putNextEntry(ZipEntry("$rootName/${captionFileName(i, posts.size)}"))
+                zip.putNextEntry(ZipEntry("$safeRoot/${captionFileName(i, posts.size)}"))
                 zip.write(captionText(p).toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
             // Manifests
             checkActive()
-            zip.putNextEntry(ZipEntry("$rootName/manifest.csv"))
-            zip.write(manifestCsv(posts, numberedNames).toByteArray(Charsets.UTF_8))
+            zip.putNextEntry(ZipEntry("$safeRoot/manifest.csv"))
+            zip.write(manifestCsv(posts, archivePaths).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
 
-            zip.putNextEntry(ZipEntry("$rootName/manifest.json"))
-            zip.write(manifestJson(posts, numberedNames).toByteArray(Charsets.UTF_8))
+            zip.putNextEntry(ZipEntry("$safeRoot/manifest.json"))
+            zip.write(manifestJson(posts, archivePaths).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
             if (!exportNotes.isNullOrBlank()) {
-                zip.putNextEntry(ZipEntry("$rootName/export-notes.txt"))
+                zip.putNextEntry(ZipEntry("$safeRoot/export-notes.txt"))
                 zip.write(exportNotes.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }

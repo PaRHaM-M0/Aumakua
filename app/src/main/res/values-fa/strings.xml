@@ -300,6 +300,7 @@
     <string name="batch_clean_links">پاک‌سازی و شماره‌گذاری</string>
     <string name="batch_no_processable_links">هنوز لینک قابل‌پردازشی نیست. یک لینک پشتیبانی‌شده وارد کنید تا جست‌وجو فعال شود.</string>
     <string name="batch_scan_result">نتیجهٔ جست‌وجو: %1$d لینک بررسی شد · %2$d خطا. لینک‌های خطادار پایین فهرست شده‌اند.</string>
+    <string name="batch_scan_rejected">%1$d لینک نامعتبر یا پشتیبانی‌نشده بررسی نشد.</string>
     <string name="batch_queuing">در حال ذخیرهٔ صف…</string>
     <string name="batch_start">افزودن همه به صف دانلود</string>
     <string name="settings_storage_folder">پوشهٔ ذخیره: Download/Aumakua/&lt;username&gt;/</string>

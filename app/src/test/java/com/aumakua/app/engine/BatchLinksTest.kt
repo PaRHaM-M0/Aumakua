@@ -20,6 +20,18 @@ https://www.instagram.com/reel/Dd9gW5EwSN0/?jplx=MWRtaXFicGlxZmJxMQ==""")
         assertTrue(parsed.invalid.isEmpty())
         assertTrue(parsed.urls.all { '?' !in it })
     }
+    @Test fun `provider URL aliases deduplicate by canonical media IDs`() {
+        val input = BatchLinks.parse("""https://www.youtube.com/shorts/8vpN5ILAK0Q?si=share
+            https://youtu.be/8vpN5ILAK0Q?t=22
+            https://twitter.com/creator/status/1234567890123456789/photo/1
+            https://x.com/i/web/status/1234567890123456789
+            https://www.pinterest.com/pin/123456789/
+            https://pinterest.com/pin/board-name--123456789/""".trimIndent())
+        assertEquals(3, input.urls.size)
+        assertEquals(3, input.duplicates)
+        assertTrue(input.invalid.isEmpty())
+    }
+
     @Test fun `external share tracking is not part of media identity`() {
         assertEquals(ServiceLinks.parse("https://pin.it/66SqBdVxY"), ServiceLinks.parse("https://pin.it/66SqBdVxY?utm_source=share"))
         assertEquals("https://www.youtube.com/watch?v=dQw4w9WgXcQ", ServiceLinks.parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=tracker&utm_source=share")!!.url)

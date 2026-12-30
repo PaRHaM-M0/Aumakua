@@ -36,7 +36,12 @@ object InstagramTransfer {
             job.ensureActive()
             if (worker.isStopped || !currentAttempt()) throw CancellationException("Transfer stopped")
         }
-        var totalItems = posts.sumOf { maxOf(1, it.items.size, it.sourceItemCount) }
+        // Bundle tasks know their explicitly selected external IDs before transfer. Include them
+        // up front so the queued task and selection UI agree; legacy all-media rows (empty IDs)
+        // are counted as metadata is discovered below.
+        var totalItems = DownloadUnits.bundleItemCount(posts, (0 until external.length()).map { index ->
+            external.optJSONObject(index)?.optJSONArray("selected_ids")?.length() ?: 0
+        })
         val resolvedPosts = mutableListOf<PostInfo>()
         dao.updateTotal(taskId, totalItems)
         val context = container.appContext
@@ -127,8 +132,15 @@ object InstagramTransfer {
                     throw AppError.ExternalAccessBlocked("selected-media-changed")
                 for (item in media) {
                     check()
-                    if (!seenExternal.add("${link.service}:${item.sourceUrl ?: link.url}:${item.id}")) continue
-                    totalItems++; dao.updateTotal(taskId, totalItems)
+                    if (!seenExternal.add("${link.service}:${item.id}")) {
+                        // The selected-ID count was included in the initial job total. A canonical
+                        // duplicate contributes one transfer unit, not one unit per source alias.
+                        if (ids.isNotEmpty()) { totalItems--; dao.updateTotal(taskId, totalItems) }
+                        continue
+                    }
+                    // Older bundle payloads may request every item with no explicit IDs. Their
+                    // final count cannot be known until metadata is fetched.
+                    if (ids.isEmpty()) { totalItems++; dao.updateTotal(taskId, totalItems) }
                     val dir = File(staging, "external_${sourceIndex}_${done}").apply { mkdirs() }
                     val marker = File(dir, "complete.json")
                     val saved = runCatching { org.json.JSONObject(marker.readText()) }.getOrNull()

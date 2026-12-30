@@ -11,6 +11,10 @@ object DownloadUnits {
         if (post.items.isEmpty()) listOf(post) else post.items.map { item -> post.copy(items = listOf(item), sourceItemCount = maxOf(post.sourceItemCount, post.items.size)) }
     }
 
+    /** Bundle's durable initial total: resolved Instagram units plus explicit external IDs. */
+    fun bundleItemCount(posts: List<PostInfo>, externalSelectedCounts: List<Int>): Int =
+        posts.sumOf { maxOf(1, it.items.size, it.sourceItemCount) } + externalSelectedCounts.sum()
+
     /** Count the selectable media represented by profile tiles, including unresolved feed summaries. */
     fun selectedItemCount(posts: List<PostInfo>, selected: Set<Int>): Int = selected.sumOf { index ->
         posts.getOrNull(index)?.let { post -> maxOf(1, post.items.size, post.sourceItemCount) } ?: 0

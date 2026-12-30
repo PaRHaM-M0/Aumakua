@@ -1,5 +1,6 @@
 package com.aumakua.app.ui.batch
 
+import com.aumakua.app.engine.ExternalMedia
 import com.aumakua.app.engine.MediaItem
 import com.aumakua.app.engine.PostInfo
 import com.aumakua.app.engine.PostType
@@ -38,6 +39,26 @@ class BatchViewModelTest {
         assertEquals("canonical-post-42", selected.single().mediaId)
         assertEquals(listOf("slide-1", "slide-2"), selected.single().items.map { it.mediaId })
         assertEquals(2, selected.single().sourceItemCount)
+    }
+
+    @Test fun `selection counter matches canonical queued Instagram and external media units`() {
+        val carousel = post(listOf(slide(1), slide(2)))
+        val pin = ExternalMedia("pin-1", "Pin", "owner", null, emptyList(), false,
+            isVideo = false, sourceUrl = "https://www.pinterest.com/pin/123/")
+        val pinAlias = pin.copy(sourceUrl = "https://www.pinterest.com/pin/board-name--123/")
+        val entries = listOf(
+            BatchViewModel.Entry("https://www.instagram.com/p/Page42/", posts = listOf(carousel)),
+            BatchViewModel.Entry("https://www.pinterest.com/pin/123/", external = listOf(pin)),
+            BatchViewModel.Entry("https://www.pinterest.com/pin/board-name--123/", external = listOf(pinAlias)),
+        )
+        val selected = setOf(
+            BatchViewModel.key(0, 0, 1), BatchViewModel.key(0, 0, 2),
+            BatchViewModel.key(1, -1, 0), BatchViewModel.key(2, -1, 0),
+        )
+        assertEquals("two distinct carousel slides plus one canonical external pin", 3,
+            BatchViewModel.selectedItemCount(entries, selected))
+        assertEquals("select all must use the same canonical dedupe rules", 3,
+            BatchViewModel.selectedItemCount(entries, emptySet()))
     }
 
     @Test fun `video quality choice applies to the selected page media only`() {

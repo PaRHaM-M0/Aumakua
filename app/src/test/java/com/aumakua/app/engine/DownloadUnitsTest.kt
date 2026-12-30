@@ -21,6 +21,12 @@ class DownloadUnitsTest {
         assertEquals(collaboration, PostInfo.fromJson(collaboration.toJson()))
     }
 
+    @Test fun `bundle task total includes all selected providers and summary item hints`() {
+        val summary = fixture().copy(items = emptyList(), sourceItemCount = 3)
+        assertEquals(7, DownloadUnits.bundleItemCount(listOf(summary, fixture()), listOf(2, 1)))
+        assertEquals(0, DownloadUnits.bundleItemCount(emptyList(), emptyList()))
+    }
+
     @Test fun `unresolved summaries remain independent and selected count never reports zero`() {
         val base = fixture()
         val summary = base.copy(items = emptyList(), sourceItemCount = 3)

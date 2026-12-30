@@ -60,6 +60,9 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
         e.posts.flatMapIndexed { pi, p -> p.items.map { BatchViewModel.key(ei, pi, it.index) } } +
             e.external.indices.map { BatchViewModel.key(ei, -1, it) }
     }.toSet()
+    val selectedMediaCount = remember(state.entries, selected) {
+        BatchViewModel.selectedItemCount(state.entries, selected)
+    }
     val qualityEntries = state.entries.flatMapIndexed { ei, entry ->
         entry.posts.flatMapIndexed { pi, post -> post.items.filter { it.isVideo }.map { item ->
             QualityEntry(BatchViewModel.key(ei, pi, item.index), "${post.ownerUsername} · #${item.index}",
@@ -128,7 +131,7 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                                 val cleanLinks = parsed.urls
                                 text = BatchLinks.numbered(cleanLinks)
                                 selected = emptySet(); choices = emptyMap(); error = null
-                                vm.scan(cleanLinks)
+                                vm.scan(cleanLinks, rejectedInputs = parsed.invalid.size)
                             }) {
                             Text(stringResource(R.string.batch_scan_preview))
                         }
@@ -143,6 +146,9 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                             modifier = Modifier.testTag("batch-scan-summary"),
                             color = if (failures == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
                     }
+                    if (!state.busy && state.rejectedInputs > 0) Text(
+                        stringResource(R.string.batch_scan_rejected, state.rejectedInputs),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (!state.busy && state.scanned < state.total) Text(stringResource(R.string.batch_scan_partial, state.scanned, state.total))
                     if (allKeys.isNotEmpty()) {
                         com.aumakua.app.ui.components.SelectionActions({ selected = allKeys },
@@ -189,7 +195,7 @@ fun BatchScreen(container: AppContainer, onBack: () -> Unit, onQueued: () -> Uni
                     catch (e: Exception) { error = AppError.fromThrowable(e) }
                     finally { queuing = false }
                 }
-            }) { Text(stringResource(if (selected.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected) + if (selected.isNotEmpty()) " (${selected.size})" else "") }
+            }) { Text(stringResource(if (selected.isEmpty()) R.string.preview_download_all else R.string.preview_download_selected) + if (selected.isNotEmpty()) " ($selectedMediaCount)" else "") }
         }
     }
 }

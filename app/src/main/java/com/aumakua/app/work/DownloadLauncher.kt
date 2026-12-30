@@ -98,7 +98,8 @@ object DownloadLauncher {
             com.aumakua.app.engine.DownloadPayloads.save(java.io.File(container.appContext.filesDir, "download_payloads"), body.toString())
         }
         val id = container.db.downloadDao().insert(DownloadTaskEntity(title = title, source = "batch-preview", kind = "ZIP",
-            state = "QUEUED", progress = 0, totalItems = posts.sumOf { it.items.size }, doneItems = 0,
+            state = "QUEUED", progress = 0, totalItems = com.aumakua.app.engine.DownloadUnits.bundleItemCount(
+                posts, external.map { source -> source.optJSONArray("selected_ids")?.length() ?: 0 }), doneItems = 0,
             errorKey = null, errorDetail = null, outputPath = null, createdAt = System.currentTimeMillis(),
             finishedAt = null, payload = payload, mode = DownloadWorker.MODE_ZIP))
         enqueue(container.appContext, id, DownloadWorker.MODE_ZIP, SettingsRepository.Quality.HIGHEST, true)

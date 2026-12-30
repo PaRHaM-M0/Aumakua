@@ -62,6 +62,30 @@ object ServiceLinks {
             parts.all { it.matches(Regex("[\\p{L}\\p{N}_-]+")) }
     }
 
+    /** Stable provider identity for batch deduplication. Prefer the media ID over URL syntax,
+     * but keep access-bearing SoundCloud tokens and unresolved short-link tokens distinct. */
+    fun identity(link: Link): String {
+        val uri = URI(link.url)
+        val path = uri.path.orEmpty()
+        return when (link.service) {
+            Service.YOUTUBE -> "${link.service}:${extractionUrl(link).substringAfter("v=")}"
+            Service.X -> Regex("/(?:[^/]+/status|i/web/status|statuses)/([0-9]+)(?:/.*)?/?")
+                .find(path)?.groupValues?.get(1)?.let { "${link.service}:$it" } ?: "${link.service}:${uri.host}:${path}"
+            Service.PINTEREST -> {
+                val pinId = Regex("/pin/(?:[A-Za-z0-9_-]+--)?([0-9]+)(?:/sent)?/?")
+                    .matchEntire(path)?.groupValues?.get(1)
+                if (pinId != null) "${link.service}:pin:$pinId"
+                else if (uri.host != "pin.it") "${link.service}:board:${path.trimEnd('/').lowercase(java.util.Locale.ROOT)}"
+                else "${link.service}:${uri.host}:${path}"
+            }
+            Service.TIKTOK -> Regex("/@[^/]+/(?:video|photo)/([0-9]+)/?")
+                .matchEntire(path)?.groupValues?.get(1)?.let { "${link.service}:$it" } ?: "${link.service}:${uri.host}:${path}"
+            Service.THREADS -> Regex("/@[^/]+/post/([A-Za-z0-9_-]+)/?")
+                .matchEntire(path)?.groupValues?.get(1)?.let { "${link.service}:$it" } ?: "${link.service}:${uri.host}:${path}"
+            Service.SOUNDCLOUD -> "${link.service}:${link.url}"
+        }
+    }
+
     fun isPinterestBoard(link: Link): Boolean = link.service == Service.PINTEREST &&
         URI(link.url).host != "pin.it" && pinterestBoardPath(URI(link.url).path.orEmpty())
 

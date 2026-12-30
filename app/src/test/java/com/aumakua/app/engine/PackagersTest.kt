@@ -178,7 +178,7 @@ class PackagersTest {
                 }
             }
             for (number in 1..25) {
-                assertTrue(entries.containsKey("root/user.name/Code$number/$number.jpg"))
+                assertTrue(entries.containsKey("root/user.name/Code$number/original.jpg"))
                 assertTrue(entries.containsKey("root/$number.txt"))
             }
             assertEquals("", entries["root/25.txt"])
@@ -210,12 +210,53 @@ class PackagersTest {
             java.util.zip.ZipInputStream(bytes.toByteArray().inputStream()).use { zip ->
                 while (true) { val entry = zip.nextEntry ?: break; entries[entry.name] = zip.readBytes() }
             }
-            assertTrue(entries.containsKey("root/user.name/Carousel42/1_1.jpg"))
-            assertTrue(entries.containsKey("root/user.name/Carousel42/1_2.jpg"))
+            assertTrue(entries.containsKey("root/user.name/Carousel42/first.jpg"))
+            assertTrue(entries.containsKey("root/user.name/Carousel42/second.jpg"))
             val files = org.json.JSONObject(entries.getValue("root/manifest.json").toString(Charsets.UTF_8))
                 .getJSONArray("posts").getJSONObject(0).getJSONArray("files")
-            assertEquals("user.name/Carousel42/1_1.jpg", files.getString(0))
-            assertEquals("user.name/Carousel42/1_2.jpg", files.getString(1))
+            assertEquals("user.name/Carousel42/first.jpg", files.getString(0))
+            assertEquals("user.name/Carousel42/second.jpg", files.getString(1))
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun `ZIP and separate-file export use the same owner page path and media basename`() {
+        val directory = java.nio.file.Files.createTempDirectory("zip-file-parity").toFile()
+        try {
+            val media = java.io.File(directory, "stage.jpg").apply { writeText("same bytes") }
+            val post = post(code = "Parity42", username = "User.Name")
+            val downloadedAt = 1700000100L
+            val name = DownloadNames.media("post", post.ownerUsername, post.shortcode, downloadedAt, 1, "jpg")
+            val relative = StoragePaths.relative(post.ownerUsername, DownloadNames.pageId(post)).removePrefix("Download/Aumakua/") + name
+            val bytes = java.io.ByteArrayOutputStream()
+            Packagers.writeZip(bytes, listOf(post), listOf(listOf(media.path)), listOf(listOf(name)), "batch")
+            val entries = mutableMapOf<String, ByteArray>()
+            java.util.zip.ZipInputStream(bytes.toByteArray().inputStream()).use { zip ->
+                while (true) { val entry = zip.nextEntry ?: break; entries[entry.name] = zip.readBytes() }
+            }
+            assertArrayEquals(media.readBytes(), entries.getValue("batch/$relative"))
+            val manifest = org.json.JSONObject(entries.getValue("batch/manifest.json").toString(Charsets.UTF_8))
+                .getJSONArray("posts").getJSONObject(0).getJSONArray("files").getString(0)
+            assertEquals(relative, manifest)
+            assertEquals("Download/Aumakua/user.name/Parity42/$name",
+                StoragePaths.relative(post.ownerUsername, DownloadNames.pageId(post)) + name)
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun `ZIP refuses traversal names and distinct bytes that collide at one canonical path`() {
+        val directory = java.nio.file.Files.createTempDirectory("zip-collision").toFile()
+        try {
+            val first = java.io.File(directory, "first.jpg").apply { writeText("first") }
+            val second = java.io.File(directory, "second.jpg").apply { writeText("second") }
+            try {
+                Packagers.writeZip(java.io.ByteArrayOutputStream(), listOf(post(), post()),
+                    listOf(listOf(first.path), listOf(second.path)), listOf(listOf("same.jpg"), listOf("same.jpg")), "root")
+                fail("Colliding canonical page path must not create duplicate ZIP entries")
+            } catch (_: IllegalArgumentException) { }
+            try {
+                Packagers.writeZip(java.io.ByteArrayOutputStream(), listOf(post()), listOf(listOf(first.path)),
+                    listOf(listOf("../escape.jpg")), "root")
+                fail("ZIP media path traversal must be rejected")
+            } catch (_: IllegalArgumentException) { }
         } finally { directory.deleteRecursively() }
     }
 
@@ -234,11 +275,11 @@ class PackagersTest {
                 while (true) { val entry = zip.nextEntry ?: break; entries[entry.name] = zip.readBytes() }
             }
             assertEquals(2, entries.keys.count { it.endsWith(".jpg") })
-            assertTrue(entries.containsKey("root/user.name/Code123/1.jpg"))
-            assertTrue(entries.containsKey("root/another/Other9/2_2.jpg"))
+            assertTrue(entries.containsKey("root/user.name/Code123/a.jpg"))
+            assertTrue(entries.containsKey("root/another/Other9/c.jpg"))
             val manifest = org.json.JSONObject(entries.getValue("root/manifest.json").toString(Charsets.UTF_8)).getJSONArray("posts")
-            assertEquals("user.name/Code123/1.jpg", manifest.getJSONObject(0).getJSONArray("files").getString(0))
-            assertEquals("another/Other9/2_2.jpg", manifest.getJSONObject(1).getJSONArray("files").getString(1))
+            assertEquals("user.name/Code123/a.jpg", manifest.getJSONObject(0).getJSONArray("files").getString(0))
+            assertEquals("another/Other9/c.jpg", manifest.getJSONObject(1).getJSONArray("files").getString(1))
             assertEquals(manifest.getJSONObject(0).getJSONArray("files").getString(0),
                 manifest.getJSONObject(1).getJSONArray("files").getString(0))
         } finally { directory.deleteRecursively() }
