@@ -297,8 +297,24 @@ def _public_deezer_track(raw):
             cover = candidate[:2048]
     if not re.fullmatch(r"[0-9]{1,20}", track_id) or not title:
         return None
+    preview = str(raw.get("preview") or "")
+    parsed_preview = urllib.parse.urlsplit(preview)
+    preview_host = (parsed_preview.hostname or "").lower()
+    try:
+        preview_has_no_port = parsed_preview.port is None
+    except ValueError:
+        preview_has_no_port = False
+    valid_preview = (
+        parsed_preview.scheme == "https" and parsed_preview.username is None and
+        parsed_preview.password is None and preview_has_no_port and
+        ((re.fullmatch(r"cdns-preview-[a-z0-9-]+\.dzcdn\.net", preview_host) and
+          parsed_preview.path.startswith("/stream/") and parsed_preview.path.lower().endswith(".mp3")) or
+         (preview_host == "cdnt-preview.dzcdn.net" and parsed_preview.path.startswith("/") and
+          ".." not in parsed_preview.path.split("/"))) and len(preview) <= 2048
+    )
     return {"id": track_id, "title": title[:500], "artist": artist[:300],
-            "cover": cover or None, "url": f"https://www.deezer.com/track/{track_id}"}
+            "cover": cover or None, "preview": preview if valid_preview else None,
+            "url": f"https://www.deezer.com/track/{track_id}"}
 
 
 async def _deezer_search(query):
@@ -413,14 +429,16 @@ async def main(args):
             raise RuntimeError("Streamrip SoundCloud client smoke test failed")
         deezer = _new_deezer_client()
         deezer.client.api.search_track = lambda query, limit: {"total": 1, "data": [
-            {"id": 123, "title": "Metadata fixture", "artist": {"name": "Fixture artist"}, "album": {}}
+            {"id": 123, "title": "Metadata fixture", "artist": {"name": "Fixture artist"}, "album": {},
+             "preview": "https://cdns-preview-7.dzcdn.net/stream/fixture.mp3"}
         ]}
         def download_must_not_run(*_args, **_kwargs):
             raise RuntimeError("Deezer download path was called by metadata self-test")
         deezer.get_downloadable = download_must_not_run
         page = (await deezer.search("track", "fixture query", limit=1))[0]
         public = _public_deezer_track(page["data"][0])
-        if page.get("total") != 1 or not public or public["id"] != "123" or "preview" in public:
+        if page.get("total") != 1 or not public or public["id"] != "123" or \
+                public.get("preview") != "https://cdns-preview-7.dzcdn.net/stream/fixture.mp3":
             raise RuntimeError("Streamrip Deezer metadata adapter smoke test failed")
         _emit({"ok": True, "library": "streamrip", "version": "2.2.0",
                "mode": "soundcloud-original+deezer-metadata-only"})

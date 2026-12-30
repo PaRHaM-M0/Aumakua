@@ -110,14 +110,16 @@ class MusicSearchTest {
         assertEquals("music-metadata-incomplete", result.issue)
     }
 
-    @Test fun `Streamrip Deezer metadata rows are parsed without preview audio URLs`() {
-        val payload = JSONObject("""{"data":[{"id":123,"title":"Track","artist":{"name":"Artist"},"album":{"cover_xl":"https://e-cdns-images.dzcdn.net/images/cover/art.jpg"}}]}""")
+    @Test fun `Streamrip Deezer metadata rows preserve only allowlisted short preview URLs`() {
+        val payload = JSONObject("""{"data":[{"id":123,"title":"Track","artist":{"name":"Artist"},"preview":"https://cdns-preview-7.dzcdn.net/stream/sample.mp3","album":{"cover_xl":"https://e-cdns-images.dzcdn.net/images/cover/art.jpg"}}]}""")
         val track = MusicSearch.parseDeezer(payload).single()
         assertEquals("123", track.id)
         assertEquals("Track", track.title)
         assertEquals("Artist", track.artist)
-        assertNull(track.previewUrl)
+        assertEquals("https://cdns-preview-7.dzcdn.net/stream/sample.mp3", track.previewUrl)
         assertEquals("https://www.deezer.com/track/123", track.url)
+        val untrusted = JSONObject("""{"data":[{"id":124,"title":"Track","preview":"https://evil.invalid/full-track.mp3"}]}""")
+        assertNull(MusicSearch.parseDeezer(untrusted).single().previewUrl)
     }
 
     @Test fun `soundcloud search never accepts arbitrary extractor URLs`() {

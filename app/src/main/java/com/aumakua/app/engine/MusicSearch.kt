@@ -186,6 +186,18 @@ object MusicSearch {
         }.distinctBy { it.id }
     }
 
+    /** Fetch only Deezer's advertised short preview; never resolve a full-track URL. */
+    internal fun fetchDeezerPreview(track: Track): ByteArray {
+        val url = track.previewUrl?.takeIf(::isValidDeezerPreview) ?: error("Deezer preview unavailable")
+        client.newCall(Request.Builder().url(url).header("Accept", "audio/mpeg").build()).execute().use { response ->
+            check(response.isSuccessful) { "Deezer preview unavailable" }
+            val bytes = response.body?.byteStream()?.use { it.readBytesBounded(8 * 1024 * 1024) }
+                ?: error("Deezer preview unavailable")
+            check(bytes.size >= 4096) { "Deezer preview unavailable" }
+            return bytes
+        }
+    }
+
     internal fun isValidDeezerPreview(url: String): Boolean = deezerPreviewRejection(url) == null
 
     /** Return only a short allowlisted reason; never include the provider URL or its query. */
