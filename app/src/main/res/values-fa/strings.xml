@@ -86,6 +86,12 @@
     <string name="downloads_cancel">لغو</string>
     <string name="downloads_clear_history">پاک‌کردن تاریخچهٔ انجام‌شده‌ها</string>
     <string name="downloads_clear_confirm">موارد انجام‌شده و ناموفق از فهرست حذف شوند؟ فایل‌ها روی دستگاه می‌مانند.</string>
+    <string name="downloads_all">همه</string>
+    <string name="downloads_no_results">دانلودی با این شرایط پیدا نشد</string>
+    <string name="downloads_queue_summary">نمای کلی صف دانلود</string>
+    <string name="downloads_search">جست‌وجو در دانلودها</string>
+    <string name="downloads_active_section">در حال انجام</string>
+    <string name="downloads_recent_section">فعالیت‌های اخیر</string>
     <string name="downloads_filter">فیلتر</string>
     <string name="downloads_sort_newest">جدیدترین</string>
     <string name="downloads_sort_oldest">قدیمی‌ترین</string>

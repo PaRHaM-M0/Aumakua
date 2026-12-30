@@ -1,6 +1,7 @@
 package com.aumakua.app.ui.downloads
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.Surface
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.horizontalScroll
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,8 +19,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -73,12 +77,11 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
     val filter = MutableStateFlow("ALL")
     val newestFirst = MutableStateFlow(true)
 
+    val allTasks: StateFlow<List<DownloadTaskEntity>> = container.downloadsRepo.observe("")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val tasks: StateFlow<List<DownloadTaskEntity>> =
-        combine(
-            filter,
-            newestFirst,
-            container.downloadsRepo.observe(""),
-        ) { f, newest, all ->
+        combine(filter, newestFirst, allTasks) { f, newest, all ->
             val filtered = if (f == "ALL") all else all.filter { it.state == f }
             if (newest) filtered else filtered.sortedBy { it.createdAt }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -133,15 +136,17 @@ class DownloadsViewModel(private val container: AppContainer) : ViewModel() {
 fun DownloadsScreen(container: AppContainer) {
     val vm: DownloadsViewModel = viewModel(factory = DownloadsViewModel.factory(container))
     val tasks by vm.tasks.collectAsStateWithLifecycle()
+    val allTasks by vm.allTasks.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val newestFirst by vm.newestFirst.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var confirmClear by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
 
     val filters = listOf(
-        "ALL" to stringResource(R.string.downloads_filter),
+        "ALL" to stringResource(R.string.downloads_all),
         "QUEUED" to stringResource(R.string.status_queued),
         "RUNNING" to stringResource(R.string.status_running),
         "PAUSED" to stringResource(R.string.status_paused),
@@ -149,6 +154,12 @@ fun DownloadsScreen(container: AppContainer) {
         "FAILED" to stringResource(R.string.status_failed),
         "CANCELED" to stringResource(R.string.status_canceled),
     )
+    val matching = tasks.filter { it.title.contains(search.trim(), ignoreCase = true) }
+    val active = matching.filter { it.state in setOf("QUEUED", "RUNNING", "PAUSED") }
+    val recent = matching.filter { it.state in setOf("DONE", "FAILED", "CANCELED") }
+    val queuedCount = allTasks.count { it.state == "QUEUED" }
+    val runningCount = allTasks.count { it.state == "RUNNING" }
+    val pausedCount = allTasks.count { it.state == "PAUSED" }
 
     if (confirmClear) {
         AlertDialog(
@@ -156,16 +167,11 @@ fun DownloadsScreen(container: AppContainer) {
             title = { Text(stringResource(R.string.downloads_clear_history)) },
             text = { Text(stringResource(R.string.downloads_clear_confirm)) },
             confirmButton = {
-                TextButton(onClick = {
-                    vm.clearFinished()
-                    confirmClear = false
-                }) { Text(stringResource(R.string.yes)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) {
-                    Text(stringResource(R.string.no))
+                TextButton(onClick = { vm.clearFinished(); confirmClear = false }) {
+                    Text(stringResource(R.string.yes))
                 }
             },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.no)) } },
         )
     }
 
@@ -175,87 +181,109 @@ fun DownloadsScreen(container: AppContainer) {
                 title = { Text(stringResource(R.string.downloads_title)) },
                 actions = {
                     TextButton(onClick = { vm.toggleSort() }) {
-                        Text(
-                            if (newestFirst) {
-                                stringResource(R.string.downloads_sort_newest)
-                            } else {
-                                stringResource(R.string.downloads_sort_oldest)
-                            },
-                        )
+                        Text(if (newestFirst) stringResource(R.string.downloads_sort_newest) else stringResource(R.string.downloads_sort_oldest))
                     }
                     IconButton(onClick = { confirmClear = true }) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = stringResource(R.string.downloads_clear_history),
-                        )
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.downloads_clear_history))
                     }
                 },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.downloads_queue_summary), style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DownloadStat(stringResource(R.string.status_running), runningCount.toString(), Modifier.weight(1f))
+                        DownloadStat(stringResource(R.string.status_queued), queuedCount.toString(), Modifier.weight(1f))
+                        DownloadStat(stringResource(R.string.status_paused), pausedCount.toString(), Modifier.weight(1f))
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                placeholder = { Text(stringResource(R.string.downloads_search)) },
+            )
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 filters.forEach { (key, label) ->
-                    FilterChip(
-                        selected = filter == key,
-                        onClick = { vm.setFilter(key) },
-                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                    )
+                    FilterChip(selected = filter == key, onClick = { vm.setFilter(key) },
+                        label = { Text(label, style = MaterialTheme.typography.labelSmall) })
                 }
             }
-            Spacer(Modifier.height(8.dp))
-
-            if (tasks.isEmpty()) {
+            if (matching.isEmpty()) {
                 EmptyState(
                     icon = Icons.Default.Download,
-                    title = stringResource(R.string.downloads_empty),
+                    title = stringResource(if (allTasks.isEmpty()) R.string.downloads_empty else R.string.downloads_no_results),
                 )
             } else {
                 LazyColumn(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(tasks, key = { it.id }) { task ->
-                        TaskCard(
-                            task = task,
-                            container = container,
-                            onCancel = { vm.cancel(task) },
-                            onRetry = { vm.retry(task) },
-                            onPause = { vm.pause(task) },
-                            onResume = { vm.resume(task) },
-                            onOpen = { uri ->
-                                runCatching {
-                                    context.startActivity(
-                                        android.content.Intent(
-                                            android.content.Intent.ACTION_VIEW,
-                                            android.net.Uri.parse(uri),
-                                        ).apply {
-                                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        },
-                                    )
-                                }.onFailure {
-                                    scope.launch {
-                                        snackbar.showSnackbar(context.getString(R.string.error_generic))
-                                    }
-                                }
-                            },
-                        )
+                    if (active.isNotEmpty()) {
+                        item(key = "active-header") { SectionHeading(stringResource(R.string.downloads_active_section), active.size) }
+                        items(active, key = { it.id }) { task ->
+                            DownloadTaskItem(task, container, vm, context, scope, snackbar)
+                        }
+                    }
+                    if (recent.isNotEmpty()) {
+                        item(key = "history-header") { SectionHeading(stringResource(R.string.downloads_recent_section), recent.size) }
+                        items(recent, key = { it.id }) { task ->
+                            DownloadTaskItem(task, container, vm, context, scope, snackbar)
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SectionHeading(title: String, count: Int) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Text(count.toString(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun DownloadTaskItem(
+    task: DownloadTaskEntity,
+    container: AppContainer,
+    vm: DownloadsViewModel,
+    context: android.content.Context,
+    scope: kotlinx.coroutines.CoroutineScope,
+    snackbar: SnackbarHostState,
+) {
+    TaskCard(
+        task = task,
+        container = container,
+        onCancel = { vm.cancel(task) },
+        onRetry = { vm.retry(task) },
+        onPause = { vm.pause(task) },
+        onResume = { vm.resume(task) },
+        onOpen = { uri ->
+            runCatching {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri)).apply {
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                })
+            }.onFailure { scope.launch { snackbar.showSnackbar(context.getString(R.string.error_generic)) } }
+        },
+    )
 }
 
 @Composable
@@ -270,9 +298,10 @@ private fun TaskCard(
 ) {
     val locale = LocalContext.current.resources.configuration.locales[0]
     val cal = container.settings.calendarType
+    var expanded by remember(task.id) { mutableStateOf(true) }
     Card(Modifier.fillMaxWidth().testTag("download-task-${task.id}")) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(task.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
@@ -281,13 +310,19 @@ private fun TaskCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Surface(shape = RoundedCornerShape(12.dp), color = if (task.state == "FAILED")
-                    MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer) {
+                Surface(shape = RoundedCornerShape(12.dp), color = when (task.state) {
+                    "FAILED" -> MaterialTheme.colorScheme.errorContainer
+                    "CANCELED" -> MaterialTheme.colorScheme.surfaceVariant
+                    else -> MaterialTheme.colorScheme.secondaryContainer
+                }) {
                     Text(statusLabel(task.state), Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelSmall)
                 }
+                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
+            if (expanded) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (task.state in setOf("RUNNING", "QUEUED", "PAUSED")) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("${task.progress}%", style = MaterialTheme.typography.titleMedium)
@@ -366,6 +401,7 @@ private fun TaskCard(
                         }
                     }
                 }
+            }
             }
         }
     }

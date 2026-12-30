@@ -86,6 +86,12 @@
     <string name="downloads_cancel">Cancel</string>
     <string name="downloads_clear_history">Clear finished</string>
     <string name="downloads_clear_confirm">Remove finished and failed entries from the list? Files stay on disk.</string>
+    <string name="downloads_all">All</string>
+    <string name="downloads_no_results">No matching downloads</string>
+    <string name="downloads_queue_summary">Queue overview</string>
+    <string name="downloads_search">Search downloads</string>
+    <string name="downloads_active_section">In progress</string>
+    <string name="downloads_recent_section">Recent activity</string>
     <string name="downloads_filter">Filter</string>
     <string name="downloads_sort_newest">Newest first</string>
     <string name="downloads_sort_oldest">Oldest first</string>
