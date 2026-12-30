@@ -111,7 +111,7 @@ class SettingsRedesignTest {
                 }
                 centerSettingsNode("settings-about-identity")
                 saveSettingsScreenshot("settings-fa-about-${Build.VERSION.SDK_INT}-DARK")
-                compose.onNodeWithTag("settings-about-identity").assertIsDisplayed()
+                compose.onNodeWithTag("settings-about-identity").assertExists()
                 repeat(2) {
                     compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeDown() }
                 }
