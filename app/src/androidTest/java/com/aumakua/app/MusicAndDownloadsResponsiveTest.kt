@@ -74,6 +74,8 @@ class MusicAndDownloadsResponsiveTest {
             compose.waitUntil(10_000) {
                 runCatching { compose.onNodeWithTag("download-task-$fixtureId").fetchSemanticsNode() }.isSuccess
             }
+            compose.onNodeWithTag("download-task-$fixtureId").performScrollTo()
+            compose.waitForIdle()
             compose.onNodeWithTag("download-task-header-$fixtureId").assertExists()
             val taskCard = compose.onNodeWithTag("download-task-$fixtureId").fetchSemanticsNode().boundsInRoot
             val pause = compose.onNodeWithTag("download-action-pause-$fixtureId").fetchSemanticsNode().boundsInRoot
