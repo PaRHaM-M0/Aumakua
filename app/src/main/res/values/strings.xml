@@ -392,8 +392,24 @@
     <string name="favorite_remove">Remove from favorites</string>
 
     <string name="categories_title">Categories</string>
+    <string name="category_manage">Manage categories</string>
+    <string name="category_edit_mode">Edit categories</string>
+    <string name="categories_done">Done editing categories</string>
     <string name="category_new">New category</string>
     <string name="category_name">Name</string>
+    <string name="category_rename">Rename category</string>
+    <string name="category_delete">Delete category</string>
+    <string name="category_delete_confirm">Delete “%1$s” and remove this category from its profiles?</string>
+    <string name="favorites_move">Move</string>
+    <string name="favorites_delete_selected">Delete</string>
+    <string name="favorites_cancel_selection">Cancel</string>
+    <string name="favorites_move_title">Move favorite profiles</string>
+    <string name="favorites_move_to">Move to</string>
+    <string name="favorites_move_uncategorized">Uncategorized</string>
+    <string name="favorites_move_remove_category">Remove from this category</string>
+    <string name="favorites_move_confirm">Move %1$d profile(s) to %2$s?</string>
+    <string name="favorites_delete_confirm">Remove %1$d selected profile(s) from favorites?</string>
+    <string name="favorites_selected_count">%1$d selected</string>
     <string name="categories_empty">Create your first category</string>
     <string name="favorites_all">All favorites · %1$d</string>
     <string name="sort_title">Sort</string>

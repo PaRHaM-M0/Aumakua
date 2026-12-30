@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -317,10 +316,9 @@ fun MonitorScreen(
                         value = addText,
                         onValueChange = { addText = it; vm.searchResult.value = null; configuring = false },
                         label = { Text(stringResource(R.string.monitor_username_hint)) },
-                        trailingIcon = { IconButton(onClick = { chooseFavorite = true }, enabled = !searching && !saving,
-                            modifier = Modifier.testTag("monitor-favorites-picker")) {
-                            Icon(Icons.Default.Star, stringResource(R.string.favorites_title), tint = MaterialTheme.colorScheme.primary)
-                        } },
+                        trailingIcon = { com.aumakua.app.ui.components.FavoritesShortcutButton(
+                            onClick = { chooseFavorite = true }, enabled = !searching && !saving,
+                            tag = "monitor-favorites-picker") },
                         singleLine = true,
                         enabled = !searching && !saving,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),

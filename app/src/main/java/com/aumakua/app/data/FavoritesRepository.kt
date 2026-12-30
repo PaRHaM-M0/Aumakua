@@ -84,9 +84,12 @@ class FavoritesRepository(context: Context) {
             if (it.username.equals(profile.username, true)) updated else it
         }))
     }
-    @Synchronized fun deleteCategory(id: String) = publish(mutable.value.let { old ->
-        old.copy(categories = old.categories.filterNot { it.id == id }, profiles = old.profiles.map { it.copy(categories = it.categories - id, categoryAddedAt = it.categoryAddedAt - id) })
-    })
+    @Synchronized fun renameCategory(id: String, name: String) = publish(rename(mutable.value, id, name))
+    @Synchronized fun deleteCategory(id: String) = publish(withoutCategory(mutable.value, id))
+    @Synchronized fun removeProfiles(usernames: Set<String>) = publish(withoutProfiles(mutable.value, usernames))
+    @Synchronized fun moveProfiles(usernames: Set<String>, destinationId: String?, sourceCategoryId: String? = null,
+                                   movedAt: Long = System.currentTimeMillis()) =
+        publish(move(mutable.value, usernames, destinationId, sourceCategoryId, movedAt))
     @Synchronized fun restore(snapshot: Snapshot) = publish(decode(encode(snapshot)))
     @Synchronized fun merge(snapshot: Snapshot) {
         val old = mutable.value
@@ -113,6 +116,49 @@ class FavoritesRepository(context: Context) {
     fun export(): JSONObject = encode(mutable.value)
 
     companion object {
+        /** Pure snapshot transforms keep multi-profile operations atomic and directly unit-testable. */
+        internal fun rename(snapshot: Snapshot, id: String, name: String): Snapshot {
+            val clean = name.trim()
+            require(clean.length in 1..60)
+            require(snapshot.categories.any { it.id == id })
+            require(snapshot.categories.none { it.id != id && it.name.equals(clean, true) })
+            return snapshot.copy(categories = snapshot.categories.map { if (it.id == id) it.copy(name = clean) else it })
+        }
+
+        internal fun withoutCategory(snapshot: Snapshot, id: String): Snapshot {
+            if (snapshot.categories.none { it.id == id }) return snapshot
+            return snapshot.copy(categories = snapshot.categories.filterNot { it.id == id }, profiles = snapshot.profiles.map { profile ->
+                profile.copy(categories = profile.categories - id, categoryAddedAt = profile.categoryAddedAt - id)
+            })
+        }
+
+        internal fun withoutProfiles(snapshot: Snapshot, usernames: Set<String>): Snapshot {
+            require(usernames.isNotEmpty())
+            val keys = usernames.map { it.lowercase(Locale.ROOT) }.toSet()
+            val known = snapshot.profiles.map { it.username.lowercase(Locale.ROOT) }.toSet()
+            require(known.containsAll(keys)) { "Cannot remove an unknown favorite" }
+            return snapshot.copy(profiles = snapshot.profiles.filterNot { it.username.lowercase(Locale.ROOT) in keys })
+        }
+
+        internal fun move(snapshot: Snapshot, usernames: Set<String>, destinationId: String?,
+                          sourceCategoryId: String? = null, movedAt: Long = System.currentTimeMillis()): Snapshot {
+            require(usernames.isNotEmpty())
+            val keys = usernames.map { it.lowercase(Locale.ROOT) }.toSet()
+            val byName = snapshot.profiles.associateBy { it.username.lowercase(Locale.ROOT) }
+            require(byName.keys.containsAll(keys)) { "Cannot move an unknown favorite" }
+            require(destinationId == null || snapshot.categories.any { it.id == destinationId })
+            require(sourceCategoryId == null || snapshot.categories.any { it.id == sourceCategoryId })
+            if (destinationId == sourceCategoryId) return snapshot
+            return snapshot.copy(profiles = snapshot.profiles.map { profile ->
+                if (profile.username.lowercase(Locale.ROOT) !in keys) profile else {
+                    val categories = (profile.categories - listOfNotNull(sourceCategoryId).toSet()) + listOfNotNull(destinationId)
+                    val dates = profile.categoryAddedAt - listOfNotNull(sourceCategoryId).toSet()
+                    profile.copy(categories = categories, categoryAddedAt = if (destinationId == null) dates else
+                        dates + (destinationId to (profile.categoryAddedAt[destinationId] ?: movedAt)))
+                }
+            })
+        }
+
         fun sorted(profiles: List<Profile>, sort: Sort, category: String? = null): List<Profile> = when (sort) {
             Sort.NEWEST -> profiles.sortedByDescending { category?.let { id -> it.categoryAddedAt[id] } ?: it.addedAt }
             Sort.OLDEST -> profiles.sortedBy { category?.let { id -> it.categoryAddedAt[id] } ?: it.addedAt }

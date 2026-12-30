@@ -1,7 +1,6 @@
 package com.aumakua.app.ui.monitor
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -124,9 +123,8 @@ internal fun AnalyticsCard(container: com.aumakua.app.di.AppContainer, onPreview
             Text(stringResource(R.string.analytics_title), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.analytics_note), style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(input, { input = it }, enabled = !state.busy, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                trailingIcon = { IconButton({ chooseFavorite = true }, enabled = !state.busy) {
-                    Icon(androidx.compose.material.icons.Icons.Default.Star, stringResource(R.string.favorites_title))
-                } })
+                trailingIcon = { com.aumakua.app.ui.components.FavoritesShortcutButton(
+                    onClick = { chooseFavorite = true }, enabled = !state.busy) })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ vm.start(input) }, enabled = !state.busy && LinkParser.profileUsername(input) != null) { Text(stringResource(R.string.analytics_start)) }
                 if (state.busy) TextButton({ vm.stop() }) { Text(stringResource(R.string.analytics_stop)) }

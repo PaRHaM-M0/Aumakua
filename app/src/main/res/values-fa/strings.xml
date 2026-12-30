@@ -392,8 +392,24 @@
     <string name="favorite_remove">حذف از علاقه‌مندی‌ها</string>
 
     <string name="categories_title">دسته‌بندی‌ها</string>
+    <string name="category_manage">مدیریت دسته‌بندی‌ها</string>
+    <string name="category_edit_mode">ویرایش دسته‌بندی‌ها</string>
+    <string name="categories_done">پایان ویرایش دسته‌بندی‌ها</string>
     <string name="category_new">دسته‌بندی جدید</string>
     <string name="category_name">نام</string>
+    <string name="category_rename">تغییر نام دسته‌بندی</string>
+    <string name="category_delete">حذف دسته‌بندی</string>
+    <string name="category_delete_confirm">«%1$s» حذف شود و این دسته‌بندی از پروفایل‌هایش برداشته شود؟</string>
+    <string name="favorites_move">انتقال</string>
+    <string name="favorites_delete_selected">حذف</string>
+    <string name="favorites_cancel_selection">لغو</string>
+    <string name="favorites_move_title">انتقال پروفایل‌های دلخواه</string>
+    <string name="favorites_move_to">انتقال به</string>
+    <string name="favorites_move_uncategorized">بدون دسته‌بندی</string>
+    <string name="favorites_move_remove_category">حذف از این دسته‌بندی</string>
+    <string name="favorites_move_confirm">%1$d پروفایل به «%2$s» منتقل شود؟</string>
+    <string name="favorites_delete_confirm">%1$d پروفایل انتخاب‌شده از دلخواه‌ها حذف شود؟</string>
+    <string name="favorites_selected_count">%1$d انتخاب‌شده</string>
     <string name="categories_empty">اولین دسته‌بندی را بسازید</string>
     <string name="favorites_all">همهٔ علاقه‌مندی‌ها · %1$d</string>
     <string name="sort_title">مرتب‌سازی</string>
