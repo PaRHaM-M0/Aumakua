@@ -89,6 +89,7 @@ class SettingsRedesignTest {
                 repeat(2) {
                     compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeUp() }
                 }
+                compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeDown() }
                 compose.onNodeWithTag("settings-about-identity").assertIsDisplayed()
                 saveSettingsScreenshot("settings-fa-about-${Build.VERSION.SDK_INT}-LIGHT")
 
@@ -112,6 +113,7 @@ class SettingsRedesignTest {
                 repeat(2) {
                     compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeUp() }
                 }
+                compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeDown() }
                 compose.onNodeWithTag("settings-about-identity").assertIsDisplayed()
                 saveSettingsScreenshot("settings-fa-about-${Build.VERSION.SDK_INT}-DARK")
                 repeat(2) {
