@@ -248,6 +248,7 @@ fun DownloadsScreen(container: AppContainer) {
                 )
             } else {
                 LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f).testTag("downloads-task-list"),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
