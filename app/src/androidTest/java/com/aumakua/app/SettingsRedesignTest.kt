@@ -1,6 +1,7 @@
 package com.aumakua.app
 
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
@@ -57,8 +58,16 @@ class SettingsRedesignTest {
                             }
                         }
                         val baseContext = LocalContext.current
+                        val resultRegistryOwner = generateSequence(baseContext) {
+                            (it as? android.content.ContextWrapper)?.baseContext
+                        }.filterIsInstance<ActivityResultRegistryOwner>().first()
                         val persianContext = remember(baseContext, persianConfig) {
-                            baseContext.createConfigurationContext(persianConfig)
+                            object : android.content.ContextWrapper(
+                                baseContext.createConfigurationContext(persianConfig),
+                            ), ActivityResultRegistryOwner {
+                                override val activityResultRegistry
+                                    get() = resultRegistryOwner.activityResultRegistry
+                            }
                         }
                         CompositionLocalProvider(
                             LocalContext provides persianContext,
