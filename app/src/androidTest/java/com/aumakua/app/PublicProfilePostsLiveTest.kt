@@ -16,6 +16,10 @@ private fun instagramGuestRefusal(error: com.aumakua.app.core.AppError): String?
         "public-feed-http-401", "guest-bootstrap-endpoint-cooldown" -> error.stage
         else -> null
     }
+    is com.aumakua.app.core.AppError.PublicAccessBlocked -> when (error.stage) {
+        "public-feed-http-401", "guest-bootstrap-endpoint-cooldown" -> error.stage
+        else -> null
+    }
     else -> null
 }
 
