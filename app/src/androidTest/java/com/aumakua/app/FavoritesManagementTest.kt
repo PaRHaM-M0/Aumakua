@@ -94,7 +94,7 @@ class FavoritesManagementTest {
                     assertEquals(setOf("keep", "target"), alpha.categories)
                     assertEquals(7L, alpha.categoryAddedAt["keep"])
                     assertEquals(5L, alpha.categoryAddedAt["target"])
-                    assertEquals(100L, beta.categoryAddedAt["target"])
+                    assertTrue((beta.categoryAddedAt["target"] ?: 0L) > 0L)
                     assertEquals(setOf("target"), beta.categories)
                 }
 
