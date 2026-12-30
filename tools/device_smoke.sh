@@ -165,8 +165,11 @@ if os.environ.get('LIVE_YOUTUBE') == 'true':
             'Real transfer with video frame/audio tracks validated, or an allowlisted upstream refusal remained unavailable; see exact outcome above. Refusal is not download success.')
 if os.environ.get('LIVE_EXTERNAL') == 'true' or os.environ.get('LIVE_MUSIC') == 'true':
     music = 'com.aumakua.app.MusicSearchLiveTest'
-    require_pass(music, 'realSearchReturnsSoundCloudAndDeezerTracksWithoutCallingPreviewFullAudio',
-        'Live music discovery', 'SoundCloud and Deezer returned bounded real results; metadata is not download proof')
+    require_pass(music, 'realSearchReturnsSoundCloudAndDeezerTracksAndSpotifyLinkRequiresAuthorization',
+        'Live music discovery', 'SoundCloud and Deezer returned bounded real results; a Spotify link returned the explicit authorization-required outcome without fabricated metadata')
+    if os.environ.get('LIVE_MUSIC') == 'true':
+        require_pass(music, 'realYouTubeMusicLinkReturnsMetadataFromPublicOEmbed',
+            'Live YouTube Music metadata', 'The exact public video resolved title/creator metadata from YouTube oEmbed; thumbnail is host-allowlisted and no media URL is exposed')
     require_pass(music, 'realSoundCloudTrackTransferProvesFullSourceQualityDurationAndEmbeddedTags',
         'Live SoundCloud full-track acceptance', 'Actual source passed measured selected-tier quality, duration, decode and tag checks; bounded candidate count and whether the live test explicitly selected a sub-256 tier are in Live provider outcome. This is not evidence that 320/256 was available if the reported tier is lower.')
     require_pass(music, 'realDeezerPreviewIsDecodedIfAdvertisedOtherwiseUnavailable',
