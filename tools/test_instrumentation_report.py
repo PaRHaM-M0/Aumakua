@@ -46,6 +46,22 @@ class InstrumentationReportTest(unittest.TestCase):
         self.assertEqual("Provider outcome omitted; diagnostic was empty or unsafe",
                          safe_status_stream("Pinterest URL https://example.test/secret"))
 
+    def test_stage_two_metadata_and_guest_refusal_streams_are_preserved(self):
+        streams = [
+            'DEEZER metadata observed: issue=none; tracks=5; title_missing=0; creator_missing=5; cover_present=5; cover_hosts=cdns-images.dzcdn.net; no audio fetched',
+            'SOUNDCLOUD metadata: title_present=5/5 source=yt-dlp extractor title; creator_present=5/5 source=yt-dlp artist/uploader; cover_present=4/5 source=yt-dlp thumbnail absent_reason=source_field_empty_or_missing; no audio fetched',
+            'Spotify metadata: title/creator/cover unavailable; source=none; reason=spotify-authorization-required; fabricated=false',
+            'YouTube Music metadata: title=true source=youtube.com/oembed title; creator=true source=youtube.com/oembed author_name; thumbnail=present source=youtube.com/oembed thumbnail_url; audio/media URL not fetched',
+            'Instagram guest posts/covers unavailable: reason=public-feed-http-401; completed_profiles=0; decoded_covers=0; feed_not_claimed_complete',
+        ]
+        for stream in streams:
+            with self.subTest(stream=stream):
+                text = run().replace('INSTRUMENTATION_STATUS_CODE: 1\n',
+                    'INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: stream=' + stream + '\nINSTRUMENTATION_STATUS_CODE: 0\n')
+                xml, passed = convert(text)
+                self.assertTrue(passed)
+                self.assertIn(stream, xml.findtext('testcase/system-out'))
+
     def test_soundcloud_transfer_tier_is_retained_without_track_identity(self):
         text = run().replace("INSTRUMENTATION_STATUS_CODE: 1\n",
             "INSTRUMENTATION_STATUS_CODE: 1\nINSTRUMENTATION_STATUS: stream=SoundCloud transfer validated: tier=320kbps output=320kbps; candidates=10 eligible=3; source_duration_ms=245000 output_duration_ms=244000; decoded=true tags=true\nINSTRUMENTATION_STATUS_CODE: 0\n")

@@ -44,7 +44,7 @@ def safe_status_stream(value):
     value = value.strip()
     if not value or len(value) > 1200 or '://' in value or '?' in value or '@' in value:
         return 'Provider outcome omitted; diagnostic was empty or unsafe'
-    if not re.fullmatch(r'[A-Za-z0-9 _=;,:./-]+', value):
+    if not re.fullmatch(r'[A-Za-z0-9 _=;,:./_-]+', value):
         return 'Provider outcome omitted; diagnostic contained unsupported characters'
     return value
 
@@ -60,6 +60,11 @@ def convert(text):
         'Blue board listing:', 'Blue board listing unavailable:',
         'Mixed Pinterest board listing:', 'Mixed Pinterest board video thumbnail unavailable:',
         'SoundCloud transfer validated:',
+        'DEEZER metadata observed:', 'DEEZER metadata:', 'SOUNDCLOUD metadata observed:', 'SOUNDCLOUD metadata:',
+        'Spotify metadata:', 'YouTube Music metadata:',
+        'Instagram guest search:', 'Instagram guest search unavailable:',
+        'Instagram guest posts/covers:', 'Instagram guest posts/covers unavailable:',
+        'Instagram public Reels:', 'Instagram public Reels unavailable:',
         'Deezer preview validated:', 'Deezer preview unavailable:',
         'YouTube transfer validated:', 'YouTube upstream refusal classified honestly:',
     )
