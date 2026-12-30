@@ -232,7 +232,7 @@ class MusicSearchLiveTest {
         })
     }
 
-    @Test fun realSearchReturnsSoundCloudAndDeezerTracksWithoutCallingPreviewFullAudio() = runBlocking {
+    @Test fun realSearchReturnsSoundCloudAndDeezerTracksAndSpotifyLinkRequiresAuthorization() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
             InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -244,6 +244,10 @@ class MusicSearchLiveTest {
             assertTrue(result.tracks.size <= 5)
             assertTrue(result.tracks.all { it.title.isNotBlank() && it.url.startsWith("https://") })
         }
-        assertEquals("spotify-authorization-required", results.single { it.service == MusicSearch.Service.SPOTIFY }.issue)
+        val spotify = MusicSearch.search(context,
+            "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC").single()
+        assertEquals(MusicSearch.Service.SPOTIFY, spotify.service)
+        assertEquals("spotify-authorization-required", spotify.issue)
+        assertTrue("Spotify metadata must not be fabricated without authorization", spotify.tracks.isEmpty())
     }
 }
