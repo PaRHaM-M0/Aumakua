@@ -78,8 +78,10 @@ class MusicAndDownloadsResponsiveTest {
             val taskCard = compose.onNodeWithTag("download-task-$fixtureId").fetchSemanticsNode().boundsInRoot
             val pause = compose.onNodeWithTag("download-action-pause-$fixtureId").fetchSemanticsNode().boundsInRoot
             val cancel = compose.onNodeWithTag("download-action-cancel-$fixtureId").fetchSemanticsNode().boundsInRoot
-            assertTrue("pause button should fit inside task card", pause.left >= taskCard.left - 1 && pause.right <= taskCard.right + 1)
-            assertTrue("cancel button should fit inside task card", cancel.left >= taskCard.left - 1 && cancel.right <= taskCard.right + 1)
+            assertTrue("pause button should fit inside task card: card=$taskCard pause=$pause",
+                pause.left >= taskCard.left - 1 && pause.right <= taskCard.right + 1)
+            assertTrue("cancel button should fit inside task card: card=$taskCard cancel=$cancel",
+                cancel.left >= taskCard.left - 1 && cancel.right <= taskCard.right + 1)
             assertTrue("large-font actions should stack vertically", pause.bottom <= cancel.top + 1)
             val tags = listOf("queue-stat-running", "queue-stat-queued", "queue-stat-paused")
             val bounds = tags.map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
