@@ -17,11 +17,12 @@ if [ "${LIVE_LOGIN_FORM:-false}" = "true" ]; then args+=("-Pandroid.testInstrume
 if [ "${LIVE_PUBLIC:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.livePublic=true"); fi
 if [ "${LIVE_EXTERNAL:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveExternal=true"); fi
 if [ "${LIVE_MUSIC:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveMusic=true"); fi
+if [ "${LIVE_MUSIC_METADATA:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveMusicMetadata=true"); fi
 if [ "${LIVE_YOUTUBE:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.liveYoutube=true"); fi
 if [ "${LIVE_PINTEREST_ENUMERATION:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.livePinterestEnumeration=true"); fi
 if [ "${LIVE_PINTEREST_TRANSFER:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.livePinterestTransfer=true"); fi
 if [ "${LIVE_PINTEREST_ARCHIVE:-false}" = "true" ]; then args+=("-Pandroid.testInstrumentationRunnerArguments.livePinterestArchive=true"); fi
-echo "::notice title=Live acceptance inputs::profile_posts=${LIVE_PROFILE_POSTS:-false} reported=${LIVE_REPORTED:-false} anonymous=${LIVE_ANONYMOUS:-false} public=${LIVE_PUBLIC:-false} external=${LIVE_EXTERNAL:-false} music=${LIVE_MUSIC:-false} youtube=${LIVE_YOUTUBE:-false} pinterest_enumeration=${LIVE_PINTEREST_ENUMERATION:-false} pinterest_transfer=${LIVE_PINTEREST_TRANSFER:-false} pinterest_archive=${LIVE_PINTEREST_ARCHIVE:-false} login_form=${LIVE_LOGIN_FORM:-false}"
+echo "::notice title=Live acceptance inputs::profile_posts=${LIVE_PROFILE_POSTS:-false} reported=${LIVE_REPORTED:-false} anonymous=${LIVE_ANONYMOUS:-false} public=${LIVE_PUBLIC:-false} external=${LIVE_EXTERNAL:-false} music=${LIVE_MUSIC:-false} music_metadata=${LIVE_MUSIC_METADATA:-false} youtube=${LIVE_YOUTUBE:-false} pinterest_enumeration=${LIVE_PINTEREST_ENUMERATION:-false} pinterest_transfer=${LIVE_PINTEREST_TRANSFER:-false} pinterest_archive=${LIVE_PINTEREST_ARCHIVE:-false} login_form=${LIVE_LOGIN_FORM:-false}"
 if [ -n "${PREBUILT_APKS:-}" ]; then
   app="$PREBUILT_APKS/debug/app-debug.apk"
   tests="$PREBUILT_APKS/androidTest/debug/app-debug-androidTest.apk"
@@ -30,7 +31,7 @@ if [ -n "${PREBUILT_APKS:-}" ]; then
     result=1
   else
     timeout 720s adb shell am instrument -w -r \
-      -e liveProfilePosts "${LIVE_PROFILE_POSTS:-false}" -e liveReported "${LIVE_REPORTED:-false}" -e liveLoginForm "${LIVE_LOGIN_FORM:-false}" -e liveAnonymous "${LIVE_ANONYMOUS:-false}" -e livePublic "${LIVE_PUBLIC:-false}" -e liveExternal "${LIVE_EXTERNAL:-false}" -e liveMusic "${LIVE_MUSIC:-false}" -e liveYoutube "${LIVE_YOUTUBE:-false}" -e livePinterestEnumeration "${LIVE_PINTEREST_ENUMERATION:-false}" -e livePinterestTransfer "${LIVE_PINTEREST_TRANSFER:-false}" -e livePinterestArchive "${LIVE_PINTEREST_ARCHIVE:-false}" \
+      -e liveProfilePosts "${LIVE_PROFILE_POSTS:-false}" -e liveReported "${LIVE_REPORTED:-false}" -e liveLoginForm "${LIVE_LOGIN_FORM:-false}" -e liveAnonymous "${LIVE_ANONYMOUS:-false}" -e livePublic "${LIVE_PUBLIC:-false}" -e liveExternal "${LIVE_EXTERNAL:-false}" -e liveMusic "${LIVE_MUSIC:-false}" -e liveMusicMetadata "${LIVE_MUSIC_METADATA:-false}" -e liveYoutube "${LIVE_YOUTUBE:-false}" -e livePinterestEnumeration "${LIVE_PINTEREST_ENUMERATION:-false}" -e livePinterestTransfer "${LIVE_PINTEREST_TRANSFER:-false}" -e livePinterestArchive "${LIVE_PINTEREST_ARCHIVE:-false}" \
       "$app_id.test/androidx.test.runner.AndroidJUnitRunner" \
       > device-smoke/instrumentation.log 2>&1
     result=$?
@@ -73,7 +74,9 @@ for case in cases_all:
                             'fiveSectionPinterestBoardEnumerationOnly',
                             'mixedPinterestBoardEnumerationOnly',
                             'mixedPinterestBoardTransfersAndDecodesAllItemsWithoutZip',
-                            'pinterestFullAndShortBoardResolveSameCollection'}:
+                            'pinterestFullAndShortBoardResolveSameCollection',
+                            'realSearchReturnsSoundCloudAndDeezerTracksAndSpotifyLinkRequiresAuthorization',
+                            'realYouTubeMusicLinkReturnsMetadataFromPublicOEmbed'}:
         outcome = case.findtext('system-out')
         if outcome:
             safe = outcome.replace('%', '%25').replace('\r', '').replace('\n', ' ')
@@ -157,6 +160,12 @@ if os.environ.get('LIVE_EXTERNAL') == 'true':
         else:
             success = 'Actual external transfer/decode/archive gate passed: ' + name
         require_pass(external, name, 'Live external acceptance', success)
+if os.environ.get('LIVE_MUSIC_METADATA') == 'true':
+    music = 'com.aumakua.app.MusicSearchLiveTest'
+    require_pass(music, 'realSearchReturnsSoundCloudAndDeezerTracksAndSpotifyLinkRequiresAuthorization',
+        'Live music metadata', 'Deezer and SoundCloud title/creator/image fields were validated from live provider metadata; Spotify returned authorization-required with no fabricated metadata. No audio was fetched.')
+    require_pass(music, 'realYouTubeMusicLinkReturnsMetadataFromPublicOEmbed',
+        'Live YouTube Music metadata', 'Title and creator came from public YouTube oEmbed; thumbnail availability and host are reported; no media URL or audio fetch.')
 if os.environ.get('LIVE_YOUTUBE') == 'true':
     external = 'com.aumakua.app.LiveExternalSamplesTest'
     for name in ('youtubePublicSampleWithAudioTransfersOrReportsExplicitUpstreamRefusal',

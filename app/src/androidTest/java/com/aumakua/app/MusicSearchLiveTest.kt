@@ -216,7 +216,8 @@ class MusicSearchLiveTest {
     }
 
     @Test fun realYouTubeMusicLinkReturnsMetadataFromPublicOEmbed() = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveMusic") == "true" ||
+            InstrumentationRegistry.getArguments().getString("liveMusicMetadata") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val result = MusicSearch.search(context, "https://music.youtube.com/watch?v=dQw4w9WgXcQ")
             .single { it.service == MusicSearch.Service.YOUTUBE_MUSIC }
@@ -234,7 +235,8 @@ class MusicSearchLiveTest {
 
     @Test fun realSearchReturnsSoundCloudAndDeezerTracksAndSpotifyLinkRequiresAuthorization() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
-            InstrumentationRegistry.getArguments().getString("liveMusic") == "true")
+            InstrumentationRegistry.getArguments().getString("liveMusic") == "true" ||
+            InstrumentationRegistry.getArguments().getString("liveMusicMetadata") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val results = MusicSearch.search(context, "Daft Punk")
         for (service in listOf(MusicSearch.Service.SOUNDCLOUD, MusicSearch.Service.DEEZER)) {
@@ -242,12 +244,29 @@ class MusicSearchLiveTest {
             assertNull("Discovery provider unavailable: $service", result.issue)
             assertTrue("Discovery returned no tracks: $service", result.tracks.isNotEmpty())
             assertTrue(result.tracks.size <= 5)
-            assertTrue(result.tracks.all { it.title.isNotBlank() && it.url.startsWith("https://") })
+            assertTrue(result.tracks.all { it.title.isNotBlank() && it.artist.isNotBlank() && it.url.startsWith("https://") })
+            assertTrue("Provider returned an untrusted image URL: $service", result.tracks.all {
+                it.cover == null || (it.cover.startsWith("https://") && when (service) {
+                    MusicSearch.Service.DEEZER -> it.cover.contains("dzcdn.net")
+                    MusicSearch.Service.SOUNDCLOUD -> it.cover.contains("soundcloud.com") || it.cover.contains("sndcdn.com") || it.cover.contains("scdn.co")
+                    else -> false
+                })
+            })
+            val coverHosts = result.tracks.mapNotNull { it.cover?.let { cover -> java.net.URI(cover).host } }.distinct()
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+                val (titleSource, creatorSource, coverSource) = if (service == MusicSearch.Service.DEEZER)
+                    Triple("Deezer track API title", "Deezer artist.name", "Deezer album cover_xl/cover_big")
+                else Triple("yt-dlp extractor title", "yt-dlp artist/uploader", "yt-dlp thumbnail")
+                putString("stream", "$service metadata: title=true source=$titleSource; creator=true source=$creatorSource; cover_present=${result.tracks.count { it.cover != null }}/${result.tracks.size} source=$coverSource hosts=${coverHosts.ifEmpty { listOf("none") }}; no audio fetched")
+            })
         }
         val spotify = MusicSearch.search(context,
             "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC").single()
         assertEquals(MusicSearch.Service.SPOTIFY, spotify.service)
         assertEquals("spotify-authorization-required", spotify.issue)
         assertTrue("Spotify metadata must not be fabricated without authorization", spotify.tracks.isEmpty())
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
+            putString("stream", "Spotify metadata: title/creator/cover unavailable; source=none; reason=spotify-authorization-required; fabricated=false")
+        })
     }
 }
