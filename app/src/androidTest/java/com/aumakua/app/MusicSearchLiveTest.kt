@@ -247,8 +247,10 @@ class MusicSearchLiveTest {
             assertTrue(result.tracks.all { it.title.isNotBlank() && it.artist.isNotBlank() && it.url.startsWith("https://") })
             assertTrue("Provider returned an untrusted image URL: $service", result.tracks.all {
                 it.cover == null || (it.cover.startsWith("https://") && when (service) {
-                    MusicSearch.Service.DEEZER -> it.cover.contains("dzcdn.net")
-                    MusicSearch.Service.SOUNDCLOUD -> it.cover.contains("soundcloud.com") || it.cover.contains("sndcdn.com") || it.cover.contains("scdn.co")
+                    MusicSearch.Service.DEEZER -> java.net.URI(it.cover).host.orEmpty().endsWith(".dzcdn.net")
+                    MusicSearch.Service.SOUNDCLOUD -> java.net.URI(it.cover).host.orEmpty().let { host ->
+                        host.endsWith(".soundcloud.com") || host.endsWith(".sndcdn.com") || host.endsWith(".scdn.co")
+                    }
                     else -> false
                 })
             })
