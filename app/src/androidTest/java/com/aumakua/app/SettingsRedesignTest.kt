@@ -86,7 +86,10 @@ class SettingsRedesignTest {
                     hiddenBounds,
                     "Hidden Profiles belongs inside the Privacy subsection",
                 )
-                compose.onNodeWithTag("settings-about-identity").performScrollTo()
+                repeat(2) {
+                    compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeUp() }
+                }
+                compose.onNodeWithTag("settings-about-identity").assertIsDisplayed()
                 saveSettingsScreenshot("settings-fa-about-${Build.VERSION.SDK_INT}-LIGHT")
 
                 // The GPL identity opens the license dialog without a separate license control.
@@ -106,9 +109,15 @@ class SettingsRedesignTest {
                 compose.waitUntil(10_000) {
                     compose.onAllNodesWithTag("settings-about-identity").fetchSemanticsNodes().isNotEmpty()
                 }
-                compose.onNodeWithTag("settings-about-identity").performScrollTo()
+                repeat(2) {
+                    compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeUp() }
+                }
+                compose.onNodeWithTag("settings-about-identity").assertIsDisplayed()
                 saveSettingsScreenshot("settings-fa-about-${Build.VERSION.SDK_INT}-DARK")
-                compose.onNodeWithTag("settings-quality-dropdown").performScrollTo()
+                repeat(2) {
+                    compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeDown() }
+                }
+                compose.onNodeWithTag("settings-quality-dropdown").assertIsDisplayed()
                 saveSettingsScreenshot("settings-fa-quality-${Build.VERSION.SDK_INT}-DARK")
 
                 // Persian string resources and RTL layout are active through the app's own locale handling.

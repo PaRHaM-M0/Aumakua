@@ -345,6 +345,7 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
+                .testTag("settings-scroll-content")
                 .padding(16.dp)
                 .padding(bottom = 100.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
