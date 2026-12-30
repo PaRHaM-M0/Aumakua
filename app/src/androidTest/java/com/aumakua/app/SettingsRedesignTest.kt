@@ -1,130 +1,135 @@
 package com.aumakua.app
 
-import androidx.activity.compose.setContent
-import androidx.activity.result.ActivityResultRegistryOwner
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
+import android.content.Intent
+import android.graphics.Bitmap
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.view.View
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.aumakua.app.di.AppContainer
-import com.aumakua.app.ui.settings.SettingsScreen
-import com.aumakua.app.ui.theme.AumakuaTheme
+import com.aumakua.app.core.SettingsRepository
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class SettingsRedesignTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun aboutPrivacyAndQualityStayUsableAt360dpWithLargeFont() {
-        var appearance by mutableStateOf(com.aumakua.app.core.SettingsRepository.ThemeMode.LIGHT)
-        lateinit var container: AppContainer
-        lateinit var originalQuality: com.aumakua.app.core.SettingsRepository.Quality
-        var originalLastUpdateCheckAt = 0L
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { activity ->
-                container = AppContainer(activity)
-                originalQuality = container.settings.defaultQuality
-                originalLastUpdateCheckAt = container.settings.lastUpdateCheckAt
-                // Keep the test deterministic and avoid an automatic network update check.
-                container.settings.lastUpdateCheckAt = System.currentTimeMillis()
-                activity.setContent {
-                    AumakuaTheme(mode = appearance) {
-                        val current = LocalDensity.current
-                        val deviceConfig = LocalConfiguration.current
-                        val persianConfig = remember(deviceConfig) {
-                            android.content.res.Configuration(deviceConfig).apply {
-                                setLocale(java.util.Locale.forLanguageTag("fa"))
-                            }
-                        }
-                        val baseContext = LocalContext.current
-                        val resultRegistryOwner = generateSequence(baseContext) {
-                            (it as? android.content.ContextWrapper)?.baseContext
-                        }.filterIsInstance<ActivityResultRegistryOwner>().first()
-                        val persianContext = remember(baseContext, persianConfig) {
-                            object : android.content.ContextWrapper(
-                                baseContext.createConfigurationContext(persianConfig),
-                            ), ActivityResultRegistryOwner {
-                                override val activityResultRegistry
-                                    get() = resultRegistryOwner.activityResultRegistry
-                            }
-                        }
-                        CompositionLocalProvider(
-                            LocalContext provides persianContext,
-                            LocalDensity provides Density(current.density, 1.5f),
-                            LocalConfiguration provides persianConfig,
-                            LocalLayoutDirection provides LayoutDirection.Rtl,
-                        ) {
-                            Box(Modifier.width(360.dp).fillMaxHeight()) {
-                                SettingsScreen(container, onThemeChanged = {}, onOpenLogin = {})
-                            }
-                        }
+    @Test fun aboutPrivacyAndQualityStayUsableAt360dpWithLargeFontAndPersianRtl() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val preferences = context.getSharedPreferences("aumakua_settings", 0)
+        val originalLanguage = preferences.getString("language", SettingsRepository.Language.SYSTEM.name)
+        val originalTheme = preferences.getString("theme_mode", SettingsRepository.ThemeMode.SYSTEM.name)
+        val originalQuality = preferences.getString("default_quality", SettingsRepository.Quality.HIGHEST.name)
+        val originalLastCheck = preferences.getLong("last_update_check", 0L)
+        val originalFontScale = android.provider.Settings.System.getFloat(
+            context.contentResolver,
+            android.provider.Settings.System.FONT_SCALE,
+            1f,
+        )
+
+        preferences.edit()
+            .putString("language", SettingsRepository.Language.FA.name)
+            .putString("theme_mode", SettingsRepository.ThemeMode.LIGHT.name)
+            .putLong("last_update_check", System.currentTimeMillis())
+            .commit()
+        setSystemFontScale(instrumentation, 1.5f)
+
+        try {
+            val intent = Intent(context, MainActivity::class.java).putExtra("route", "settings")
+            ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+                scenario.onActivity { activity ->
+                    val content = activity.findViewById<View>(android.R.id.content)
+                    content.layoutParams = content.layoutParams.apply {
+                        width = (360 * activity.resources.displayMetrics.density).roundToInt()
                     }
+                    content.requestLayout()
                 }
+
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithTag("settings-quality-dropdown").fetchSemanticsNodes().isNotEmpty()
+                }
+                val container = (context.applicationContext as AumakuaApp).container
+                val row = compose.onNodeWithTag("settings-quality-row").fetchSemanticsNode().boundsInRoot
+                val dropdown = compose.onNodeWithTag("settings-quality-dropdown").fetchSemanticsNode().boundsInRoot
+                assertTrue("Quality row must be laid out", row.width > 0f && row.height > 0f)
+                assertBoundsContain(row, dropdown, "Quality selector must stay inside its row")
+                compose.onNodeWithTag("settings-quality-dropdown").assertIsDisplayed()
+                saveSettingsScreenshot("settings-fa-quality-${Build.VERSION.SDK_INT}-LIGHT")
+
+                compose.onNodeWithTag("settings-quality-dropdown").performClick()
+                compose.onNodeWithTag("choice-MAX_720").performClick()
+                assertTrue(
+                    container.settings.defaultQuality == SettingsRepository.Quality.MAX_720,
+                )
+
+                compose.onAllNodesWithTag("settings-version").assertCountEquals(1)
+                val privacy = compose.onNodeWithTag("settings-privacy-container")
+                privacy.assertExists()
+                compose.onNodeWithTag("settings-hidden-profiles").assertExists()
+                compose.onNodeWithTag("settings-hidden-profiles").performScrollTo()
+                val privacyBounds = privacy.fetchSemanticsNode().boundsInRoot
+                val hiddenBounds = compose.onNodeWithTag("settings-hidden-profiles").fetchSemanticsNode().boundsInRoot
+                assertBoundsContain(
+                    privacyBounds,
+                    hiddenBounds,
+                    "Hidden Profiles belongs inside the Privacy subsection",
+                )
+                saveSettingsScreenshot("settings-fa-about-${Build.VERSION.SDK_INT}-LIGHT")
+
+                // Reload with dark colors while preserving the real Settings destination and app locale.
+                container.settings.themeMode = SettingsRepository.ThemeMode.DARK
+                scenario.recreate()
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithTag("settings-about-identity").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("settings-about-identity").performScrollTo()
+                saveSettingsScreenshot("settings-fa-about-${Build.VERSION.SDK_INT}-DARK")
+                compose.onNodeWithTag("settings-quality-dropdown").performScrollTo()
+                saveSettingsScreenshot("settings-fa-quality-${Build.VERSION.SDK_INT}-DARK")
+
+                // Persian string resources and RTL layout are active through the app's own locale handling.
+                compose.onNodeWithText("اوماکوا · com.aumakua.app · GPL-3.0-only").assertExists()
+                compose.onNodeWithTag("legal-notices-dialog").assertDoesNotExist()
+                compose.onNodeWithTag("settings-about-identity").performScrollTo()
+                compose.onNodeWithTag("settings-about-identity").performClick()
+                compose.onNodeWithTag("legal-notices-dialog").assertExists()
             }
-
-            compose.waitForIdle()
-            val row = compose.onNodeWithTag("settings-quality-row").fetchSemanticsNode().boundsInRoot
-            val dropdown = compose.onNodeWithTag("settings-quality-dropdown").fetchSemanticsNode().boundsInRoot
-            assertTrue("Quality row must be laid out", row.width > 0f && row.height > 0f)
-            assertBoundsContain(row, dropdown, "Quality selector must stay inside its row")
-            compose.onNodeWithTag("settings-quality-dropdown").assertIsDisplayed()
-            saveSettingsScreenshot("settings-fa-quality-${android.os.Build.VERSION.SDK_INT}-LIGHT")
-            compose.onNodeWithTag("settings-quality-dropdown").performClick()
-            compose.onNodeWithTag("choice-MAX_720").performClick()
-            assertTrue(container.settings.defaultQuality == com.aumakua.app.core.SettingsRepository.Quality.MAX_720)
-
-            compose.onAllNodesWithTag("settings-version").assertCountEquals(1)
-            val privacy = compose.onNodeWithTag("settings-privacy-container")
-            privacy.assertExists()
-            compose.onNodeWithTag("settings-hidden-profiles").assertExists()
-            compose.onNodeWithTag("settings-hidden-profiles").performScrollTo()
-            val privacyBounds = privacy.fetchSemanticsNode().boundsInRoot
-            val hiddenBounds = compose.onNodeWithTag("settings-hidden-profiles").fetchSemanticsNode().boundsInRoot
-            assertBoundsContain(privacyBounds, hiddenBounds, "Hidden Profiles belongs inside the Privacy subsection")
-            saveSettingsScreenshot("settings-fa-about-${android.os.Build.VERSION.SDK_INT}-LIGHT")
-
-            compose.runOnIdle { appearance = com.aumakua.app.core.SettingsRepository.ThemeMode.DARK }
-            compose.waitForIdle()
-            saveSettingsScreenshot("settings-fa-about-${android.os.Build.VERSION.SDK_INT}-DARK")
-            compose.onNodeWithTag("settings-quality-dropdown").performScrollTo()
-            saveSettingsScreenshot("settings-fa-quality-${android.os.Build.VERSION.SDK_INT}-DARK")
-
-            // Persian/RTL resources render correctly, and the GPL identity is the legal-notices trigger.
-            compose.onNodeWithText("اوماکوا · com.aumakua.app · GPL-3.0-only").assertExists()
-            compose.onNodeWithTag("legal-notices-dialog").assertDoesNotExist()
-            compose.onNodeWithTag("settings-about-identity").performScrollTo()
-            compose.onNodeWithTag("settings-about-identity").performClick()
-            compose.onNodeWithTag("legal-notices-dialog").assertExists()
+        } finally {
+            preferences.edit()
+                .putString("language", originalLanguage)
+                .putString("theme_mode", originalTheme)
+                .putString("default_quality", originalQuality)
+                .putLong("last_update_check", originalLastCheck)
+                .commit()
+            setSystemFontScale(instrumentation, originalFontScale)
         }
-        container.settings.defaultQuality = originalQuality
-        container.settings.lastUpdateCheckAt = originalLastUpdateCheckAt
     }
 
-    private fun assertBoundsContain(parent: androidx.compose.ui.geometry.Rect, child: androidx.compose.ui.geometry.Rect, message: String) {
-        assertTrue(message,
+    private fun assertBoundsContain(parent: Rect, child: Rect, message: String) {
+        assertTrue(
+            message,
             parent.left <= child.left + 1f && parent.top <= child.top + 1f &&
-                parent.right + 1f >= child.right && parent.bottom + 1f >= child.bottom)
+                parent.right + 1f >= child.right && parent.bottom + 1f >= child.bottom,
+        )
+    }
+
+    private fun setSystemFontScale(instrumentation: android.app.Instrumentation, scale: Float) {
+        val command = "settings put system font_scale $scale"
+        instrumentation.uiAutomation.executeShellCommand(command).use {
+            ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
     }
 
     private fun saveSettingsScreenshot(name: String) {
@@ -132,30 +137,25 @@ class SettingsRedesignTest {
         val context = instrumentation.targetContext
         instrumentation.waitForIdleSync()
         repeat(2) {
-            val frame = java.util.concurrent.CountDownLatch(1)
+            val frame = CountDownLatch(1)
             instrumentation.runOnMainSync {
                 android.view.Choreographer.getInstance().postFrameCallback { frame.countDown() }
             }
-            check(frame.await(10, java.util.concurrent.TimeUnit.SECONDS)) { "Settings screenshot frame did not render" }
+            check(frame.await(10, TimeUnit.SECONDS)) { "Settings screenshot frame did not render" }
         }
         val original = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
-        val scaled = android.graphics.Bitmap.createScaledBitmap(
-            original,
-            360,
-            original.height * 360 / original.width,
-            true,
-        )
+        val scaled = Bitmap.createScaledBitmap(original, 360, original.height * 360 / original.width, true)
         val directory = requireNotNull(context.getExternalFilesDir("smoke"))
         check(directory.isDirectory || directory.mkdirs())
-        val image = java.io.File(directory, "$name.jpg")
+        val image = File(directory, "$name.jpg")
         try {
-            image.outputStream().use { check(scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 50, it)) }
+            image.outputStream().use { check(scaled.compress(Bitmap.CompressFormat.JPEG, 50, it)) }
             instrumentation.uiAutomation.executeShellCommand("mkdir -p /data/local/tmp/aumakua-smoke").use {
-                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+                ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
             }
-            instrumentation.uiAutomation.executeShellCommand("cp ${image.absolutePath} /data/local/tmp/aumakua-smoke/${image.name}").use {
-                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
-            }
+            instrumentation.uiAutomation.executeShellCommand(
+                "cp ${image.absolutePath} /data/local/tmp/aumakua-smoke/${image.name}",
+            ).use { ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() }
         } finally {
             scaled.recycle()
             original.recycle()
