@@ -228,9 +228,7 @@ class MusicSearchLiveTest {
         assertTrue("YouTube Music channel/creator missing", track.artist.isNotBlank())
         assertEquals("https://music.youtube.com/watch?v=dQw4w9WgXcQ", track.url)
         if (track.cover != null) assertTrue("Untrusted YouTube thumbnail host", track.cover.startsWith("https://i.ytimg.com/"))
-        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-            putString("stream", "YouTube Music metadata: title=true source=youtube.com/oembed title; creator=true source=youtube.com/oembed author_name; thumbnail=${if (track.cover != null) "present" else "not-provided"} source=youtube.com/oembed thumbnail_url; audio/media URL not fetched")
-        })
+        StageTwoEvidence.report("YouTube Music metadata: title=true source=youtube.com/oembed title; creator=true source=youtube.com/oembed author_name; thumbnail=${if (track.cover != null) "present" else "not-provided"} source=youtube.com/oembed thumbnail_url; audio/media URL not fetched")
     }
 
     @Test fun realSearchReturnsSoundCloudAndDeezerTracksAndSpotifyLinkRequiresAuthorization() = runBlocking {
@@ -244,9 +242,7 @@ class MusicSearchLiveTest {
             val coverHosts = result.tracks.mapNotNull { track -> track.cover?.let { cover ->
                 runCatching { java.net.URI(cover).host }.getOrNull() ?: "invalid-url"
             } }.distinct()
-            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-                putString("stream", "$service metadata observed: issue=${result.issue ?: "none"}; tracks=${result.tracks.size}; title_missing=${result.tracks.count { it.title.isBlank() }}; creator_missing=${result.tracks.count { it.artist.isBlank() }}; cover_present=${result.tracks.count { it.cover != null }}; cover_hosts=${coverHosts.ifEmpty { listOf("none") }}; no audio fetched")
-            })
+            StageTwoEvidence.report("$service metadata observed: issue=${result.issue ?: "none"}; tracks=${result.tracks.size}; title_missing=${result.tracks.count { it.title.isBlank() }}; creator_missing=${result.tracks.count { it.artist.isBlank() }}; cover_present=${result.tracks.count { it.cover != null }}; cover_hosts=${coverHosts.ifEmpty { listOf("none") }.joinToString(",")}; no audio fetched")
             assertNull("Discovery provider unavailable: $service issue=${result.issue}", result.issue)
             assertTrue("Discovery returned no tracks: $service issue=${result.issue}", result.tracks.isNotEmpty())
             assertTrue("Discovery exceeded the expected result cap: $service count=${result.tracks.size}", result.tracks.size <= 5)
@@ -261,20 +257,16 @@ class MusicSearchLiveTest {
                     else -> false
                 })
             })
-            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-                val (titleSource, creatorSource, coverSource) = if (service == MusicSearch.Service.DEEZER)
-                    Triple("Deezer track API title", "Deezer artist.name", "Deezer album cover_xl/cover_big")
-                else Triple("yt-dlp extractor title", "yt-dlp artist/uploader", "yt-dlp thumbnail")
-                putString("stream", "$service metadata: title_present=${result.tracks.count { it.title.isNotBlank() }}/${result.tracks.size} source=$titleSource; creator_present=${result.tracks.count { it.artist.isNotBlank() }}/${result.tracks.size} source=$creatorSource absent_reason=source_field_empty_or_missing; cover_present=${result.tracks.count { it.cover != null }}/${result.tracks.size} source=$coverSource absent_reason=source_field_empty_or_missing hosts=${coverHosts.ifEmpty { listOf("none") }}; no audio fetched")
-            })
+            val (titleSource, creatorSource, coverSource) = if (service == MusicSearch.Service.DEEZER)
+                Triple("Deezer track API title", "Deezer artist.name", "Deezer album cover_xl/cover_big")
+            else Triple("yt-dlp extractor title", "yt-dlp artist/uploader", "yt-dlp thumbnail")
+            StageTwoEvidence.report("$service metadata: title_present=${result.tracks.count { it.title.isNotBlank() }}/${result.tracks.size} source=$titleSource; creator_present=${result.tracks.count { it.artist.isNotBlank() }}/${result.tracks.size} source=$creatorSource absent_reason=source_field_empty_or_missing; cover_present=${result.tracks.count { it.cover != null }}/${result.tracks.size} source=$coverSource absent_reason=source_field_empty_or_missing hosts=${coverHosts.ifEmpty { listOf("none") }.joinToString(",")}; no audio fetched")
         }
         val spotify = MusicSearch.search(context,
             "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC").single()
         assertEquals(MusicSearch.Service.SPOTIFY, spotify.service)
         assertEquals("spotify-authorization-required", spotify.issue)
         assertTrue("Spotify metadata must not be fabricated without authorization", spotify.tracks.isEmpty())
-        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-            putString("stream", "Spotify metadata: title/creator/cover unavailable; source=none; reason=spotify-authorization-required; fabricated=false")
-        })
+        StageTwoEvidence.report("Spotify metadata: title/creator/cover unavailable; source=none; reason=spotify-authorization-required; fabricated=false")
     }
 }

@@ -62,15 +62,11 @@ class PublicReelsLiveTest {
                 finally { file.delete() }
             }
             assertTrue("Real anonymous Reels cover did not transfer and decode", decoded)
-            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-                putString("stream", "Instagram public Reels: reels=${page.posts.size} cover_transferred_decoded=true")
-            })
+            StageTwoEvidence.report("Instagram public Reels: reels=${page.posts.size} cover_transferred_decoded=true")
         } finally { file.delete() }
         } catch (e: com.aumakua.app.core.AppError) {
             val reason = reelsGuestRefusal(e) ?: throw e
-            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-                putString("stream", "Instagram public Reels unavailable: reason=$reason; no Reel/cover success claimed")
-            })
+            StageTwoEvidence.report("Instagram public Reels unavailable: reason=$reason; no Reel/cover success claimed")
             return
         }
     }

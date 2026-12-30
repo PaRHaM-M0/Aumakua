@@ -148,9 +148,7 @@ class LiveExternalSamplesTest {
                 val pages = counter("pages")
                 val sections = counter("sections")
                 if (expected != null && seen != null && pages != null && sections != null && seen < expected) {
-                    InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
-                        putString("stream", "Pinterest enumeration: board=$label expected=$expected seen=$seen pages=$pages sections=$sections complete=false; upstream listing incomplete; no transfer attempted")
-                    })
+                    StageTwoEvidence.report("Pinterest enumeration: board=$label expected=$expected seen=$seen pages=$pages sections=$sections complete=false; upstream listing incomplete; no transfer attempted")
                     return@runBlocking
                 }
             }
@@ -175,17 +173,13 @@ class LiveExternalSamplesTest {
                 if (minimumSections > 0) {
                     assertTrue("Five-section listing stopped before all section identities/feed requests", sections >= minimumSections && feedPages >= minimumSections + 1)
                 }
-                InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
-                    putString("stream", "Pinterest enumeration: board=$label expected=$expected seen=$seen sections=$sections " +
-                        "section_pages=$sectionPages section_cursors=$sectionCursors feed_pages=$feedPages feed_cursors=$feedCursors " +
-                        "opaque=$opaque section_missing=$sectionMissing complete=false; classified listing refusal; no transfer attempted")
-                })
+                StageTwoEvidence.report("Pinterest enumeration: board=$label expected=$expected seen=$seen sections=$sections " +
+                    "section_pages=$sectionPages section_cursors=$sectionCursors feed_pages=$feedPages feed_cursors=$feedCursors " +
+                    "opaque=$opaque section_missing=$sectionMissing complete=false; classified listing refusal; no transfer attempted")
                 return@runBlocking
             }
             val code = pinterestFailureCode(e) ?: throw e
-            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
-                putString("stream", "Pinterest enumeration: board=$label stopped_at=metadata:$code complete=unknown; classified upstream/listing refusal; no transfer attempted")
-            })
+            StageTwoEvidence.report("Pinterest enumeration: board=$label stopped_at=metadata:$code complete=unknown; classified upstream/listing refusal; no transfer attempted")
             return@runBlocking
         }
         assertTrue("Board listing is empty", media.isNotEmpty())
@@ -210,11 +204,9 @@ class LiveExternalSamplesTest {
             assertTrue("Mixed board has no photo items", media.any { !it.isVideo })
             assertTrue("Mixed board has no video items", media.any { it.isVideo })
         }
-        InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
-            putString("stream", "Pinterest enumeration: board=$label expected=$expected seen=$seen sections=$sectionCount " +
-                "section_labels=${sectionLabels.size} section_pages=$sectionPages section_cursors=$sectionCursors " +
-                "feed_pages=$feedPages feed_cursors=$feedCursors complete=true; no transfer attempted")
-        })
+        StageTwoEvidence.report("Pinterest enumeration: board=$label expected=$expected seen=$seen sections=$sectionCount " +
+            "section_labels=${sectionLabels.size} section_pages=$sectionPages section_cursors=$sectionCursors " +
+            "feed_pages=$feedPages feed_cursors=$feedCursors complete=true; no transfer attempted")
     }
 
     @Test fun fiveSectionPinterestBoardEnumerationOnly() =

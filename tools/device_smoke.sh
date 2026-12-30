@@ -58,12 +58,22 @@ else
   result=$?
 fi
 tail -80 device-smoke/gradle-device.log
+adb logcat -d -v brief -s AumakuaStage2:I > device-smoke/stage2-evidence.log 2>/dev/null || true
 python3 - <<'PY' || result=1
 from pathlib import Path
 import os
+import re
 import xml.etree.ElementTree as ET
 reports = list(Path('app/build/outputs/androidTest-results').rglob('TEST-*.xml'))
 cases_all = [case for report in reports for case in ET.parse(report).getroot().iter('testcase')]
+for line in Path('device-smoke/stage2-evidence.log').read_text(errors='replace').splitlines() if Path('device-smoke/stage2-evidence.log').exists() else []:
+    match = re.search(r'AumakuaStage2:\s*(.*)$', line)
+    if not match:
+        continue
+    evidence = match.group(1).strip()
+    if (len(evidence) <= 1200 and '://' not in evidence and '?' not in evidence and '@' not in evidence
+            and re.fullmatch(r'[A-Za-z0-9 _=;,:./_-]+', evidence)):
+        print('::notice title=Stage 2 live evidence::' + evidence.replace('%', '%25').replace('\r', '').replace('\n', ' '))
 for case in cases_all:
     if case.get('name') in {'reportedFiveSectionBoardEnumeratesAndArchivesOrReportsOpaqueMedia',
                             'latestReportedBlueBoardFullMedia', 'pinterestFullAndShortBoardResolveSameCollection',

@@ -34,15 +34,11 @@ class PublicProfilePostsLiveTest {
         val users = try { PublicInstagramClient().searchUsers("apple") }
         catch (e: com.aumakua.app.core.AppError) {
             val reason = instagramGuestRefusal(e) ?: throw e
-            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-                putString("stream", "Instagram guest search unavailable: reason=$reason; no account/post result claimed")
-            })
+            StageTwoEvidence.report("Instagram guest search unavailable: reason=$reason; no account/post result claimed")
             return
         }
         assertTrue("code=live-search-apple-missing", users.any { it.username.equals("apple", true) })
-        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-            putString("stream", "Instagram guest search: account=apple found=true")
-        })
+        StageTwoEvidence.report("Instagram guest search: account=apple found=true")
     }
 
     @Test fun realPublicProfilesReturnPostsAndEverySampledCoverDecodes() {
@@ -87,14 +83,10 @@ class PublicProfilePostsLiveTest {
         }
         } catch (e: com.aumakua.app.core.AppError) {
             val reason = instagramGuestRefusal(e) ?: throw e
-            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-                putString("stream", "Instagram guest posts/covers unavailable: reason=$reason; completed_profiles=$profilesCompleted; decoded_covers=$decoded; feed_not_claimed_complete")
-            })
+            StageTwoEvidence.report("Instagram guest posts/covers unavailable: reason=$reason; completed_profiles=$profilesCompleted; decoded_covers=$decoded; feed_not_claimed_complete")
             return
         }
         assertTrue("code=live-profile-cover-sample-too-small", decoded >= 9)
-        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply {
-            putString("stream", "Instagram guest posts/covers: profiles=$profilesCompleted decoded_covers=$decoded; real transfer and decode passed")
-        })
+        StageTwoEvidence.report("Instagram guest posts/covers: profiles=$profilesCompleted decoded_covers=$decoded; real transfer and decode passed")
     }
 }
