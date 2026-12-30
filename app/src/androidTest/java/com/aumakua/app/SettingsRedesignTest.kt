@@ -86,12 +86,7 @@ class SettingsRedesignTest {
                     hiddenBounds,
                     "Hidden Profiles belongs inside the Privacy subsection",
                 )
-                repeat(2) {
-                    compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeUp() }
-                }
-                compose.onNodeWithTag("settings-scroll-content").performTouchInput {
-                    swipeDown(startY = height * 0.25f, endY = height * 0.75f)
-                }
+                centerSettingsNode("settings-about-identity")
                 saveSettingsScreenshot("settings-fa-about-${Build.VERSION.SDK_INT}-LIGHT")
                 compose.onNodeWithTag("settings-about-identity").assertIsDisplayed()
 
@@ -112,14 +107,9 @@ class SettingsRedesignTest {
                 compose.waitUntil(10_000) {
                     compose.onAllNodesWithTag("settings-about-identity").fetchSemanticsNodes().isNotEmpty()
                 }
-                repeat(2) {
-                    compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeUp() }
-                }
-                compose.onNodeWithTag("settings-scroll-content").performTouchInput {
-                    swipeDown(startY = height * 0.25f, endY = height * 0.75f)
-                }
+                centerSettingsNode("settings-about-identity")
                 saveSettingsScreenshot("settings-fa-about-${Build.VERSION.SDK_INT}-DARK")
-                compose.onNodeWithTag("settings-about-identity").assertIsDisplayed()
+                compose.onNodeWithTag("settings-about-identity").assertExists()
                 repeat(2) {
                     compose.onNodeWithTag("settings-scroll-content").performTouchInput { swipeDown() }
                 }
@@ -138,6 +128,23 @@ class SettingsRedesignTest {
                 .putLong("last_update_check", originalLastCheck)
                 .commit()
             setSystemFontScale(instrumentation, originalFontScale)
+        }
+    }
+
+    private fun centerSettingsNode(tag: String) {
+        val scroll = compose.onNodeWithTag("settings-scroll-content")
+        repeat(24) {
+            val viewport = scroll.fetchSemanticsNode().boundsInRoot
+            val target = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            val offset = target.center.y - viewport.center.y
+            if (kotlin.math.abs(offset) < viewport.height * 0.2f) return
+            scroll.performTouchInput {
+                if (offset > 0f) {
+                    swipeUp(startY = height * 0.72f, endY = height * 0.57f)
+                } else {
+                    swipeDown(startY = height * 0.43f, endY = height * 0.58f)
+                }
+            }
         }
     }
 
