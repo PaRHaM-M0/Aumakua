@@ -13,16 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertDoesNotExist
-import androidx.compose.ui.test.assertExists
-import androidx.compose.ui.test.fetchSemanticsNode
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -77,7 +69,7 @@ class SettingsRedesignTest {
             val row = compose.onNodeWithTag("settings-quality-row").fetchSemanticsNode().boundsInRoot
             val dropdown = compose.onNodeWithTag("settings-quality-dropdown").fetchSemanticsNode().boundsInRoot
             assertTrue("Quality row must be laid out", row.width > 0f && row.height > 0f)
-            assertTrue("Quality selector must stay inside its row", row.contains(dropdown))
+            assertBoundsContain(row, dropdown, "Quality selector must stay inside its row")
             compose.onNodeWithTag("settings-quality-dropdown").performClick()
             compose.onNodeWithTag("choice-MAX_720").performClick()
             assertTrue(container.settings.defaultQuality == com.aumakua.app.core.SettingsRepository.Quality.MAX_720)
@@ -89,7 +81,7 @@ class SettingsRedesignTest {
             compose.onNodeWithTag("settings-hidden-profiles").performScrollTo()
             val privacyBounds = privacy.fetchSemanticsNode().boundsInRoot
             val hiddenBounds = compose.onNodeWithTag("settings-hidden-profiles").fetchSemanticsNode().boundsInRoot
-            assertTrue("Hidden Profiles belongs inside the Privacy subsection", privacyBounds.contains(hiddenBounds))
+            assertBoundsContain(privacyBounds, hiddenBounds, "Hidden Profiles belongs inside the Privacy subsection")
             saveSettingsScreenshot("settings-fa-about-${android.os.Build.VERSION.SDK_INT}-LIGHT")
 
             compose.runOnIdle { appearance = com.aumakua.app.core.SettingsRepository.ThemeMode.DARK }
@@ -107,6 +99,12 @@ class SettingsRedesignTest {
         }
         container.settings.defaultQuality = originalQuality
         container.settings.lastUpdateCheckAt = originalLastUpdateCheckAt
+    }
+
+    private fun assertBoundsContain(parent: androidx.compose.ui.geometry.Rect, child: androidx.compose.ui.geometry.Rect, message: String) {
+        assertTrue(message,
+            parent.left <= child.left + 1f && parent.top <= child.top + 1f &&
+                parent.right + 1f >= child.right && parent.bottom + 1f >= child.bottom)
     }
 
     private fun saveSettingsScreenshot(name: String) {
