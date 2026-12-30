@@ -42,6 +42,36 @@
 
 مبنای مسیر Deezer و fallback صوتی SoundCloud، کد `tools/streamrip_bridge.py` و آداپتر محدودشدهٔ `ExternalEngine.kt` است؛ Streamrip برای Deezer فقط search/resolve metadata را اجرا می‌کند و این مسیر، دریافت full-track Deezer نیست. SoundCloud جست‌وجوی فهرست را از extractor می‌گیرد و برای metadata دسترسی/کیفیت می‌تواند از extractor یا fallback استفاده کند؛ بنابراین منبع باید برای هر فیلد و مسیر جداگانه خوانده شود.
 
+## مرحلهٔ ۲ — پذیرش زندهٔ سرویس‌ها و metadata (بدون دانلود صوت)
+
+**نتیجه: جریان‌های زنده در این اجرا به upstream refusal یا فهرست ناقص برخورد کردند؛ هیچ‌کدام به‌عنوان انتقال کامل ثبت نشده‌اند.** گیت مرحلهٔ ۲ به ورودی `live_profile_posts`, `live_youtube` و `live_pinterest_enumeration` در workflow وصل است؛ انتخاب هرکدام، تست metadata موسیقی را نیز در حالت metadata-only اجرا می‌کند. `live_music` اجرا نشد. این اجرا هیچ preview یا full-track موسیقی دریافت نکرد و مسیر انتقال/انتخاب کیفیت/tagging/preview playback و معیار کیفیت SoundCloud تغییر نکرد.
+
+مدرک اصلی: [CI run 52864056022](https://github.com/PaRHaM-M0/Aumakua/actions/runs/52864056022)، SHA `5bec8b04d6d0360e73d89564eadb1e8c46546998`؛ unit tests/build و device smoke هر دو API 29 و API 33 سبز. نتایج provider در هر دو API یکسان بودند. «سبز» در اینجا یعنی آزمون refusal/unavailability را دقیق و بدون ادعای موفقیت کامل ثبت کرد، نه اینکه دانلود رسانه موفق بوده باشد.
+
+### ماتریس metadata زنده
+
+| سرویس | نتیجهٔ واقعی این اجرا | منبع فیلدها و وضعیت فقدان |
+|---|---|---|
+| Spotify | metadata صفر؛ بدون track ساختگی | لینک track به `spotify-authorization-required` رسید. عنوان/هنرمند/جلد منبع ندارند تا زمانی که مجوز فراهم شود؛ وضعیت نیازمند مجوز باقی می‌ماند. |
+| YouTube Music | عنوان، سازنده و thumbnail همگی حاضر بودند؛ هر سه field در live test اعتبارسنجی شدند | عنوان از `youtube.com/oembed.title`، سازنده از `author_name` و تصویر از `thumbnail_url`؛ thumbnail از میزبان مجاز. هیچ media/audio URL واکشی نشد. |
+| Deezer | ۵ track نتیجه دادند؛ عنوان ۵/۵ حاضر؛ artist صفر از ۵؛ cover صفر از ۵ | عنوان از Deezer track API (`title`). منبع artist، `artist.name`، ولی در پنج ردیف خالی/غایب بود. منبع تصویر `album.cover_xl` و سپس `cover_big` بود، ولی در پنج ردیف خالی/غایب بود. فیلدهای غایب unavailable ثبت شدند، نه حدس زده یا جایگزین. |
+| SoundCloud | ۵ track نتیجه دادند؛ عنوان ۵/۵ و creator ۵/۵ حاضر؛ thumbnail صفر از ۵ | عنوان از `yt-dlp` extractor `title`؛ سازنده از `artist` یا fallback فیلد `uploader`. تصویر از `thumbnail` همان extractor می‌آمد، اما برای پنج ردیف خالی/غایب بود. هیچ audio دانلود نشد. |
+
+دادهٔ فوق در API 29 و API 33 یکسان گزارش شد. بنابراین **metadata کامل Deezer و تصویر SoundCloud در این snapshot تأیید نشده‌اند**؛ فقط فیلدهای موجود با منبع واقعی پذیرفته شدند.
+
+### نتایج غیرموسیقی زنده
+
+| سرویس/نمونه | نتیجه با شاهد | طبقه‌بندی |
+|---|---|---|
+| Instagram پروفایل/posts | `public-feed-http-401`؛ صفر پروفایل کامل شد و صفر cover decode شد | upstream access refusal؛ feed ناقص و download success ادعا نمی‌شود |
+| Instagram Reels عمومی | `guest-bootstrap-endpoint-cooldown` | upstream cooldown؛ Reel/cover موفق ادعا نمی‌شود |
+| جست‌وجوی guest برای Apple | upstream rate limit | هیچ نتیجهٔ حساب/posts ادعا نشد |
+| Pinterest، برد پنج‌بخشی `pin.it/35bsZ6sJQ` | `metadata:not-found`, coverage نامعلوم؛ هیچ انتقالی انجام نشد | برد پنج‌بخشی مستقل و unavailable؛ نتایج mixed board جایگزین آن نیست |
+| Pinterest، mixed board `Parhamofficial/cool-crafts` | expected=18، seen=17، pages=1، sections=0؛ `complete=false` | upstream listing ناقص؛ هیچ media transfer یا ZIP انجام نشد |
+| YouTube، دو نمونهٔ عمومی | هر دو روی API 29 و 33 با `youtube-verification` متوقف شدند | refusal صریح upstream؛ هیچ فایل کامل/قابل‌دانلود ثبت نشد |
+
+شواهد provider و reasonها در annotationهای همان run ثبت شده‌اند. شکست upstream در اینجا pass دانلود نیست؛ تست فقط صادقانه unavailable را گزارش می‌کند و از ارائهٔ نتیجهٔ ناقص به‌عنوان کامل جلوگیری می‌کند. هیچ آزمون mixed-board به برد پنج‌بخشی نسبت داده نشده است.
+
 ## آزمون دستی بتا — هنوز انجام/ثبت نشده
 
 این محیط CI شبیه‌ساز را اجرا می‌کند، اما نصب و بررسی دستی توسط کاربر بتا را انجام نداده است. برای بستن milestone، این جدول باید روی build بتای نصب‌شده تکمیل و شواهد (نسخه، دستگاه/API، زمان و نتیجه) به گزارش افزوده شود:
