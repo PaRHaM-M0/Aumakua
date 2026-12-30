@@ -33,7 +33,7 @@ class PreviewDetailsLayoutTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { it.setContent { MaterialTheme {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.5f)) {
-                    Box(Modifier.width(300.dp)) {
+                    Box(Modifier.width(220.dp)) {
                         DetailsContent(post, container.settings, java.util.Locale.US, {}, {}, extraActions = { modifier ->
                             ThumbnailDownloadButton(container, post, modifier)
                         })
