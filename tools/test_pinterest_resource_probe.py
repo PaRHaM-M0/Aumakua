@@ -115,7 +115,34 @@ class PinterestResourceProbeTest(unittest.TestCase):
         self.assertTrue(result['board_path_match'])
         self.assertEqual(1, result['image_renditions'])
         self.assertNotIn('id', result)
-        self.assertIn('/resource/PinResource/get/', request.call_args.args[0])
+        url, headers = request.call_args.args
+        parsed = urllib.parse.urlsplit(url)
+        query = urllib.parse.parse_qs(parsed.query)
+        payload = json.loads(query['data'][0])
+        self.assertEqual('/pin/123/', query['source_url'][0])
+        self.assertEqual({}, payload['context'])
+        self.assertEqual('www/pin/[id].js', headers['X-Pinterest-PWS-Handler'])
+        self.assertIn('/resource/PinResource/get/', url)
+
+    def test_gallery_dl_pin_detail_uses_its_public_request_contract(self):
+        class Response:
+            code = 404
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        with patch.object(probe, 'request', return_value=Response()) as request:
+            result = probe.pin_detail_probe({}, '123', '99', contract='public-gallery-dl')
+        url, headers = request.call_args.args
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query, keep_blank_values=True)
+        payload = json.loads(query['data'][0])
+        self.assertEqual('', query['source_url'][0])
+        self.assertNotIn('context', payload)
+        self.assertEqual('www/[username].js', headers['X-Pinterest-PWS-Handler'])
+        self.assertEqual({'http': 404, 'stopped': 'http-refusal'}, result)
 
     def test_pin_detail_probe_rejects_non_numeric_ids_before_request(self):
         with patch.object(probe, 'request') as request:

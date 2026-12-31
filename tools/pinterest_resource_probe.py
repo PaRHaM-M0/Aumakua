@@ -721,22 +721,26 @@ def widget_probe(sample, feed_image_keys=None):
     return result
 
 
-def pin_detail_probe(sample, pin_id, expected_board_id):
-    """Check public PinResource metadata for one transient widget-only pin ID."""
+def pin_detail_probe(sample, pin_id, expected_board_id, contract='app-current'):
+    """Check public PinResource metadata for one transient numeric pin ID."""
+    app_contract = contract == 'app-current'
     if not re.fullmatch(r'\d{1,32}', str(pin_id)):
         return {'result': 'invalid-pin-id'}
+    source_url = f"/pin/{pin_id}/" if app_contract else ''
+    payload = {'options': {'id': str(pin_id), 'field_set_key': 'detailed'}}
+    if app_contract:
+        payload['context'] = {}
     query = urllib.parse.urlencode({
-        'source_url': '',
-        'data': json.dumps({'options': {'id': str(pin_id), 'field_set_key': 'detailed'},
-                            'context': {}}, separators=(',', ':')),
+        'source_url': source_url,
+        'data': json.dumps(payload, separators=(',', ':')),
     })
     endpoint = f"https://www.pinterest.com/resource/PinResource/get/?{query}"
     headers = {
-        'Referer': 'https://www.pinterest.com' + sample['path'],
+        'Referer': 'https://www.pinterest.com' + (source_url or '/'),
         'X-Requested-With': 'XMLHttpRequest',
         'X-Pinterest-AppState': 'active',
-        'X-Pinterest-PWS-Handler': 'www/pin/[id].js',
-        'X-App-Version': sample['app_version'] or 'a89153f',
+        'X-Pinterest-PWS-Handler': 'www/pin/[id].js' if app_contract else 'www/[username].js',
+        'X-App-Version': (sample['app_version'] or 'a89153f') if app_contract else 'a89153f',
         'X-CSRFToken': csrf_token(),
     }
     with request(endpoint, headers) as response:
@@ -974,9 +978,31 @@ def main():
                         if check.get('stopped') == 'rate-limited-no-retry':
                             break
                 widget['unmatched_pin_detail_checks'] = detail_checks
+                if not any(check.get('stopped') == 'rate-limited-no-retry'
+                           for check in detail_checks + [control_check]):
+                    numeric_widget_ids = [pin_id for pin_id in widget_ids
+                                          if re.fullmatch(r'\d{1,32}', str(pin_id))]
+                    if numeric_widget_ids:
+                        widget['widget_pin_detail_control_gallery'] = pin_detail_probe(
+                            primary, numeric_widget_ids[0], str(control_board_id or ''),
+                            contract='public-gallery-dl')
+                        gallery_checks = []
+                        if widget['widget_pin_detail_control_gallery'].get('stopped') != 'rate-limited-no-retry':
+                            for pin_id in unmatched_pin_ids[:5]:
+                                check = pin_detail_probe(primary, pin_id, str(control_board_id or ''),
+                                                         contract='public-gallery-dl')
+                                gallery_checks.append(check)
+                                if check.get('stopped') == 'rate-limited-no-retry':
+                                    break
+                        widget['unmatched_pin_detail_checks_gallery'] = gallery_checks
+                    else:
+                        widget['widget_pin_detail_control_gallery'] = {'result': 'no-numeric-widget-pin-id'}
+                        widget['unmatched_pin_detail_checks_gallery'] = []
             result['public-widget'] = widget
             detail_checks = result['public-widget'].get('unmatched_pin_detail_checks', [])
-            detail_checks.append(result['public-widget'].get('board_pin_detail_control', {}))
+            detail_checks += result['public-widget'].get('unmatched_pin_detail_checks_gallery', [])
+            detail_checks += [result['public-widget'].get('board_pin_detail_control', {}),
+                              result['public-widget'].get('widget_pin_detail_control_gallery', {})]
             if any(check.get('stopped') == 'rate-limited-no-retry' for check in detail_checks):
                 result.update(result='stopped', stopped_at='rate-limited-no-retry')
                 print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
@@ -1004,7 +1030,10 @@ def main():
                     'feed_identifier_field_shapes': result.get('control-full-listing', {}).get(
                         'app-current', {}).get('board_feed', {}).get('identifier_field_shapes'),
                     'board_pin_detail_control': widget_result.get('board_pin_detail_control'),
+                    'widget_pin_detail_control_gallery': widget_result.get('widget_pin_detail_control_gallery'),
                     'unmatched_pin_detail_checks': widget_result.get('unmatched_pin_detail_checks'),
+                    'unmatched_pin_detail_checks_gallery': widget_result.get(
+                        'unmatched_pin_detail_checks_gallery'),
                 }, sort_keys=True), flush=True)
         except ValueError as exc:
             code = str(exc) if str(exc) in {'redirect-host-rejected'} else 'value-error'
