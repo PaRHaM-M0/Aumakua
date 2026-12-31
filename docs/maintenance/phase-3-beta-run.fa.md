@@ -1,12 +1,12 @@
 # مرحلهٔ ۳ — گزارش freeze و آزمون بتا
 
-**وضعیت: باز؛ بتای بعدی ساخته/اعلام نشده است.** آزمون خودکار build و دستگاه‌های مجازی روی کد freeze‌شده موفق شد، اما آزمون دستی tester روی گوشی واقعی و تعیین تکلیف گیت‌های upstream هنوز ثبت نشده‌اند. طبق شرط مرحله، نسخه افزایش نیافته و checksum انتشار جدید ساخته نشده است.
+**وضعیت: بتای بعدی در حال ساخت است؛ پذیرش نهایی باز می‌ماند.** به‌درخواست صریح کاربر، شمارهٔ بتا یک‌بار افزایش داده شد تا candidate قابل نصب برای آزمون فراهم شود. این اقدام به‌معنی پاس‌شدن آزمون دستی یا گیت‌های upstream نیست؛ CI نسخهٔ جدید و checksum آن هنوز باید تکمیل شوند.
 
 ## Freeze و محافظت از دانلود موسیقی
 
 - SHA کد freeze‌شده: `303a2408ee549dce7e22d9c23e0386b745c28777` (`fix: validate Pinterest board count refresh identities`).
 - diff این freeze فقط شامل `PinterestBoards.kt` و `PinterestBoardsTest.kt` است؛ هیچ فایل یا مسیر دانلود موسیقی در این تغییرات نیست.
-- نسخه حفظ شد: `VERSION_NAME=3.2.0-beta.2` و `VERSION_CODE=40`.
+- نسخه طبق درخواست صریح افزایش یافت: `VERSION_NAME=3.2.0-beta.3` و `VERSION_CODE=41`؛ این افزایش فقط یک‌بار انجام شد.
 - `.review/` دست‌نخورده ماند.
 
 ## آزمون خودکار و artifactها
@@ -19,13 +19,9 @@ CI مربوط به همین SHA: [run 52997095338](https://github.com/PaRHaM-M0/
 | Device smoke regression | Android emulator، profile `Pixel 6`، API 29 | موفق |
 | Device smoke regression | Android emulator، profile `Pixel 6`، API 33 | موفق |
 
-Artifactهای workflow در صفحهٔ run قابل دریافت‌اند (retention محدود GitHub Actions):
+Artifactهای run بالا مربوط به beta.2 هستند و برای تحویل beta.3 استفاده نمی‌شوند. ساخت beta.3 از همین workflow، بعد از push نسخهٔ `3.2.0-beta.3`, artifact مستقل `Aumakua-3.2.0-beta.3-arm64-v8a-apk` می‌سازد؛ workflow اکنون فایل `.sha256` همان APK را نیز در artifact می‌گذارد. لینک نهایی run/artifact و checksum پس از موفقیت CI در همین گزارش افزوده خواهد شد.
 
-- `Aumakua-3.2.0-beta.2-arm64-v8a-apk` — 79,150,974 بایت؛ APK debug ساخته‌شده برای build این run، **نه** انتشار بتای بعدی.
-- `device-test-apks` — 83,457,663 بایت؛ APK برنامه و APK تست برای emulator.
-- `unit-test-report`، `device-smoke-api-29` و `device-smoke-api-33` — گزارش‌ها و شواهد regression.
-
-این workflow در حالت PR اجرا شد و گیت‌های provider زنده را فعال نکرد؛ سبز بودن emulator smoke اثبات انتقال زنده یا پذیرش provider نیست. دریافت مستقیم artifact در محیط این گزارش به‌علت محدودیت دسترسی به host ذخیره‌سازی GitHub انجام نشد؛ artifactها در run لینک‌شده باقی‌اند.
+این workflow در حالت PR اجرا شد و گیت‌های provider زنده را فعال نکرد؛ سبز بودن emulator smoke اثبات انتقال زنده یا پذیرش provider نیست. دریافت مستقیم artifact در محیط این گزارش به‌علت محدودیت دسترسی به host ذخیره‌سازی GitHub انجام نشد.
 
 ## آزمون دستی واقعی — در انتظار
 
@@ -33,7 +29,7 @@ Artifactهای workflow در صفحهٔ run قابل دریافت‌اند (rete
 
 | جریان | نتیجهٔ دستی | نسخه/دستگاه و شاهد |
 |---|---|---|
-| نصب و اجرای APK بتای نصب‌شده | در انتظار tester | نسخهٔ گزارش‌شدهٔ فعلی: `3.2.0-beta.2 (40)`؛ دستگاه واقعی هنوز ثبت نشده |
+| نصب و اجرای APK بتای نصب‌شده | در انتظار tester | نسخهٔ candidate: `3.2.0-beta.3 (41)`؛ دستگاه واقعی هنوز ثبت نشده |
 | Batch | در انتظار tester | در انتظار |
 | Favorites / Monitor | در انتظار tester | در انتظار |
 | Instagram | در انتظار tester | در انتظار |
@@ -47,8 +43,9 @@ Artifactهای workflow در صفحهٔ run قابل دریافت‌اند (rete
 
 - وضعیت این run دربارهٔ providerها خنثی است؛ هیچ live probe اجرا نشد. گزارش‌های پیشین هنوز upstream refusal یا پوشش ناقص را ثبت می‌کنند: YouTube به `youtube-verification`، Instagram به محدودیت upstream، و Pinterest board پنج‌بخشی به پاسخ `BoardResource`/404 رسیده است. Pinterest mixed-board نیز تا وقتی اجرای live متناظر روی revision نهایی انجام نشود، از این CI سبز تأیید تازه نمی‌گیرد. جزئیات و معیارها در `phase-2-acceptance-matrix.fa.md` و `phase-5-stage-two-execution-plan.fa.md` هستند.
 - آزمون tester برای metadata چهار سرویس موسیقی و جریان‌های اپ هنوز تکمیل نشده است؛ محدودیت‌های ثبت‌شدهٔ SoundCloud/Spotify هم با build سبز رفع نمی‌شوند.
-- بنابراین `VERSION_NAME` و `VERSION_CODE` **عمداً بالا نرفتند**، بتای بعدی/Release candidate ساخته یا ثبت نشد و checksum انتشار جدیدی ادعا نمی‌شود.
+- به‌درخواست کاربر، beta.3 با code 41 به‌عنوان **candidate آزمایشی، نه نسخهٔ پذیرفته‌شده** ساخته می‌شود. هیچ ادعای رفع upstream یا قبولی دستی از این شماره‌گذاری نتیجه نمی‌شود.
+- تا وقتی CI build و artifact checksum را تحویل نداده، لینک دانلود نهایی هنوز ثبت‌شدنی نیست. انتشار production امضا‌شده اجرا نمی‌شود؛ candidate این مرحله همان APK debug ایزولهٔ `.trial.b41` برای نصب کنار نسخه‌های دیگر است.
 
-### شرط ادامه
+### شرط بستن مرحله
 
-پس از آن‌که tester روی گوشی واقعی APK نصب‌شده را اجرا کرد، نسخه و مدل دستگاه/API، نتیجهٔ هر جریان و شواهد امن را در جدول بالا ثبت می‌کنیم. سپس گیت‌های upstream را جداگانه با نتیجهٔ واقعی (موفقیت انتقال یا refusal مشخص و پذیرفته‌شده) تعیین تکلیف می‌کنیم. تنها پس از بازبینی این شواهد دربارهٔ افزایش یک‌بارهٔ نسخه تصمیم می‌گیریم.
+Tester باید APK beta.3 را روی گوشی واقعی نصب و جریان‌های جدول بالا را بررسی کند؛ نسخه، مدل دستگاه/API، نتیجهٔ هر جریان و شواهد امن ثبت شوند. گیت‌های upstream نیز جداگانه با نتیجهٔ واقعی (انتقال موفق یا refusal مشخص و پذیرفته‌شده) تعیین تکلیف شوند. فقط بعد از بازبینی این شواهد می‌توان مرحله را بست یا نسخهٔ بعدی را در آینده افزایش داد.

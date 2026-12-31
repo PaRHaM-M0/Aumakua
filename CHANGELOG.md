@@ -1,3 +1,9 @@
+# 3.2.0-beta.3 (code 41) — isolated feedback candidate
+
+- Include the bounded Pinterest board-counter refresh with independent widget identity confirmation; mismatching identities still fail closed.
+- Package as isolated trial `com.aumakua.app.trial.b41` so it can coexist with earlier installs.
+- This candidate has green unit/build and API 29/33 emulator regression evidence, but no new live-provider acceptance or physical-device tester results. YouTube/Instagram/Pinterest upstream gates and music metadata/quality checks remain explicitly unaccepted; this beta is for further testing, not a completion claim.
+
 # 3.2.0-beta.2 (code 40) — feedback candidate, isolated install
 
 - Preserve story coauthor details and exact dotted-handle public search fallback; improve the localized collaborator detail row and narrow-width layout coverage.
