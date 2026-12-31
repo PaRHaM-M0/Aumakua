@@ -183,11 +183,12 @@ object MusicSearch {
             val previewHost = runCatching { URI(rawPreview).host }.getOrNull()
                 ?.takeIf { it.length <= 100 && it.matches(Regex("[A-Za-z0-9.-]+")) }
             val previewRejected = rawPreview.takeIf { it.isNotEmpty() }?.let(::deezerPreviewRejection)
-            val artist = row.optJSONObject("artist")?.optString("name").orEmpty()
-            val cover = row.optJSONObject("album")?.let {
-                it.optString("cover_xl").ifBlank { it.optString("cover_big") }
-                    .ifBlank { it.optString("cover_medium") }.ifBlank { it.optString("cover") }
-            }?.takeIf { value -> runCatching { URI(value) }.getOrNull()?.let { uri ->
+            val artist = row.optString("artist").takeIf { it.isNotBlank() && it != "null" }
+                ?: row.optJSONObject("artist")?.optString("name").orEmpty()
+            val album = row.optJSONObject("album")
+            val coverCandidates = listOf(row.optString("cover")) + listOfNotNull(album?.optString("cover_xl"),
+                album?.optString("cover_big"), album?.optString("cover_medium"), album?.optString("cover"))
+            val cover = coverCandidates.firstOrNull { value -> runCatching { URI(value) }.getOrNull()?.let { uri ->
                 uri.scheme == "https" && uri.userInfo == null && uri.port == -1 &&
                     uri.host?.lowercase(java.util.Locale.ROOT) in setOf("e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net")
             } == true }
