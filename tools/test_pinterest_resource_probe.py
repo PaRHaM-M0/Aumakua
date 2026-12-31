@@ -33,10 +33,12 @@ class PinterestResourceProbeTest(unittest.TestCase):
         self.assertTrue(result['same_identity_set'])
 
     def test_pin_id_shape_summary_reports_only_counts_and_lengths(self):
-        summary = probe.pin_id_shape_summary(['12345', '12_34', 'abc-9', 'unsafe:id'])
+        summary = probe.pin_id_shape_summary([
+            '12345', '12_34', 'abc-9', 'unsafe:id', 'e1_' + 'A' * 52,
+        ])
         self.assertEqual({
-            'total': 4, 'numeric': 1, 'numeric_delimited': 1,
-            'alphanumeric': 1, 'other': 1, 'min_length': 5, 'max_length': 9,
+            'total': 5, 'numeric': 1, 'e1_prefixed': 1, 'numeric_delimited': 1,
+            'alphanumeric': 2, 'other': 1, 'min_length': 5, 'max_length': 55,
         }, summary)
         self.assertNotIn('ids', summary)
 

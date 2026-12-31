@@ -573,6 +573,7 @@ def pin_id_shape_summary(pin_ids):
     return {
         'total': len(ids),
         'numeric': sum(bool(re.fullmatch(r'\d{1,32}', pin_id)) for pin_id in ids),
+        'e1_prefixed': sum(pin_id.startswith('e1_') for pin_id in ids),
         'numeric_delimited': sum(bool(re.fullmatch(r'[0-9_-]{1,64}', pin_id)) and
                                  not re.fullmatch(r'\d{1,32}', pin_id) for pin_id in ids),
         'alphanumeric': sum(bool(re.fullmatch(r'[A-Za-z0-9_-]{1,64}', pin_id)) and
@@ -999,8 +1000,8 @@ def main():
                         widget['widget_pin_detail_control_gallery'] = {'result': 'no-numeric-widget-pin-id'}
                         widget['unmatched_pin_detail_checks_gallery'] = []
             result['public-widget'] = widget
-            detail_checks = result['public-widget'].get('unmatched_pin_detail_checks', [])
-            detail_checks += result['public-widget'].get('unmatched_pin_detail_checks_gallery', [])
+            detail_checks = list(result['public-widget'].get('unmatched_pin_detail_checks', []))
+            detail_checks += list(result['public-widget'].get('unmatched_pin_detail_checks_gallery', []))
             detail_checks += [result['public-widget'].get('board_pin_detail_control', {}),
                               result['public-widget'].get('widget_pin_detail_control_gallery', {})]
             if any(check.get('stopped') == 'rate-limited-no-retry' for check in detail_checks):
