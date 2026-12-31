@@ -183,7 +183,8 @@ object MusicSearch {
             val previewHost = runCatching { URI(rawPreview).host }.getOrNull()
                 ?.takeIf { it.length <= 100 && it.matches(Regex("[A-Za-z0-9.-]+")) }
             val previewRejected = rawPreview.takeIf { it.isNotEmpty() }?.let(::deezerPreviewRejection)
-            val artist = row.optString("artist").takeIf { it.isNotBlank() && it != "null" }
+            val normalizedArtist = row.opt("artist") as? String
+            val artist = normalizedArtist?.takeIf { it.isNotBlank() && it != "null" }
                 ?: row.optJSONObject("artist")?.optString("name").orEmpty()
             val album = row.optJSONObject("album")
             val coverCandidates = listOf(row.optString("cover")) + listOfNotNull(album?.optString("cover_xl"),
