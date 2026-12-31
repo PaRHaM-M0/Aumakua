@@ -13,7 +13,7 @@
 
 | مورد | تغییر/گیت مشخص | وضعیت در این شاخه |
 |---|---|---|
-| Deezer: artist و کاورِ مفقود در search | اگر search row ناقص باشد، حداکثر یک lookup عمومی `track/{id}` برای همان نتیجه؛ سقف پنج نتیجهٔ enrichment؛ فقط cover host/path مجاز؛ attribution per-field و شمارندهٔ attempts/failures/recovered؛ هیچ download API/preview promotion | **پیاده‌سازی شد**؛ self-test fixture افزودن artist و cover را اثبات می‌کند؛ نتیجهٔ live واقعی هنوز لازم است |
+| Deezer: artist و کاورِ مفقود در search | اگر search row ناقص باشد، lookup عمومی track/artist/album با سقف ۱۶ درخواست در کل جست‌وجوی پنج‌ردیفی؛ فقط cover host/path مجاز؛ attribution per-field و شمارندهٔ attempts/failures/recovered؛ هیچ download API/preview promotion | **پیاده‌سازی شد**؛ self-test fixture مسیر artist/album را ثابت می‌کند؛ اجرای live اخیر هنوز قبل از این تغییر، ۰/۵ artist و cover داشت؛ rerun لازم است |
 | SoundCloud: provenance و artwork | حذف `--flat-playlist` از metadata extraction تا extractor جزئیات واقعی را برگرداند؛ artist/uploader و thumbnail به‌صورت مستقل نسبت داده شوند؛ thumbnail فقط از hostهای SoundCloud/CDN مجاز بگذرد | **پیاده‌سازی شد**؛ live acceptance باید ثابت کند تعداد کاورها بیشتر از صفر است یا علت مشخص را حفظ کند |
 | تست parserها | آزمون Deezer metadata source، fallback cover، رد host جعلی؛ آزمون SoundCloud thumbnail جعلی و metadata مفقود | **آزمون‌ها اضافه شد**؛ اجرای Gradle محلی در این محیط به‌علت نبود Java انجام‌پذیر نبود |
 | اجرای adapter آماده‌شده | `python3 tools/prepare_media_engine.py`؛ اجرای zipapp با `self-test`؛ `py_compile` و `git diff --check` | **موفق محلی** (پیش از نهایی‌شدن تغییرات؛ پس از هر تغییر دوباره اجرا شود) |
@@ -22,6 +22,17 @@
 | انتقال‌های عمومی مستقل | اجرای جداگانهٔ `LIVE_EXTERNAL=true`, `LIVE_YOUTUBE=true`, `LIVE_PINTEREST_TRANSFER=true`; هر مورد باید payload واقعی را ذخیره و decode کند. refusal فقط UNAVAILABLE | **در انتظار**؛ enumeration Pinterest قبولی انتقال محسوب نمی‌شود |
 | Pinterest archive | `LIVE_PINTEREST_ARCHIVE=true` مستقل از transfer/enumeration؛ تعداد مورد انتظار، هر entry، integrity/decode و round-trip را assert کن | **در انتظار**؛ شواهد قبلی 17/18 و پنج‌بخشی `metadata:not-found` مردود/ناقص‌اند |
 | Instagram public/profile/Reels | اجرای مستقل گیت‌های profile و Reels؛ فقط نمونهٔ واقعی با listing و تصویر decode‌شده قبولی؛ `401`, cooldown, rate limit, bootstrap refusal = UNAVAILABLE | **در انتظار دسترسی عمومی قابل‌استفاده**؛ refusalهای قبلی انتقال موفق نیستند |
+
+## شاهد اجرای زندهٔ اخیر و کار باز
+
+اجرای `workflow_dispatch` شمارهٔ `52871026547` روی SHA `f850b73` با `live_music=true` عمداً ناموفق شد، چون معیارهای واقعی انتقال/metadata را پاس نکرد؛ اجرای PR بدون live روی همان SHA (`52871031243`) سبز بود. خروجی live ثبت کرد:
+
+- YouTube Music: title و creator از oEmbed و thumbnail حاضر؛ هیچ audio/media fetch نشده.
+- Deezer preview: `479827` بایت، decode شد، `duration_ms=29989`, `audio_track=true`, `full_track=false`. این فقط قبولی preview است.
+- SoundCloud metadata: `5/5` title و creator، `3/5` artwork از `i1.sndcdn.com`; دو artwork همچنان مفقودند.
+- Deezer: `5/5` title اما `0/5` artist و `0/5` cover؛ lookup track قبلی نیز چیزی بازیابی نکرد. در پیاده‌سازی بعدی، lookup عمومی artist/album بر اساس ID افزوده شده و باید live دوباره سنجیده شود.
+- SoundCloud full-track acceptance: هیچ کاندیدای مجاز از ۵۳ نتیجه پیدا نشد؛ `0` original؛ بیشترین bitrate دیده‌شده 160 kbps (46 نتیجه)، 128 (2)، و 96 (1). این گیت شکست خورده است؛ 320/256 یا انتقال موفق ادعا نمی‌شود.
+- Spotify: `spotify-authorization-required`, بدون metadata ساختگی.
 
 ## دستور اجرای نهایی
 
