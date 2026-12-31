@@ -129,6 +129,8 @@ class MusicSearchTest {
         assertEquals("https://e-cdns-images.dzcdn.net/images/cover/bridge.jpg", bridgeTrack.cover)
         assertEquals("deezer.artist.name", bridgeTrack.metadataSources["artist"])
         assertEquals("deezer.album.cover_xl", bridgeTrack.metadataSources["cover"])
+        val canonicalCdn = JSONObject("""{"data":[{"id":"128","title":"CDN row","cover":"https://cdn-images.dzcdn.net/images/cover/canonical.jpg","metadata_sources":{"cover":"deezer.search.album.cover_xl"}}]}""")
+        assertEquals("https://cdn-images.dzcdn.net/images/cover/canonical.jpg", MusicSearch.parseDeezer(canonicalCdn).single().cover)
         val untrustedCover = JSONObject("""{"data":[{"id":125,"title":"Track","album":{"cover_xl":"https://evil.invalid/cover.jpg"}}]}""")
         val noCover = MusicSearch.parseDeezer(untrustedCover).single()
         assertNull(noCover.cover)

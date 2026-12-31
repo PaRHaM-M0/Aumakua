@@ -191,7 +191,7 @@ object MusicSearch {
                 album?.optString("cover_big"), album?.optString("cover_medium"), album?.optString("cover"))
             val cover = coverCandidates.firstOrNull { value -> runCatching { URI(value) }.getOrNull()?.let { uri ->
                 uri.scheme == "https" && uri.userInfo == null && uri.port == -1 &&
-                    uri.host?.lowercase(java.util.Locale.ROOT) in setOf("e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net")
+                    uri.host?.lowercase(java.util.Locale.ROOT) in setOf("e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net", "cdn-images.dzcdn.net")
             } == true }
             val sourceObject = row.optJSONObject("metadata_sources")
             val sources = listOf("title", "artist", "cover").associateWith { field ->
