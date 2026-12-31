@@ -44,6 +44,22 @@ class PinterestResourceProbeTest(unittest.TestCase):
         self.assertEqual(1, result['widget_only_image_occurrences'])
         self.assertFalse(result['same_image_multiset'])
 
+    def test_unmatched_widget_summary_only_exposes_safe_booleans_and_counts(self):
+        pins = [
+            {'id': '1', 'type': 'pin', 'images': {'orig': {'url': 'https://i.pinimg.com/x/a.jpg'}},
+             'board': {'id': '99', 'url': 'https://www.pinterest.com/u/b/'}, 'is_video': False},
+            {'id': '2', 'type': 'pin', 'images': {'orig': {'url': 'https://i.pinimg.com/x/z.jpg'}},
+             'board': {'id': '99', 'url': 'https://www.pinterest.com/u/b/'}, 'is_video': True},
+        ]
+        summary = probe.unmatched_widget_metadata(['a'], pins, '99', '/u/b/')
+        self.assertEqual(1, len(summary))
+        self.assertEqual({
+            'type': 'pin', 'board_id_match': True, 'board_path_match': True,
+            'has_image': True, 'image_renditions': 1, 'is_video': True,
+            'story_pages': 0, 'has_embed': False, 'has_link': False,
+        }, summary[0])
+        self.assertNotIn('id', summary[0])
+
 
 if __name__ == '__main__':
     unittest.main()

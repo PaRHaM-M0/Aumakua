@@ -550,7 +550,39 @@ def image_key_crosscheck(feed_keys, widget_keys):
     }
 
 
-def widget_probe(sample):
+def unmatched_widget_metadata(feed_keys, pins, expected_board_id, expected_path):
+    from collections import Counter
+    available = Counter(feed_keys)
+    unmatched = []
+    for pin in pins:
+        key = image_key(pin)
+        if key is not None and available[key] > 0:
+            available[key] -= 1
+            continue
+        board = pin.get('board') if isinstance(pin.get('board'), dict) else {}
+        board_id = str(board.get('id') or '')
+        board_path = urllib.parse.urlsplit(str(board.get('url') or '')).path.rstrip('/')
+        story = pin.get('story_pin_data') if isinstance(pin.get('story_pin_data'), dict) else {}
+        pages = story.get('pages') if isinstance(story.get('pages'), list) else []
+        images = pin.get('images') if isinstance(pin.get('images'), dict) else {}
+        pin_type = str(pin.get('type') or 'missing')
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,32}', pin_type):
+            pin_type = 'other'
+        unmatched.append({
+            'type': pin_type,
+            'board_id_match': board_id == expected_board_id if board_id else None,
+            'board_path_match': board_path.casefold() == expected_path.rstrip('/').casefold() if board_path else None,
+            'has_image': bool(images),
+            'image_renditions': len(images),
+            'is_video': bool(pin.get('is_video')),
+            'story_pages': len(pages),
+            'has_embed': bool(pin.get('embed')),
+            'has_link': bool(pin.get('link')),
+        })
+    return unmatched
+
+
+def widget_probe(sample, feed_image_keys=None):
     """Check the logged-out Pinterest embed endpoint using only identity/count fields."""
     path = f"{sample['username']}/{sample['slug']}"
     endpoint = f"https://widgets.pinterest.com/v3/pidgets/boards/{path}/pins/"
@@ -593,6 +625,9 @@ def widget_probe(sample):
         _pin_ids=sorted({str(pin.get('id')) for pin in pins if isinstance(pin, dict) and re.fullmatch(r'\d+', str(pin.get('id', '')))}),
         _image_keys=sorted(key for pin in pins if (key := image_key(pin)) is not None),
     )
+    if feed_image_keys:
+        result['_unmatched_metadata'] = unmatched_widget_metadata(
+            feed_image_keys, pins, str(board.get('id') or ''), sample['path'])
     return result
 
 
@@ -758,13 +793,15 @@ def main():
                     listing.pop('_board_pin_ids', None)
                     listing.pop('_board_image_keys', None)
                 result['control-full-listing'] = listings
-            widget = widget_probe(primary)
+            widget = widget_probe(primary, control_feed_image_keys)
             widget_ids = widget.pop('_pin_ids', [])
             widget_image_keys = widget.pop('_image_keys', [])
+            unmatched_metadata = widget.pop('_unmatched_metadata', [])
             if control_feed_ids and widget_ids:
                 widget['identity_crosscheck'] = identity_crosscheck(control_feed_ids, widget_ids)
             if control_feed_image_keys and widget_image_keys:
                 widget['image_crosscheck'] = image_key_crosscheck(control_feed_image_keys, widget_image_keys)
+                widget['unmatched_pin_summaries'] = unmatched_metadata
             result['public-widget'] = widget
             if result['public-widget'].get('stopped') == 'rate-limited-no-retry':
                 result.update(result='stopped', stopped_at='rate-limited-no-retry')
