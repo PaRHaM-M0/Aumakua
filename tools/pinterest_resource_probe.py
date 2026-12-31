@@ -494,6 +494,22 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
         'union_matches_advertised_feed_total': len(all_ids) == advertised_feed_total
             if advertised_feed_total is not None else None,
         'section_count_matches': len(sections) == expected_sections if expected_sections is not None else None,
+        # Private transient set for comparing independent public widget and BoardFeed identities.
+        # main() removes this before producing any CI annotation.
+        '_board_pin_ids': sorted(board_ids),
+    }
+
+
+def identity_crosscheck(feed_ids, widget_ids):
+    feed = set(feed_ids)
+    widget = set(widget_ids)
+    return {
+        'board_feed_unique': len(feed),
+        'widget_unique': len(widget),
+        'shared': len(feed & widget),
+        'widget_only': len(widget - feed),
+        'feed_only': len(feed - widget),
+        'same_identity_set': feed == widget,
     }
 
 
@@ -532,7 +548,12 @@ def widget_probe(sample):
         section_count=board.get('section_count') if isinstance(board.get('section_count'), int) else None,
         pins_returned=len(pins),
         numeric_pin_ids=sum(1 for pin in pins if isinstance(pin, dict) and re.fullmatch(r'\d+', str(pin.get('id', '')))),
+        unique_pin_ids=len({str(pin.get('id')) for pin in pins if isinstance(pin, dict) and re.fullmatch(r'\d+', str(pin.get('id', '')))}),
+        duplicate_pin_rows=sum(1 for pin in pins if isinstance(pin, dict) and re.fullmatch(r'\d+', str(pin.get('id', '')))) -
+                            len({str(pin.get('id')) for pin in pins if isinstance(pin, dict) and re.fullmatch(r'\d+', str(pin.get('id', '')))}),
         result='widget-metadata-returned',
+        # Keep IDs transient for exact cross-listing only; main() strips this field.
+        _pin_ids=sorted({str(pin.get('id')) for pin in pins if isinstance(pin, dict) and re.fullmatch(r'\d+', str(pin.get('id', '')))}),
     )
     return result
 
@@ -684,14 +705,23 @@ def main():
                     print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
                     return
             result['board_resource'] = comparisons
+            control_feed_ids = []
             if control_board_id:
                 result['pagination-contracts'] = pagination_contract_probe(primary, control_board_id)
-                result['control-full-listing'] = {
+                listings = {
                     contract: full_listing_probe(primary, control_board_id, control_expected_pins,
                                                  control_expected_sections, contract)
                     for contract in ('app-current', 'public-gallery-dl', 'pinterest-dl-options')
                 }
-            result['public-widget'] = widget_probe(primary)
+                control_feed_ids = listings.get('app-current', {}).pop('_board_pin_ids', [])
+                for listing in listings.values():
+                    listing.pop('_board_pin_ids', None)
+                result['control-full-listing'] = listings
+            widget = widget_probe(primary)
+            widget_ids = widget.pop('_pin_ids', [])
+            if control_feed_ids and widget_ids:
+                widget['identity_crosscheck'] = identity_crosscheck(control_feed_ids, widget_ids)
+            result['public-widget'] = widget
             if result['public-widget'].get('stopped') == 'rate-limited-no-retry':
                 result.update(result='stopped', stopped_at='rate-limited-no-retry')
                 print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)

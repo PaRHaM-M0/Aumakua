@@ -3,7 +3,9 @@ package com.aumakua.app
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aumakua.app.engine.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -260,15 +262,64 @@ class MusicSearchLiveTest {
                     acceptanceFailures += "DEEZER artwork enrichment incomplete=${result.tracks.count { it.cover == null }}/${result.tracks.size}"
             }
             val allCoversTrusted = result.tracks.all {
-                it.cover == null || (it.cover.startsWith("https://") && when (service) {
+                it.cover != null && it.cover.startsWith("https://") && when (service) {
                     MusicSearch.Service.DEEZER -> java.net.URI(it.cover).host.orEmpty().endsWith(".dzcdn.net")
                     MusicSearch.Service.SOUNDCLOUD -> java.net.URI(it.cover).host.orEmpty().let { host ->
                         host.endsWith(".soundcloud.com") || host.endsWith(".sndcdn.com") || host.endsWith(".scdn.co")
                     }
                     else -> false
-                })
+                }
             }
-            if (!allCoversTrusted) acceptanceFailures += "$service returned untrusted image URL hosts=$coverHosts"
+            if (!allCoversTrusted) acceptanceFailures += "$service returned missing or untrusted image URL hosts=$coverHosts"
+            var artworkDecoded = 0
+            var artworkBytes = 0L
+            val artworkDimensions = mutableSetOf<String>()
+            for ((index, track) in result.tracks.withIndex()) {
+                val cover = track.cover ?: continue
+                val hostAllowed = runCatching {
+                    val uri = java.net.URI(cover)
+                    uri.scheme == "https" && uri.userInfo == null && uri.port in listOf(-1, 443) &&
+                        when (service) {
+                            MusicSearch.Service.DEEZER -> uri.host.orEmpty().endsWith(".dzcdn.net")
+                            MusicSearch.Service.SOUNDCLOUD -> uri.host.orEmpty().let { host ->
+                                host.endsWith(".soundcloud.com") || host.endsWith(".sndcdn.com") || host.endsWith(".scdn.co")
+                            }
+                            else -> false
+                        }
+                }.getOrDefault(false)
+                if (!hostAllowed) continue
+                val imageFile = java.io.File.createTempFile("live-artwork-$index-", ".img", context.cacheDir)
+                try {
+                    withContext(Dispatchers.IO) {
+                        ResumableFile.download(
+                            Http.client.newBuilder().followRedirects(false).followSslRedirects(false).build(),
+                            cover, imageFile,
+                            headers = mapOf("User-Agent" to Http.WEB_USER_AGENT),
+                            acceptContentType = { it?.startsWith("image/") == true },
+                            progress = { bytes, _ -> check(bytes in 0..20_000_000L) }
+                        )
+                    }
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(imageFile.path, bounds)
+                    check(bounds.outWidth > 0 && bounds.outHeight > 0) { "Artwork did not decode as an image" }
+                    var sample = 1
+                    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+                    val bitmap = android.graphics.BitmapFactory.decodeFile(imageFile.path,
+                        android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                        ?: error("Artwork pixel decode failed")
+                    try {
+                        check(bitmap.width > 0 && bitmap.height > 0)
+                        artworkDimensions += "${bitmap.width}x${bitmap.height}"
+                        artworkDecoded++
+                        artworkBytes += imageFile.length()
+                    } finally { bitmap.recycle() }
+                } catch (_: Exception) {
+                    acceptanceFailures += "$service artwork transfer/decode failed at result=$index"
+                } finally { imageFile.delete() }
+            }
+            if (artworkDecoded != result.tracks.size)
+                acceptanceFailures += "$service artwork decode incomplete=$artworkDecoded/${result.tracks.size}"
+            StageTwoEvidence.report("$service artwork: transferred_decoded=$artworkDecoded/${result.tracks.size}; bytes=$artworkBytes; dimensions=${artworkDimensions.size}; image_only=true; audio_fetched=false")
             val titleSources = result.tracks.mapNotNull { it.metadataSources["title"] }.distinct().joinToString(",").take(240).ifBlank { "unknown" }
             val creatorSources = result.tracks.mapNotNull { it.metadataSources["artist"] }.distinct().joinToString(",").take(240).ifBlank { "unknown" }
             val coverSources = result.tracks.mapNotNull { it.metadataSources["cover"] }.distinct().joinToString(",").take(240).ifBlank { "unknown" }

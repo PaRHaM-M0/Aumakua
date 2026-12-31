@@ -180,7 +180,7 @@ if os.environ.get('LIVE_EXTERNAL') == 'true':
 if os.environ.get('LIVE_MUSIC_METADATA') == 'true':
     music = 'com.aumakua.app.MusicSearchLiveTest'
     require_pass(music, 'realSearchReturnsSoundCloudAndDeezerTracksAndSpotifyLinkRequiresAuthorization',
-        'Live music metadata', 'Deezer and SoundCloud title/creator/image fields were validated from live provider metadata; Spotify returned authorization-required with no fabricated metadata. No audio was fetched.')
+        'Live music metadata', 'Deezer and SoundCloud title/creator/image fields were validated, and every sampled cover payload decoded to bitmap pixels; Spotify returned authorization-required with no fabricated metadata. No audio was fetched.')
     require_pass(music, 'realYouTubeMusicLinkReturnsMetadataFromPublicOEmbed',
         'Live YouTube Music metadata', 'Title and creator came from public YouTube oEmbed; thumbnail availability and host are reported; no media URL or audio fetch.')
 if os.environ.get('LIVE_YOUTUBE') == 'true':
