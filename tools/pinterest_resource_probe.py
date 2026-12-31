@@ -381,6 +381,7 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
     def walk(name, base_options):
         ids = set()
         image_keys = []
+        story_pin_data_ids = set()
         cursors = set()
         pages = 0
         duplicate_rows = 0
@@ -394,7 +395,8 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
             pages += 1
             if page.get('stopped'):
                 return {'stopped': page['stopped'], 'pages': pages, '_image_keys': image_keys,
-                        'identifier_field_shapes': identifier_field_shapes}, ids
+                        'identifier_field_shapes': identifier_field_shapes,
+                        '_story_pin_data_ids': sorted(story_pin_data_ids)}, ids
             for row in rows or []:
                 if not isinstance(row, dict) or row.get('type') != 'pin':
                     continue
@@ -413,6 +415,9 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
                         value_kind = 'non_scalar'
                     kinds = identifier_field_shapes.setdefault(field, {})
                     kinds[value_kind] = kinds.get(value_kind, 0) + 1
+                story_id = row.get('story_pin_data_id')
+                if isinstance(story_id, (str, int)) and re.fullmatch(r'\d{1,32}', str(story_id)):
+                    story_pin_data_ids.add(str(story_id))
                 pin_id = str(row.get('id', ''))
                 if not pin_id:
                     continue
@@ -424,16 +429,19 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
                 ids.add(pin_id)
             if not bookmark or bookmark == '-end-' or str(bookmark).startswith('Y2JOb25lO'):
                 return {'pages': pages, 'duplicates': duplicate_rows, '_image_keys': image_keys,
-                        'identifier_field_shapes': identifier_field_shapes}, ids
+                        'identifier_field_shapes': identifier_field_shapes,
+                        '_story_pin_data_ids': sorted(story_pin_data_ids)}, ids
             if bookmark in cursors:
                 return {'stopped': 'cursor-repeated', 'pages': pages,
                         'duplicates': duplicate_rows,
-                        'identifier_field_shapes': identifier_field_shapes}, ids
+                        'identifier_field_shapes': identifier_field_shapes,
+                        '_story_pin_data_ids': sorted(story_pin_data_ids)}, ids
             cursors.add(bookmark)
             cursor = bookmark
         return {'stopped': 'page-limit-hit', 'pages': pages,
                 'duplicates': duplicate_rows, '_image_keys': image_keys,
-                'identifier_field_shapes': identifier_field_shapes}, ids
+                        'identifier_field_shapes': identifier_field_shapes,
+                        '_story_pin_data_ids': sorted(story_pin_data_ids)}, ids
 
     section_options = {'board_id': board_id}
     if app_contract:
@@ -480,6 +488,7 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
         base_feed['bookmarks'] = None
     board_result, board_ids = walk('BoardFeed', base_feed)
     board_image_keys = board_result.pop('_image_keys', [])
+    board_story_pin_data_ids = board_result.pop('_story_pin_data_ids', [])
     section_results = []
     all_ids = set(board_ids)
     for section in sections:
@@ -492,6 +501,7 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
             section_feed.update(page_size=50, bookmarks=None,
                                 field_set_key='react_grid_pin', redux_normalize_feed=True)
         stats, section_ids = walk('BoardSectionPins', section_feed)
+        stats.pop('_story_pin_data_ids', None)
         all_ids.update(section_ids)
         section_results.append({
             'expected': section['pin_count'], 'seen': len(section_ids),
@@ -523,6 +533,7 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
         # main() removes this before producing any CI annotation.
         '_board_pin_ids': sorted(board_ids),
         '_board_image_keys': sorted(board_image_keys),
+        '_board_story_pin_data_ids': board_story_pin_data_ids,
     }
 
 
@@ -882,6 +893,7 @@ def main():
             result['board_resource'] = comparisons
             control_feed_ids = []
             control_feed_image_keys = []
+            control_story_pin_data_ids = []
             if control_board_id:
                 result['pagination-contracts'] = pagination_contract_probe(primary, control_board_id)
                 listings = {
@@ -891,9 +903,12 @@ def main():
                 }
                 control_feed_ids = listings.get('app-current', {}).pop('_board_pin_ids', [])
                 control_feed_image_keys = listings.get('app-current', {}).pop('_board_image_keys', [])
+                control_story_pin_data_ids = listings.get('app-current', {}).pop(
+                    '_board_story_pin_data_ids', [])
                 for listing in listings.values():
                     listing.pop('_board_pin_ids', None)
                     listing.pop('_board_image_keys', None)
+                    listing.pop('_board_story_pin_data_ids', None)
                 result['control-full-listing'] = listings
             widget = widget_probe(primary, control_feed_image_keys)
             widget_ids = widget.pop('_pin_ids', [])
@@ -904,6 +919,12 @@ def main():
                 widget['identity_crosscheck'] = identity_crosscheck(control_feed_ids, widget_ids)
                 widget['feed_pin_id_shape'] = pin_id_shape_summary(control_feed_ids)
                 widget['widget_pin_id_shape'] = pin_id_shape_summary(widget_ids)
+                story_ids = set(control_story_pin_data_ids)
+                widget_id_set = set(widget_ids)
+                widget['story_pin_data_id_crosscheck'] = {
+                    'board_story_id_count': len(story_ids),
+                    'widget_id_overlap': len(story_ids & widget_id_set),
+                }
             if control_feed_image_keys and widget_image_keys:
                 widget['image_crosscheck'] = image_key_crosscheck(control_feed_image_keys, widget_image_keys)
                 widget['unmatched_pin_summaries'] = unmatched_metadata
@@ -949,6 +970,7 @@ def main():
                     'identity_crosscheck': widget_result.get('identity_crosscheck'),
                     'feed_pin_id_shape': widget_result.get('feed_pin_id_shape'),
                     'widget_pin_id_shape': widget_result.get('widget_pin_id_shape'),
+                    'story_pin_data_id_crosscheck': widget_result.get('story_pin_data_id_crosscheck'),
                     'feed_identifier_field_shapes': result.get('control-full-listing', {}).get(
                         'app-current', {}).get('board_feed', {}).get('identifier_field_shapes'),
                     'board_pin_detail_control': widget_result.get('board_pin_detail_control'),
