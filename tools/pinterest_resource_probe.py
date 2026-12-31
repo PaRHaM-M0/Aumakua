@@ -1010,20 +1010,7 @@ def safe_listing_summary(listings):
     return summary
 
 
-def safe_pagination_summary(pagination):
-    summary = {}
-    for contract, resources in pagination.items():
-        summary[contract] = {
-            name: {key: value for key, value in report.items() if key in
-                   ('http', 'result', 'stopped', 'resource_http', 'rows', 'pin_rows',
-                    'unique_pin_ids', 'duplicate_pin_ids', 'next_cursor', 'section_pin_counts')}
-            for name, report in resources.items() if isinstance(report, dict)
-        }
-    return summary
-
-
 def safe_public_diagnostic_summary(result):
-    widget = result.get('public-widget', {})
     return {
         'sample': result.get('sample'),
         'result': result.get('result'),
@@ -1035,8 +1022,13 @@ def safe_public_diagnostic_summary(result):
                            'board_id_present', 'board_path_matches') if key in request}
                          for request in row.get('requests', [])],
         } for row in result.get('board_resource', [])],
-        'pagination_contracts': safe_pagination_summary(result.get('pagination-contracts', {})),
         'full_listing': safe_listing_summary(result.get('control-full-listing', {})),
+    }
+
+
+def safe_public_widget_summary(result):
+    widget = result.get('public-widget', {})
+    return {
         'public_widget': {key: widget.get(key) for key in
                           ('http', 'stopped', 'result', 'board_id_present', 'board_path_matches',
                            'pin_count', 'section_count', 'pins_returned', 'numeric_pin_ids',
@@ -1230,8 +1222,11 @@ def main():
             result.update(result='probe-error', error_type=type(exc).__name__)
         if label == 'user-public-five-section':
             compact = safe_public_diagnostic_summary(result)
-            print('::notice title=User board diagnostic summary::' +
+            widget_compact = safe_public_widget_summary(result)
+            print('::notice title=User board listing summary::' +
                   json.dumps(compact, sort_keys=True), flush=True)
+            print('::notice title=User board widget summary::' +
+                  json.dumps(widget_compact, sort_keys=True), flush=True)
         print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
 
 
