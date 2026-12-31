@@ -73,6 +73,58 @@ class PinterestBoardsTest {
         }
     }
 
+    @Test fun `small unsectioned board counter change is accepted only after widget identity confirmation`() = runBlocking {
+        var boardReads = 0
+        var widgetChecks = 0
+        val result = PinterestBoards.resolve(ServiceLinks.parse("https://www.pinterest.com/user/board/")!!,
+            resource = { name, _ -> when (name) {
+                "Board" -> {
+                    boardReads++
+                    JSONObject().put("data", JSONObject().put("id", "123")
+                        .put("pin_count", if (boardReads == 1) 2 else 1).put("section_count", 0))
+                }
+                "BoardFeed" -> JSONObject().put("data", JSONArray().put(pin(1))).put("bookmark", "-end-")
+                else -> error("Unexpected resource $name")
+            } },
+            video = { error("Served image should not need extractor") },
+            supplement = { boardId, expected, feed ->
+                widgetChecks++
+                assertEquals("123", boardId)
+                assertEquals(1L, expected)
+                assertEquals(1, feed.map { it.id.substringBefore(':') }.distinct().size)
+                listOf(PinterestPublic.parseFeedMedia(pin(1), "1")!!.single()
+                    .copy(sourceUrl = "https://www.pinterest.com/pin/1/"))
+            })
+        assertEquals(2, boardReads)
+        assertEquals(1, widgetChecks)
+        assertEquals(1, result.size)
+        assertEquals(1L, result.single().collectionExpected)
+    }
+
+    @Test fun `refreshed board count without matching widget identities still fails closed`() = runBlocking {
+        try {
+            var boardReads = 0
+            PinterestBoards.resolve(ServiceLinks.parse("https://www.pinterest.com/user/board/")!!,
+                resource = { name, _ -> when (name) {
+                    "Board" -> {
+                        boardReads++
+                        JSONObject().put("data", JSONObject().put("id", "123")
+                            .put("pin_count", if (boardReads == 1) 2 else 1).put("section_count", 0))
+                    }
+                    "BoardFeed" -> JSONObject().put("data", JSONArray().put(pin(1))).put("bookmark", "-end-")
+                    else -> error("Unexpected resource $name")
+                } },
+                video = { error("Served image should not need extractor") },
+                supplement = { _, _, _ ->
+                    listOf(PinterestPublic.parseFeedMedia(pin(9), "9")!!.single()
+                        .copy(sourceUrl = "https://www.pinterest.com/pin/9/"))
+                })
+            fail("A widget listing with different pin identities must not confirm the changed count")
+        } catch (e: AppError.ExternalAccessBlocked) {
+            assertTrue(e.stage.startsWith("pinterest-board-incomplete:expected=1:seen=1"))
+        }
+    }
+
     @Test fun `section cursors paginate independently and incomplete sections fail closed`() = runBlocking {
         val cursors = mutableListOf<String>()
         val result = PinterestBoards.resolve(ServiceLinks.parse("https://www.pinterest.com/user/board/")!!,
