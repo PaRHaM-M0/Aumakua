@@ -29,6 +29,21 @@ class PinterestResourceProbeTest(unittest.TestCase):
         self.assertEqual(0, result['feed_only'])
         self.assertTrue(result['same_identity_set'])
 
+    def test_pin_image_key_accepts_only_https_pinimg_renditions(self):
+        self.assertEqual('image_123', probe.image_key({'images': {'orig': {
+            'url': 'https://i.pinimg.com/originals/a/image_123.jpg'}}}))
+        self.assertIsNone(probe.image_key({'images': {'orig': {
+            'url': 'https://notpinimg.com/a/image_123.jpg'}}}))
+        self.assertIsNone(probe.image_key({'images': {'orig': {
+            'url': 'http://i.pinimg.com/a/image_123.jpg'}}}))
+
+    def test_image_key_crosscheck_uses_duplicate_aware_multiset(self):
+        result = probe.image_key_crosscheck(['a', 'a', 'b'], ['a', 'b', 'b'])
+        self.assertEqual(2, result['shared_image_occurrences'])
+        self.assertEqual(1, result['feed_only_image_occurrences'])
+        self.assertEqual(1, result['widget_only_image_occurrences'])
+        self.assertFalse(result['same_image_multiset'])
+
 
 if __name__ == '__main__':
     unittest.main()

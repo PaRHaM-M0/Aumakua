@@ -380,6 +380,7 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
 
     def walk(name, base_options):
         ids = set()
+        image_keys = []
         cursors = set()
         pages = 0
         duplicate_rows = 0
@@ -391,25 +392,28 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
             page, rows, bookmark = _resource_page(sample, name, options, contract)
             pages += 1
             if page.get('stopped'):
-                return {'stopped': page['stopped'], 'pages': pages}, ids
+                return {'stopped': page['stopped'], 'pages': pages, '_image_keys': image_keys}, ids
             for row in rows or []:
                 if not isinstance(row, dict) or row.get('type') != 'pin':
                     continue
                 pin_id = str(row.get('id', ''))
                 if not pin_id:
                     continue
+                key = image_key(row)
+                if key is not None:
+                    image_keys.append(key)
                 if pin_id in ids:
                     duplicate_rows += 1
                 ids.add(pin_id)
             if not bookmark or bookmark == '-end-' or str(bookmark).startswith('Y2JOb25lO'):
-                return {'pages': pages, 'duplicates': duplicate_rows}, ids
+                return {'pages': pages, 'duplicates': duplicate_rows, '_image_keys': image_keys}, ids
             if bookmark in cursors:
                 return {'stopped': 'cursor-repeated', 'pages': pages,
                         'duplicates': duplicate_rows}, ids
             cursors.add(bookmark)
             cursor = bookmark
         return {'stopped': 'page-limit-hit', 'pages': pages,
-                'duplicates': duplicate_rows}, ids
+                'duplicates': duplicate_rows, '_image_keys': image_keys}, ids
 
     section_options = {'board_id': board_id}
     if app_contract:
@@ -455,6 +459,7 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
     else:
         base_feed['bookmarks'] = None
     board_result, board_ids = walk('BoardFeed', base_feed)
+    board_image_keys = board_result.pop('_image_keys', [])
     section_results = []
     all_ids = set(board_ids)
     for section in sections:
@@ -497,6 +502,7 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
         # Private transient set for comparing independent public widget and BoardFeed identities.
         # main() removes this before producing any CI annotation.
         '_board_pin_ids': sorted(board_ids),
+        '_board_image_keys': sorted(board_image_keys),
     }
 
 
@@ -510,6 +516,37 @@ def identity_crosscheck(feed_ids, widget_ids):
         'widget_only': len(widget - feed),
         'feed_only': len(feed - widget),
         'same_identity_set': feed == widget,
+    }
+
+
+def image_key(pin):
+    images = pin.get('images') if isinstance(pin, dict) else None
+    if not isinstance(images, dict):
+        return None
+    for rendition in images.values():
+        if not isinstance(rendition, dict):
+            continue
+        parts = urllib.parse.urlsplit(str(rendition.get('url') or ''))
+        host = (parts.hostname or '').lower().rstrip('.')
+        if (parts.scheme == 'https' and (host == 'pinimg.com' or host.endswith('.pinimg.com'))):
+            key = parts.path.rsplit('/', 1)[-1].rsplit('.', 1)[0]
+            if key and re.fullmatch(r'[A-Za-z0-9_-]{1,160}', key):
+                return key
+    return None
+
+
+def image_key_crosscheck(feed_keys, widget_keys):
+    from collections import Counter
+    feed = Counter(feed_keys)
+    widget = Counter(widget_keys)
+    shared = sum((feed & widget).values())
+    return {
+        'board_feed_image_keys': sum(feed.values()),
+        'widget_image_keys': sum(widget.values()),
+        'shared_image_occurrences': shared,
+        'feed_only_image_occurrences': sum((feed - widget).values()),
+        'widget_only_image_occurrences': sum((widget - feed).values()),
+        'same_image_multiset': feed == widget,
     }
 
 
@@ -554,6 +591,7 @@ def widget_probe(sample):
         result='widget-metadata-returned',
         # Keep IDs transient for exact cross-listing only; main() strips this field.
         _pin_ids=sorted({str(pin.get('id')) for pin in pins if isinstance(pin, dict) and re.fullmatch(r'\d+', str(pin.get('id', '')))}),
+        _image_keys=sorted(key for pin in pins if (key := image_key(pin)) is not None),
     )
     return result
 
@@ -706,6 +744,7 @@ def main():
                     return
             result['board_resource'] = comparisons
             control_feed_ids = []
+            control_feed_image_keys = []
             if control_board_id:
                 result['pagination-contracts'] = pagination_contract_probe(primary, control_board_id)
                 listings = {
@@ -714,13 +753,18 @@ def main():
                     for contract in ('app-current', 'public-gallery-dl', 'pinterest-dl-options')
                 }
                 control_feed_ids = listings.get('app-current', {}).pop('_board_pin_ids', [])
+                control_feed_image_keys = listings.get('app-current', {}).pop('_board_image_keys', [])
                 for listing in listings.values():
                     listing.pop('_board_pin_ids', None)
+                    listing.pop('_board_image_keys', None)
                 result['control-full-listing'] = listings
             widget = widget_probe(primary)
             widget_ids = widget.pop('_pin_ids', [])
+            widget_image_keys = widget.pop('_image_keys', [])
             if control_feed_ids and widget_ids:
                 widget['identity_crosscheck'] = identity_crosscheck(control_feed_ids, widget_ids)
+            if control_feed_image_keys and widget_image_keys:
+                widget['image_crosscheck'] = image_key_crosscheck(control_feed_image_keys, widget_image_keys)
             result['public-widget'] = widget
             if result['public-widget'].get('stopped') == 'rate-limited-no-retry':
                 result.update(result='stopped', stopped_at='rate-limited-no-retry')
