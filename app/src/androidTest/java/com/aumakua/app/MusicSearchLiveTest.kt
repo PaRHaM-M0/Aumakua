@@ -266,9 +266,9 @@ class MusicSearchLiveTest {
                 })
             }
             if (!allCoversTrusted) acceptanceFailures += "$service returned untrusted image URL hosts=$coverHosts"
-            val titleSources = result.tracks.mapNotNull { it.metadataSources["title"] }.distinct().joinToString(",").ifBlank { "unknown" }
-            val creatorSources = result.tracks.mapNotNull { it.metadataSources["artist"] }.distinct().joinToString(",").ifBlank { "unknown" }
-            val coverSources = result.tracks.mapNotNull { it.metadataSources["cover"] }.distinct().joinToString(",").ifBlank { "unknown" }
+            val titleSources = result.tracks.mapNotNull { it.metadataSources["title"] }.distinct().joinToString(",").take(240).ifBlank { "unknown" }
+            val creatorSources = result.tracks.mapNotNull { it.metadataSources["artist"] }.distinct().joinToString(",").take(240).ifBlank { "unknown" }
+            val coverSources = result.tracks.mapNotNull { it.metadataSources["cover"] }.distinct().joinToString(",").take(240).ifBlank { "unknown" }
             if (!result.tracks.all { it.metadataSources.keys.containsAll(setOf("title", "artist", "cover")) })
                 acceptanceFailures += "$service metadata source evidence missing"
             StageTwoEvidence.report("$service metadata: issue=${result.issue ?: "none"}; title_present=${result.tracks.count { it.title.isNotBlank() }}/${result.tracks.size} source=$titleSources; creator_present=${result.tracks.count { it.artist.isNotBlank() }}/${result.tracks.size} source=$creatorSources; cover_present=${result.tracks.count { it.cover != null }}/${result.tracks.size} source=$coverSources hosts=${coverHosts.ifEmpty { listOf("none") }.joinToString(",")}; no audio fetched")

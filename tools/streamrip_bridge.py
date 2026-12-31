@@ -292,6 +292,33 @@ def _metadata_key_summary(value):
     return ",".join(sorted(keys)[:6]) or "none"
 
 
+def _cover_field_diagnostics(album):
+    if not isinstance(album, dict):
+        return "none"
+    statuses = []
+    for key in ("cover_xl", "cover_big", "cover_medium", "cover", "picture_xl", "picture_big", "picture_medium", "picture"):
+        if key not in album:
+            continue
+        value = str(album.get(key) or "")
+        if not value:
+            status = "empty"
+        elif len(value) > 2048:
+            status = "too-long"
+        else:
+            try:
+                parsed = urllib.parse.urlsplit(value)
+                if parsed.scheme != "https": status = "scheme"
+                elif parsed.username is not None or parsed.password is not None: status = "credentials"
+                elif parsed.port is not None: status = "port"
+                elif parsed.hostname not in {"e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net"}: status = "host"
+                elif not parsed.path.startswith("/images/"): status = "path"
+                else: status = "valid"
+            except (TypeError, ValueError):
+                status = "malformed"
+        statuses.append(f"{key}={status}")
+    return ",".join(statuses) or "none"
+
+
 def _safe_deezer_cover(value):
     if not value or len(value) > 2048:
         return False
@@ -343,7 +370,8 @@ def _public_deezer_track(raw, source="deezer.search"):
     return {"id": track_id, "title": title[:500], "artist": artist[:300],
             "cover": cover or None, "metadata_sources": metadata_sources,
             "metadata_debug": {"artist_keys": _metadata_key_summary(artist_obj),
-                               "album_keys": _metadata_key_summary(album_obj)},
+                               "album_keys": _metadata_key_summary(album_obj),
+                               "album_cover_fields": _cover_field_diagnostics(album_obj)},
             "preview": preview if valid_preview else None,
             "url": f"https://www.deezer.com/track/{track_id}"}
 
@@ -364,9 +392,12 @@ async def _enrich_deezer_search_track(client, track):
     debug = {
         "search_artist_keys": search_debug.get("artist_keys", "none"),
         "search_album_keys": search_debug.get("album_keys", "none"),
+        "search_cover_fields": search_debug.get("album_cover_fields", "none"),
         "track_artist_keys": _metadata_key_summary(raw.get("artist")) if isinstance(raw, dict) else "none",
         "track_album_keys": _metadata_key_summary(raw.get("album")) if isinstance(raw, dict) else "none",
+        "track_cover_fields": _cover_field_diagnostics(raw.get("album")) if isinstance(raw, dict) else "none",
         "artist_lookup_keys": "not-requested", "album_lookup_keys": "not-requested",
+        "album_lookup_cover_fields": "not-requested",
     }
     track["metadata_debug"] = debug
     if detail is None:
@@ -410,6 +441,7 @@ async def _enrich_deezer_search_track(client, track):
         try:
             album_detail = await asyncio.to_thread(client.client.api.get_album, album_id)
             debug["album_lookup_keys"] = _metadata_key_summary(album_detail)
+            debug["album_lookup_cover_fields"] = _cover_field_diagnostics(album_detail)
             if isinstance(album_detail, dict):
                 album_track = _public_deezer_track({"id": track["id"], "title": track["title"],
                     "artist": {}, "album": album_detail}, source="deezer")
@@ -429,7 +461,8 @@ async def _enrich_deezer_search_track(client, track):
     if not track["cover"]:
         reason = "album-id-missing" if album_lookup == "not-attempted" else f"album-lookup-{album_lookup}"
         track["metadata_sources"]["cover"] = (
-            f"unavailable:deezer.{reason}:search={debug['search_album_keys']}:track={debug['track_album_keys']}:lookup={debug['album_lookup_keys']}")
+            f"unavailable:deezer.{reason}:search={debug['search_album_keys']}:track={debug['track_album_keys']}:lookup={debug['album_lookup_keys']}:"
+            f"cover-fields={debug['search_cover_fields']}/{debug['track_cover_fields']}/{debug['album_lookup_cover_fields']}")
     return track, True, recovered
 
 
