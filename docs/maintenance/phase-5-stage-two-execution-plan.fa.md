@@ -17,22 +17,25 @@
 | SoundCloud: provenance و artwork | حفظ flat search محدود برای نامزدها، سپس استخراج metadata جزئی per-track فقط وقتی artist/cover در سطر search ناقص است؛ خواندن `thumbnail` و `thumbnails[]` از hostهای SoundCloud/CDN مجاز | **live: ۵/۵ title، creator و artwork URL مجاز**؛ decode تصویر در گیت metadata ادعا نمی‌شود |
 | تست parserها | آزمون Deezer metadata source، fallback cover، رد host جعلی؛ آزمون SoundCloud thumbnail جعلی و metadata مفقود | **آزمون‌ها اضافه شد**؛ اجرای Gradle محلی در این محیط به‌علت نبود Java انجام‌پذیر نبود |
 | اجرای adapter آماده‌شده | `python3 tools/prepare_media_engine.py`؛ اجرای zipapp با `self-test`؛ `py_compile`؛ 37 تست Python ابزار؛ `bash -n tools/device_smoke.sh`; `git diff --check` | **موفق محلی** روی نسخهٔ نهایی |
-| Build و unit tests اندروید | `./gradlew testDebugUnitTest` و CI Android build | **محلی مسدود به‌علت نبودن Java**؛ PR CI `52920188333` روی `994dfea` موفق شد، شامل unit tests/build و Device smoke API 29/33؛ CI نهاییِ commit مستندات هنوز باید بررسی شود |
+| Build و unit tests اندروید | `./gradlew testDebugUnitTest` و CI Android build | **پاس روی SHA مستندات `b051c65` در live-profile run `52932498868`**: unit tests، build و Device smoke API 29/33 موفق؛ این pass دسترسی provider را اثبات نمی‌کند |
 | Live metadata | `LIVE_MUSIC_METADATA=true` روی دستگاه یا ورودی موجود workflow با `live_music=true` (این آخری علاوه‌بر metadata، transfer gateها را هم اجرا می‌کند)؛ Deezer باید حداکثر پنج نتیجه با title، artist و cover مجاز داشته باشد؛ SoundCloud باید title/creator و artwork URL مجاز داشته باشد؛ YouTube Music باید oEmbed title/author و thumbnail URL را ثبت کند. Spotify بدون مجوز فقط `spotify-authorization-required` است، نه قبولی metadata | **پاس در `52920181956`:** Deezer title/artist/cover برابر ۵/۵، SoundCloud title/creator/cover برابر ۵/۵، YouTube oEmbed metadata/thumbnail حاضر؛ Spotify فقط authorization-required |
-| انتقال‌های عمومی مستقل | اجرای جداگانهٔ `LIVE_EXTERNAL=true`, `LIVE_YOUTUBE=true`, `LIVE_PINTEREST_TRANSFER=true`; هر مورد باید payload واقعی را ذخیره و decode کند. refusal فقط UNAVAILABLE | **در انتظار**؛ enumeration Pinterest قبولی انتقال محسوب نمی‌شود |
-| Pinterest archive | `LIVE_PINTEREST_ARCHIVE=true` مستقل از transfer/enumeration؛ تعداد مورد انتظار، هر entry، integrity/decode و round-trip را assert کن | **در انتظار**؛ شواهد قبلی 17/18 و پنج‌بخشی `metadata:not-found` مردود/ناقص‌اند |
-| Instagram public/profile/Reels | اجرای مستقل گیت‌های profile و Reels؛ فقط نمونهٔ واقعی با listing و تصویر decode‌شده قبولی؛ `401`, cooldown, rate limit, bootstrap refusal = UNAVAILABLE | **در انتظار دسترسی عمومی قابل‌استفاده**؛ refusalهای قبلی انتقال موفق نیستند |
+| انتقال‌های عمومی مستقل | اجرای `LIVE_EXTERNAL=true`, `LIVE_YOUTUBE=true`, `LIVE_PINTEREST_TRANSFER=true`; هر مورد باید payload واقعی را ذخیره و decode کند. refusal فقط UNAVAILABLE | **اجرا شد (`52928791072`)؛ قبول نشد:** YouTube `youtube-verification` و بدون خروجی موفق؛ Pinterest target 18تایی فقط 17 و target 47تایی فقط 45 pin داشت، پس انتقال کامل عمداً متوقف شد |
+| Pinterest archive | `LIVE_PINTEREST_ARCHIVE=true` مستقل از transfer/enumeration؛ تعداد مورد انتظار، هر entry، integrity/decode و round-trip را assert کن | **اجرا شد (`52931072181`)؛ ناقص:** expected 18, seen 17, pages 1, section 0؛ ZIP/round-trip کامل ادعا نمی‌شود |
+| Instagram public/profile/Reels | اجرای مستقل گیت‌های profile و Reels؛ فقط نمونهٔ واقعی با listing و تصویر decode‌شده قبولی؛ `401`, cooldown, rate limit, bootstrap refusal = UNAVAILABLE | **اجرا شد (`52932498868`)؛ UNAVAILABLE:** guest search، posts و Reels همگی upstream-rate-limit؛ `completed_profiles=0`, `decoded_covers=0` |
 
-## شاهد اجرای زندهٔ اخیر و کار باز
+## شواهد زندهٔ تکمیلی و موارد باز
 
-آخرین live workflow `52922445323` روی SHA `40757af` با `live_music=true` عمداً قرمز ماند: unit tests و build موفق شدند، اما full-track SoundCloud هیچ منبع قابل‌قبولی نداشت. این اجرا پس از گسترش محدود queryها به ۱۰ bucket و سقف ۶۲ نتیجه (۵۹ search result و ۳ لینک مستند) انجام شد. CI live قبلی `52920181956` روی `994dfea` ثابت کرد Deezer artwork مشکل parser/allowlist داشت و پس از افزودن `cdn-images.dzcdn.net` به‌صورت exact allowlist، هر دو Device smoke در تست metadata مقدار ۵/۵ دریافت کردند. اجرای PR عادی `52920188333` روی `994dfea` نیز سبز بود؛ اجرای PR روی SHA نهایی باید جداگانه کنترل شود.
-
-- YouTube Music: title/creator از oEmbed و thumbnail URL حاضر؛ هیچ audio/media fetch نشده.
-- Deezer metadata: title، artist و cover مجاز هرکدام `5/5`; host کاورها `cdn-images.dzcdn.net`. تصویر در این گیت فقط URL provenance دارد، نه decode.
-- SoundCloud metadata: title، creator و artwork URL مجاز `5/5`، host `i1.sndcdn.com`; هیچ audio در گیت discovery دانلود نشد.
-- Deezer preview: `479827` بایت، decode شد، `duration_ms=29989`, `audio_track=true`, `full_track=false`. preview به‌هیچ‌وجه full-track محسوب نمی‌شود.
-- SoundCloud full-track/quality: در ۶۲ ورودی، `0` original و هیچ source با حداقل `256 kbps` یا lossless؛ ۵۲ نتیجه بیشینهٔ `160 kbps`، ۳ نتیجه `96 kbps`، ۲ نتیجه `128 kbps`، ۲ نتیجه bitrate صفر/نامعلوم؛ ۴ preview شناسایی شد؛ ۳ extractor refusal. هیچ انتقالی آغاز نشد و نه full-track ونه bitrate بالا ادعا نمی‌شود. این گیت **UNAVAILABLE/NOT ACCEPTED** است و فقط با منبعی که provider واقعاً اجازهٔ دریافت و کیفیت لازم را اعلام کند می‌تواند سبز شود؛ معیار را پایین نمی‌آوریم.
+- `52922445323` (`40757af`, live_music): unit/build سبز؛ queryهای SoundCloud به ۱۰ bucket و ۶۲ ورودی (۵۹ search result + ۳ لینک مستند) گسترش یافتند. صفر original/lossless/>=256 kbps؛ بیشینه 160 kbps. انتقالی انجام نشد.
+- `52928791072` (`b051c65`, live_external): unit/build سبز، device gates رد شدند. YouTube دو نمونه را با `youtube-verification` رد کرد و هیچ media output موفقی نبود. Pinterest mixed board با expected 18 فقط 17 pin داشت؛ board دیگر expected 47 فقط 45 داشت؛ full transfer متوقف شد.
+- `52931072181` (`b051c65`, live_pinterest_archive): archive gate رد شد؛ expected 18, seen 17, یک feed page، بدون section؛ ZIP و round-trip موفق ادعا نمی‌شود.
+- `52932498868` (`b051c65`, live_profile_posts): unit/build و smoke API 29/33 سبز؛ این CI pass فقط instrumentation را می‌گوید. Instagram guest search/posts/Reels از upstream `rate-limit` گرفتند؛ `completed_profiles=0`, `decoded_covers=0`.
+- YouTube Music oEmbed metadata و thumbnail URL حاضر؛ audio/media fetch نشده.
+- Deezer metadata: title، artist و cover مجاز هرکدام `5/5`; host کاورها `cdn-images.dzcdn.net`. تصویرها در این گیت decode نشده‌اند.
+- SoundCloud metadata: title، creator و artwork URL مجاز هرکدام `5/5`، host `i1.sndcdn.com`; discovery هیچ audio دانلود نکرد.
+- Deezer preview: `479827` بایت، decode شد، `duration_ms=29989`, `audio_track=true`, `full_track=false`؛ preview full-track نیست.
 - Spotify: `spotify-authorization-required`, بدون metadata ساختگی.
+
+این runهای live عمداً قبولی‌نما نیستند: refusal یا ناقص‌بودن فهرست به‌عنوان **UNAVAILABLE/NOT ACCEPTED** ثبت شده. بازمانده‌های قطعی: SoundCloud full-track تحت معیار کیفیت فعلی، انتقال/آرشیو Pinterest کامل، YouTube media transfer، و Instagram profile/Reels دریافت‌شده و decodeشده.
 
 ## دستور اجرای نهایی
 
