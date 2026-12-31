@@ -122,10 +122,13 @@ research/     گزارش‌های پژوهش پیش‌ازساخت (منابع �
 
 ## مجوزها و قدردانی
 
-- کد اپ: MIT (همین مخزن).
+- محصول یکپارچهٔ فعلی: GPL-3.0-only؛ فایل‌های LICENSE و THIRD_PARTY_NOTICES.md را ببینید.
 - فونت وزیرمتن: SIL Open Font License 1.1.
 - فونت Roboto: Apache License 2.0.
 - OkHttp / Coil: Apache 2.0 · Room/WorkManager/Compose: مجوز SDK اندروید.
 
 اینستاگرام علامت تجاری Meta Platforms, Inc. است؛ این اپ وابسته، تأییدشده یا
 متصل به Meta نیست.
+
+## مجوز نسخهٔ فعلی
+محصول یکپارچهٔ فعلی با موتور Android تحت GPL-3.0-only است. نسخه‌های پیشینِ MIT حقوق قبلی خود را حفظ می‌کنند. فایل LICENSE و THIRD_PARTY_NOTICES.md را ببینید.

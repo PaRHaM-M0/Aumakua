@@ -47,7 +47,16 @@ data class PostInfo(
     val hashtags: List<String>,
     val items: List<MediaItem>,
     val thumbUrl: String?,
+    val previewUrls: List<String> = emptyList(),
+    /** Original resolved collection size, retained when an independent task owns one item. */
+    val sourceItemCount: Int = 0,
+    /** Explicit platform coauthors, distinct from tagged users and caption text. */
+    val collaborators: List<String> = emptyList(),
 ) {
+    /** True only when Instagram identifies this account as the media owner or a coauthor. */
+    fun isOwnedOrCollaboratedBy(username: String): Boolean = username.isNotBlank() &&
+        (ownerUsername.equals(username, ignoreCase = true) || collaborators.any { it.equals(username, ignoreCase = true) })
+
     fun toJson(): org.json.JSONObject = org.json.JSONObject().apply {
         putOpt("mediaId", mediaId)
         putOpt("shortcode", shortcode)
@@ -68,6 +77,9 @@ data class PostInfo(
         )
         put("hashtags", org.json.JSONArray(hashtags))
         putOpt("thumbUrl", thumbUrl)
+        put("sourceItemCount", sourceItemCount)
+        put("previewUrls", org.json.JSONArray(previewUrls))
+        put("collaborators", org.json.JSONArray(collaborators))
         put(
             "items",
             org.json.JSONArray(items.map { item ->
@@ -149,7 +161,10 @@ data class PostInfo(
                 },
                 hashtags = (0 until hashArr.length()).map { hashArr.getString(it) },
                 items = items,
+                sourceItemCount = o.optInt("sourceItemCount", 0),
                 thumbUrl = str("thumbUrl"),
+                previewUrls = o.optJSONArray("previewUrls")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+                collaborators = o.optJSONArray("collaborators")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
             )
         }
     }

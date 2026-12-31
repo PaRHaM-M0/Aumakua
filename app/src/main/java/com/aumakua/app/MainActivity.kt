@@ -46,10 +46,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode = remember { mutableStateOf(container.settings.themeMode) }
             AumakuaTheme(mode = themeMode.value) {
-                var startRoute by remember { mutableStateOf("home") }
-                LaunchedEffect(Unit) {
-                    startRoute = intent?.getStringExtra("route") ?: "home"
-                }
+                val startRoute = remember { intent?.getStringExtra("route") ?: "home" }
                 AumakuaAppUi(
                     container = container,
                     startRoute = startRoute,
@@ -59,12 +56,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as AumakuaApp).container.homeStories.onEntry()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)
     }
 
     private fun handleIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) {
+            intent.dataString?.let { LinkParser.extractUrl(it) }?.let { SharedLinkHolder.link.value = it }
+            return
+        }
         if (intent?.action == Intent.ACTION_SEND &&
             intent.type?.startsWith("text/") == true
         ) {

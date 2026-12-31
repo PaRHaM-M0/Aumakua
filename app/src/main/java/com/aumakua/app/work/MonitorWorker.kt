@@ -69,6 +69,8 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
                     storyIds = page.baselineStoryIds,
                     highlightIds = page.baselineHighlightIds,
                 )
+                // Account-wide refusal: do not continue polling every monitored profile.
+                if (e is AppError.RateLimited || e is AppError.Challenge || e is AppError.LoginRequired) break
             } catch (t: Throwable) {
                 anyFailure = true
                 container.monitorRepo.updateCheckResult(
@@ -106,52 +108,73 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
         val api = container.sessionApi
         val now = System.currentTimeMillis()
 
-        val posts = api.recentPosts(page.username, limit = 12)
-        val stories = runCatching { api.activeStories(page.username) }
-            .getOrDefault(emptyList())
-        val highlights = runCatching { api.highlights(page.username) }
-            .getOrDefault(emptyList())
-
-        val isNewPage = page.baselineMediaId == null
+        val options = com.aumakua.app.engine.WatchOptions.selected(page.watchOptions)
+        // Stable numeric identity survives username changes.
+        val profile = api.profileByUsername(page.username)
+        val snapshot = org.json.JSONObject(com.aumakua.app.engine.WatchOptions.snapshot(profile)).apply {
+            if ("notes" in options) put("notes", api.visibleNoteSnapshot(profile.id))
+        }.toString()
+        val profileChanges = com.aumakua.app.engine.WatchOptions.changes(page.profileSnapshot, snapshot, page.watchOptions)
+        val posts = if ("posts" in options) api.monitorPosts(profile, page.baselineMediaId, page.profileSnapshot == null) else emptyList()
+        // Do not turn an endpoint error into an empty successful baseline.
+        val stories = if ("stories" in options) api.activeStories(profile.username) else emptyList()
+        val highlights = if ("highlights" in options) api.highlights(profile.username) else emptyList()
+        val highlightState = org.json.JSONObject()
+        for (highlight in highlights) {
+            val media = api.highlightMedia(highlight.id)
+            highlightState.put(highlight.id, org.json.JSONObject().apply {
+                put("title", highlight.title)
+                put("cover", highlight.coverUrl?.substringBefore('?'))
+                put("media", media.mapNotNull { it.mediaId ?: it.shortcode }.sorted().joinToString(","))
+            }.toString())
+        }
+        val previousHighlights = org.json.JSONObject(page.highlightSnapshot ?: "{}")
+        val isNewPage = page.profileSnapshot == null
+        val oldStoryIds = parseIdSet(page.baselineStoryIds)
+        val oldHighlightIds = parseIdSet(page.baselineHighlightIds)
+        val currentHighlightMap = highlightState.keys().asSequence().associateWith { highlightState.optString(it) }
+        val previousHighlightMap = page.highlightSnapshot?.let {
+            previousHighlights.keys().asSequence().associateWith { id -> previousHighlights.optString(id) }
+        }
+        val highlightDelta = MonitorDiff.highlights(currentHighlightMap, oldHighlightIds,
+            previousHighlightMap.takeIf { "highlights" in options }, isNewPage)
+        val removedHighlights = highlightDelta.removedCount
 
         // ---- new posts ----
-        val newPosts: List<PostInfo> = if (isNewPage) {
-            emptyList()
-        } else {
-            val baseline = page.baselineMediaId
-            val idx = posts.indexOfFirst { it.mediaId == baseline || it.shortcode == baseline }
-            val candidates = if (idx >= 0) posts.take(idx) else {
-                // Baseline post fell out of the recent window: use time filter.
-                val since = (page.lastCheckedAt ?: page.addedAt) / 1000
-                posts.filter { (it.takenAt ?: 0) > since }
-            }
-            candidates.filter { p ->
-                val id = p.mediaId ?: p.shortcode ?: return@filter false
-                runCatching { container.db.archiveDao().getById(id) }.getOrNull() == null
-            }
+        // A missing baseline falls back to a timestamp, then archive IDs suppress reposts already saved.
+        val candidates = MonitorDiff.postsSinceBaseline(posts, page.baselineMediaId, isNewPage,
+            page.lastCheckedAt, page.addedAt)
+        val newPosts = candidates.filter { post ->
+            val id = post.mediaId ?: post.shortcode ?: return@filter false
+            runCatching { container.db.archiveDao().getById(id) }.getOrNull() == null
         }
 
-        // ---- new stories ----
-        val oldStoryIds = parseIdSet(page.baselineStoryIds)
-        val newStories = if (isNewPage) emptyList() else
-            stories.filter { it.mediaId !in oldStoryIds }
-
-        // ---- new highlights ----
-        val oldHighlightIds = parseIdSet(page.baselineHighlightIds)
-        val newHighlights = if (isNewPage) emptyList() else
-            highlights.filter { it.id !in oldHighlightIds }
+        // ---- new stories and highlights ----
+        val newStoryIds = MonitorDiff.newStories(stories.map { it.mediaId }, oldStoryIds, isNewPage).toSet()
+        val newStories = stories.filter { it.mediaId in newStoryIds }
+        val newHighlights = highlights.filter { it.id in highlightDelta.changedIds }
 
         // ---- baseline bookkeeping ----
-        val newBaselineMediaId = if (isNewPage) {
-            posts.firstOrNull()?.mediaId ?: posts.firstOrNull()?.shortcode
-        } else {
-            posts.firstOrNull()?.mediaId ?: posts.firstOrNull()?.shortcode
-        }
-        val storyIdSet = (oldStoryIds + stories.map { it.mediaId }).toList().takeLast(200)
-        val highlightIdSet = (oldHighlightIds + highlights.map { it.id }).toList().takeLast(100)
+        val newBaselineMediaId = MonitorDiff.newestMediaId(posts)
+        val storyIdSet = MonitorDiff.rememberIds(oldStoryIds, stories.map { it.mediaId })
+        val highlightIdSet = oldHighlightIds + highlights.map { it.id }
 
         val behavior = behaviorOverride ?: page.behavior
-        val newCount = newPosts.size + newStories.size + newHighlights.size
+        val newCount = newPosts.size + newStories.size + newHighlights.size + profileChanges.size + removedHighlights
+        if (!isNewPage && profileChanges.isNotEmpty()) {
+            NotificationHelper.notify(localeCtx, NotificationHelper.CHANNEL_POSTS,
+                (60000 + page.id).toInt(), "@${profile.username}",
+                profileChanges.joinToString(" · ") { key ->
+                    localeCtx.getString(when (key) {
+                        "avatar" -> R.string.watch_avatar
+                        "bio" -> R.string.watch_bio
+                        "link" -> R.string.watch_link
+                        "username" -> R.string.watch_username
+                        "notes" -> R.string.watch_notes
+                        else -> R.string.watch_privacy
+                    })
+                }, route = "monitor")
+        }
 
         // ---- notify / auto-download ----
         if (!isNewPage && newCount > 0) {
@@ -180,13 +203,14 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
                         route = "monitor",
                     )
                 }
-                if (newHighlights.isNotEmpty()) {
+                if (newHighlights.isNotEmpty() || removedHighlights > 0) {
                     NotificationHelper.notify(
                         localeCtx,
                         NotificationHelper.CHANNEL_POSTS,
                         (NOTIF_HIGHLIGHT_BASE + page.id).toInt(),
                         localeCtx.getString(R.string.monitor_highlight_new, page.username),
-                        newHighlights.joinToString(", ") { it.title },
+                        newHighlights.joinToString(", ") { it.title } +
+                            if (removedHighlights > 0) " · " + localeCtx.getString(R.string.watch_removed_highlights, removedHighlights) else "",
                         route = "monitor",
                     )
                 }
@@ -202,6 +226,8 @@ class MonitorWorker(context: Context, params: WorkerParameters) :
             storyIds = JSONArray(storyIdSet).toString(),
             highlightIds = JSONArray(highlightIdSet).toString(),
         )
+        container.db.monitorDao().updateProfileBaseline(page.id, profile.id, profile.username,
+            profile.fullName ?: profile.username, profile.avatarUrl, snapshot, highlightState.toString())
     }
 
     private suspend fun autoDownload(

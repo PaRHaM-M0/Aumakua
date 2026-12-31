@@ -34,8 +34,9 @@ object QualitySelector {
         }
     }
 
-    /** Height when known, otherwise width (some embed URLs lack dimensions). */
+    /** Quality class uses the short edge, including portrait video. */
     private fun dimensionOf(v: VideoVariant): Int = when {
+        v.height > 0 && v.width > 0 -> minOf(v.height, v.width)
         v.height > 0 -> v.height
         v.width > 0 -> v.width
         else -> Int.MAX_VALUE - 1 // unknown size: treat as "largest"

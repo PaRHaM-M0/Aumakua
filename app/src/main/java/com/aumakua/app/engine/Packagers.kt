@@ -143,7 +143,30 @@ object Packagers {
     }
 
     fun captionFileName(index: Int, total: Int): String =
-        if (total <= 1) "caption.txt" else "caption_${index + 1}.txt"
+        "${index + 1}.txt"
+
+    /** Legacy display helper retained for reading old naming expectations. New archives use the
+     * exact DownloadNames.media basename used by a separate-file export. */
+    fun zipMediaFileName(postIndex: Int, itemIndex: Int, itemCount: Int, original: String): String {
+        val stem = if (itemCount > 1) "${postIndex + 1}_${itemIndex + 1}" else "${postIndex + 1}"
+        return "$stem.${original.substringAfterLast('.', "bin")}"
+    }
+
+    private fun zipRootSegment(name: String): String {
+        require(name.isNotBlank() && '/' !in name && '\\' !in name) { "ZIP root must be a single directory name" }
+        return sanitizeFileName(name).take(120)
+    }
+
+    private fun zipLeaf(name: String): String {
+        require(name.isNotBlank() && name != "." && name != ".." && '/' !in name && '\\' !in name) {
+            "ZIP media name must be a single file name"
+        }
+        val safe = sanitizeFileName(name)
+        require(safe.substringAfterLast('.', "").matches(Regex("[A-Za-z0-9]{2,8}"))) {
+            "ZIP media name must have a safe extension"
+        }
+        return safe
+    }
 
     // ------------------------------------------------------------------
     // manifest.json
@@ -206,32 +229,79 @@ object Packagers {
         files: List<List<String>>,
         fileNames: List<List<String>>,
         rootName: String,
+        exportNotes: String? = null,
+        checkActive: () -> Unit = {},
     ) {
+        require(posts.size == files.size && posts.size == fileNames.size)
+        // ZIP and separate-file exports share the same basename and owner/page directory
+        // contract. Deduplicate actual bytes, not filenames or signed CDN addresses; every
+        // manifest item points to the one canonical archive entry when bytes repeat.
+        val safeRoot = zipRootSegment(rootName)
+        val canonical = mutableMapOf<String, String>()
+        val pathHashes = mutableMapOf<String, String>()
+        val archivePaths = fileNames.mapIndexed { pi, names ->
+            require(names.size == files[pi].size)
+            val postFolder = "${StoragePaths.owner(posts[pi].ownerUsername)}/${StoragePaths.pageId(DownloadNames.pageId(posts[pi]))}"
+            names.mapIndexed { ii, name ->
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                java.io.File(files[pi][ii]).inputStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) { checkActive(); val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+                }
+                val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                canonical[hash] ?: run {
+                    val path = "$postFolder/${zipLeaf(name)}"
+                    val previousHash = pathHashes[path]
+                    require(previousHash == null || previousHash == hash) {
+                        "Different media bytes resolve to the same canonical ZIP path"
+                    }
+                    pathHashes[path] = hash
+                    canonical[hash] = path
+                    path
+                }
+            }
+        }
         ZipOutputStream(out.buffered()).use { zip ->
             // Media files
+            val written = mutableSetOf<String>()
             files.forEachIndexed { pi, paths ->
-                paths.forEachIndexed { fi, path ->
-                    val name = fileNames[pi][fi]
-                    zip.putNextEntry(ZipEntry("$rootName/$name"))
-                    java.io.File(path).inputStream().use { it.copyTo(zip) }
+                paths.forEachIndexed media@ { fi, path ->
+                    val name = archivePaths[pi][fi]
+                    if (!written.add(name)) return@media
+                    zip.putNextEntry(ZipEntry("$safeRoot/$name"))
+                    java.io.File(path).inputStream().use { input ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            checkActive()
+                            val size = input.read(buffer)
+                            if (size < 0) break
+                            zip.write(buffer, 0, size)
+                        }
+                    }
                     zip.closeEntry()
                 }
             }
             // Captions
             posts.forEachIndexed { i, p ->
-                if (p.caption.isNullOrBlank()) return@forEachIndexed
-                zip.putNextEntry(ZipEntry("$rootName/${captionFileName(i, posts.size)}"))
+                checkActive()
+                zip.putNextEntry(ZipEntry("$safeRoot/${captionFileName(i, posts.size)}"))
                 zip.write(captionText(p).toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
             // Manifests
-            zip.putNextEntry(ZipEntry("$rootName/manifest.csv"))
-            zip.write(manifestCsv(posts, fileNames).toByteArray(Charsets.UTF_8))
+            checkActive()
+            zip.putNextEntry(ZipEntry("$safeRoot/manifest.csv"))
+            zip.write(manifestCsv(posts, archivePaths).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
 
-            zip.putNextEntry(ZipEntry("$rootName/manifest.json"))
-            zip.write(manifestJson(posts, fileNames).toByteArray(Charsets.UTF_8))
+            zip.putNextEntry(ZipEntry("$safeRoot/manifest.json"))
+            zip.write(manifestJson(posts, archivePaths).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
+            if (!exportNotes.isNullOrBlank()) {
+                zip.putNextEntry(ZipEntry("$safeRoot/export-notes.txt"))
+                zip.write(exportNotes.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
         }
     }
 

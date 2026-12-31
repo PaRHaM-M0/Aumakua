@@ -41,7 +41,7 @@ data class DownloadTaskEntity(
     val source: String,
     /** SINGLE / GROUP / ZIP / MONITOR_AUTO */
     val kind: String,
-    /** QUEUED / RUNNING / DONE / FAILED / CANCELED */
+    /** QUEUED / RUNNING / PAUSED / DONE / FAILED / CANCELED */
     val state: String,
     val progress: Int,
     val totalItems: Int,
@@ -55,6 +55,15 @@ data class DownloadTaskEntity(
     val payload: String?,
     /** FILES / ZIP — preserved for retry. */
     val mode: String,
+    @androidx.room.ColumnInfo(defaultValue = "0") val bytesPerSecond: Long = 0,
+    @androidx.room.ColumnInfo(defaultValue = "-1") val etaSeconds: Long = -1,
+    @androidx.room.ColumnInfo(defaultValue = "0") val transferredBytes: Long = 0,
+    @androidx.room.ColumnInfo(defaultValue = "-1") val transferTotalBytes: Long = -1,
+    /** Active worker time, excluding queued and paused time; includes metadata/mux/export. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val activeMillis: Long = 0,
+    /** Effective saved media bytes / active time, not a fabricated wire-speed measurement. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val averageBytesPerSecond: Long = 0,
+
 )
 
 /** A page watched for new posts/stories/highlights. */
@@ -78,6 +87,11 @@ data class MonitoredPageEntity(
     val lastNewCount: Int,
     val lastErrorKey: String?,
     val addedAt: Long,
+    @androidx.room.ColumnInfo(defaultValue = "'posts,stories,highlights'")
+    val watchOptions: String = "posts,stories,highlights",
+    val instagramId: String? = null,
+    val profileSnapshot: String? = null,
+    val highlightSnapshot: String? = null,
 )
 
 /** User-defined recurring check (custom time + days of week). */

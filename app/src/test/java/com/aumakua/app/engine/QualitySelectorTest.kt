@@ -84,4 +84,10 @@ class QualitySelectorTest {
         assertEquals(720, QualitySelector.capFor(SettingsRepository.Quality.MAX_720))
         assertEquals(480, QualitySelector.capFor(SettingsRepository.Quality.MAX_480))
     }
+    @Test fun `portrait uses short edge and highest has no artificial 8k ceiling`() {
+        val variants = listOf(video("portrait720", 720, 1280), video("portrait1080", 1080, 1920),
+            video("8k", 7680, 4320), video("beyond8k", 15360, 8640))
+        assertEquals("portrait720", QualitySelector.choose(variants, SettingsRepository.Quality.MAX_720)!!.url)
+        assertEquals("beyond8k", QualitySelector.choose(variants, SettingsRepository.Quality.HIGHEST)!!.url)
+    }
 }

@@ -43,14 +43,14 @@ object NotificationHelper {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
 
-    private fun openAppIntent(context: Context, route: String = "home"): PendingIntent {
+    private fun openAppIntent(context: Context, route: String = "home", requestCode: Int = route.hashCode()): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             putExtra("route", route)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         return PendingIntent.getActivity(
             context,
-            route.hashCode(),
+            requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -72,29 +72,33 @@ object NotificationHelper {
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
-            .setContentIntent(openAppIntent(context, route))
+            .setContentIntent(openAppIntent(context, route, id))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(id, n) }
     }
 
-    /** Ongoing progress notification for long downloads; returns a tag id. */
+    /** Build an ongoing notification for long downloads, showing a percentage only when known. */
     fun progressNotification(
         context: Context,
         id: Int,
         title: String,
         text: String,
-        progress: Int,
+        progress: Int?,
     ): android.app.Notification {
         ensureChannels(context)
+        val boundedProgress = progress?.coerceIn(0, 100)
+        val displayText = boundedProgress?.let {
+            context.getString(R.string.downloads_notification_progress, text, it)
+        } ?: text
         return NotificationCompat.Builder(context, CHANNEL_DOWNLOADS)
             .setSmallIcon(R.drawable.ic_placeholder)
             .setContentTitle(title)
-            .setContentText(text)
-            .setProgress(100, progress, false)
+            .setContentText(displayText)
+            .setProgress(100, boundedProgress ?: 0, boundedProgress == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setContentIntent(openAppIntent(context, "downloads"))
+            .setContentIntent(openAppIntent(context, "downloads", id))
             .build()
     }
 }
