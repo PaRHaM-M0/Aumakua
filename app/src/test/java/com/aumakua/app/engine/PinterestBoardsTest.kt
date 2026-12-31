@@ -77,7 +77,7 @@ class PinterestBoardsTest {
         val cursors = mutableListOf<String>()
         val result = PinterestBoards.resolve(ServiceLinks.parse("https://www.pinterest.com/user/board/")!!,
             resource = { name, options -> when (name) {
-                "Board" -> JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 0).put("section_count", 1))
+                "Board" -> JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 2).put("section_count", 1))
                 "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject().put("id", "456").put("title", "Art").put("pin_count", 2)))
                 "BoardFeed" -> JSONObject().put("data", JSONArray())
                 "BoardSectionPins" -> {
@@ -414,7 +414,7 @@ class PinterestBoardsTest {
         try {
             PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, options ->
                 when (name) {
-                    "Board" -> JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 0).put("section_count", 2))
+                    "Board" -> JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2).put("section_count", 2))
                     "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject().put("id", "10").put("title", "A").put("pin_count", 1))
                         .put(JSONObject().put("id", "11").put("title", "B").put("pin_count", 1)))
                     "BoardFeed" -> { feedPages++; JSONObject().put("data", JSONArray()).put("bookmark", "-end-") }
@@ -438,7 +438,7 @@ class PinterestBoardsTest {
         try {
             PinterestBoards.resolve(ServiceLinks.parse(full)!!, { name, options ->
                 when (name) {
-                    "Board" -> JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 0).put("section_count", 2))
+                    "Board" -> JSONObject().put("data", JSONObject().put("id", "42").put("pin_count", 2).put("section_count", 2))
                     "BoardSections" -> JSONObject().put("data", JSONArray()
                         .put(JSONObject().put("id", "10").put("title", "A").put("pin_count", 2))
                         .put(JSONObject().put("id", "11").put("title", "B").put("pin_count", 2)))
@@ -454,7 +454,7 @@ class PinterestBoardsTest {
             fail("Section count mismatch must prevent full-board export")
         } catch (e: AppError.ExternalAccessBlocked) {
             assertEquals(3, feedPages)
-            assertEquals("pinterest-board-incomplete:expected=4:board_feed_expected=0:base_seen=0:seen=2:pages=3:sections=2:opaque=0:section_mismatches=2:section_pages=1:section_cursors=0:feed_pages=3:feed_cursors=0", e.stage)
+            assertEquals("pinterest-board-incomplete:expected=2:board_feed_expected=2:base_seen=0:seen=2:pages=3:sections=2:opaque=0:section_mismatches=2:board_feed_overrun=false:aggregate_mismatch=false:section_pages=1:section_cursors=0:feed_pages=3:feed_cursors=0", e.stage)
         }
     }
     @Test fun `pagination cursor survives full resource envelope and array variants`() {
