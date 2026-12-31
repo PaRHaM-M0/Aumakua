@@ -7,10 +7,6 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      inspect_device_run:
-        description: "Optional existing run ID for device XML inspection (use with inspect_beta31_artifacts)"
-        type: string
-        default: ""
       inspect_beta31_artifacts:
         description: "Summarize exact beta31 live-device XML results without rerunning network probes"
         type: boolean
@@ -92,10 +88,6 @@ on:
         description: "Run real SoundCloud full-track and Deezer short-preview acceptance; skips YouTube/Pinterest probes"
         type: boolean
         default: false
-      live_music_metadata:
-        description: "Metadata and album-artwork image transfer/decode only; never fetches audio"
-        type: boolean
-        default: false
       live_youtube:
         description: "Run the two public YouTube transfer/refusal tests; also runs metadata-only music checks, skips Pinterest probes"
         type: boolean
@@ -108,8 +100,8 @@ on:
         description: "Transfer and decode all items from the board fully enumerated in step 3; no ZIP"
         type: boolean
         default: false
-      live_pinterest_photos:
-        description: "Transfer only the reported Pinterest image board and decode real pixels; no ZIP or mixed-board gate"
+      live_stage_two_images:
+        description: "Run reported Pinterest photo transfer/pixel decode and metadata/artwork image decode only; no ZIP or audio fetch"
         type: boolean
         default: false
       live_pinterest_archive:
@@ -282,7 +274,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: LIVE_PROFILE_POSTS=${{ github.event_name == 'workflow_dispatch' && inputs.live_profile_posts && 'true' || 'false' }} LIVE_REPORTED=${{ github.event_name == 'workflow_dispatch' && inputs.live_reported && 'true' || 'false' }} LIVE_LOGIN_FORM=${{ github.event_name == 'workflow_dispatch' && inputs.live_login_form && 'true' || 'false' }} ISOLATED_TRIAL=true PREBUILT_APKS=device-apks LIVE_ANONYMOUS=${{ github.event_name == 'workflow_dispatch' && inputs.live_anonymous && 'true' || 'false' }} LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} LIVE_MUSIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_music && 'true' || 'false' }} LIVE_MUSIC_METADATA=${{ github.event_name == 'workflow_dispatch' && (inputs.live_music_metadata || inputs.live_profile_posts || inputs.live_youtube || inputs.live_pinterest_enumeration) && 'true' || 'false' }} LIVE_YOUTUBE=${{ github.event_name == 'workflow_dispatch' && inputs.live_youtube && 'true' || 'false' }} LIVE_PINTEREST_ENUMERATION=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_enumeration && 'true' || 'false' }} LIVE_PINTEREST_TRANSFER=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_transfer && 'true' || 'false' }} LIVE_PINTEREST_PHOTOS=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_photos && 'true' || 'false' }} LIVE_PINTEREST_ARCHIVE=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_archive && 'true' || 'false' }} bash tools/device_smoke.sh
+          script: LIVE_PROFILE_POSTS=${{ github.event_name == 'workflow_dispatch' && inputs.live_profile_posts && 'true' || 'false' }} LIVE_REPORTED=${{ github.event_name == 'workflow_dispatch' && inputs.live_reported && 'true' || 'false' }} LIVE_LOGIN_FORM=${{ github.event_name == 'workflow_dispatch' && inputs.live_login_form && 'true' || 'false' }} ISOLATED_TRIAL=true PREBUILT_APKS=device-apks LIVE_ANONYMOUS=${{ github.event_name == 'workflow_dispatch' && inputs.live_anonymous && 'true' || 'false' }} LIVE_PUBLIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_public && 'true' || 'false' }} LIVE_EXTERNAL=${{ github.event_name == 'workflow_dispatch' && inputs.live_external && 'true' || 'false' }} LIVE_MUSIC=${{ github.event_name == 'workflow_dispatch' && inputs.live_music && 'true' || 'false' }} LIVE_MUSIC_METADATA=${{ github.event_name == 'workflow_dispatch' && (inputs.live_stage_two_images || inputs.live_profile_posts || inputs.live_youtube || inputs.live_pinterest_enumeration) && 'true' || 'false' }} LIVE_YOUTUBE=${{ github.event_name == 'workflow_dispatch' && inputs.live_youtube && 'true' || 'false' }} LIVE_PINTEREST_ENUMERATION=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_enumeration && 'true' || 'false' }} LIVE_PINTEREST_TRANSFER=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_transfer && 'true' || 'false' }} LIVE_PINTEREST_PHOTOS=${{ github.event_name == 'workflow_dispatch' && inputs.live_stage_two_images && 'true' || 'false' }} LIVE_PINTEREST_ARCHIVE=${{ github.event_name == 'workflow_dispatch' && inputs.live_pinterest_archive && 'true' || 'false' }} bash tools/device_smoke.sh
       # GitHub caps notices per step and truncates each message at 4096 characters.
       - name: Dark visual evidence
         if: always() && matrix.api == 33
@@ -340,7 +332,7 @@ jobs:
         if: ${{ inputs.inspect_beta31_artifacts }}
         with:
           pattern: device-smoke-api-*
-          run-id: ${{ inputs.inspect_device_run || '49449476600' }}
+          run-id: 49449476600
           github-token: ${{ github.token }}
           path: beta31-device
       - name: Summarize beta31 exact acceptance cases
