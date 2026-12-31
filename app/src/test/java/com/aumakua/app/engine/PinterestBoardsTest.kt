@@ -454,7 +454,7 @@ class PinterestBoardsTest {
             fail("Section count mismatch must prevent full-board export")
         } catch (e: AppError.ExternalAccessBlocked) {
             assertEquals(5, feedPages)
-            assertEquals("pinterest-board-incomplete:expected=2:board_feed_expected=2:base_seen=0:seen=2:pages=5:sections=2:opaque=0:section_mismatches=2:board_feed_overrun=false:aggregate_mismatch=false:section_pages=1:section_cursors=0:feed_pages=5:feed_cursors=0", e.stage)
+            assertEquals("pinterest-board-incomplete:expected=2:seen=2:pages=5:sections=2:opaque=0:section_mismatches=2:section_pages=1:section_cursors=0:feed_pages=5:feed_cursors=0", e.stage)
         }
     }
     @Test fun `pagination cursor survives full resource envelope and array variants`() {
@@ -516,7 +516,7 @@ class PinterestBoardsTest {
             }, { error("Not a video") })
             fail("Incomplete board must fail")
         } catch (e: AppError.ExternalAccessBlocked) {
-            assertTrue(e.stage.startsWith("pinterest-board-incomplete:expected=2:board_feed_expected=2:base_seen=1:seen=1"))
+            assertTrue(e.stage.startsWith("pinterest-board-incomplete:expected=2:seen=1"))
         }
     }
 }

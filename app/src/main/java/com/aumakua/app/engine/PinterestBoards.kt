@@ -210,10 +210,8 @@ object PinterestBoards {
         val paginationEvidence = "section_pages=$sectionPages:section_cursors=$sectionCursorCount:" +
             "feed_pages=$feedPages:feed_cursors=$feedCursorCount"
         if (boardFeedOverrun || sectionCountMismatches > 0 || aggregateListingMismatch) throw AppError.ExternalAccessBlocked(
-            "pinterest-board-incomplete:expected=$expectedTotalPins:board_feed_expected=$expectedBoardPins:" +
-                "base_seen=${baseFeedPins.size}:seen=${seenPins.size}:pages=$totalPages:" +
-                "sections=${sections.size}:opaque=$opaqueMediaUnavailable:section_mismatches=$sectionCountMismatches:" +
-                "board_feed_overrun=$boardFeedOverrun:aggregate_mismatch=$aggregateListingMismatch:$paginationEvidence")
+            "pinterest-board-incomplete:expected=$expectedTotalPins:seen=${seenPins.size}:pages=$totalPages:" +
+                "sections=${sections.size}:opaque=$opaqueMediaUnavailable:section_mismatches=$sectionCountMismatches:$paginationEvidence")
         if (opaqueMediaUnavailable > 0) throw AppError.ExternalAccessBlocked(
             "pinterest-board-opaque-media-unavailable:expected=$expectedTotalPins:seen=${seenPins.size}:pages=$totalPages:" +
                 "sections=${sections.size}:opaque=$opaqueMediaUnavailable:section_mismatches=$sectionCountMismatches:$paginationEvidence")
