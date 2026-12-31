@@ -16,7 +16,8 @@ object MusicSearch {
     enum class Service { DEEZER, SOUNDCLOUD, SPOTIFY, YOUTUBE_MUSIC }
     data class Track(val service: Service, val id: String, val title: String, val artist: String,
         val cover: String?, val url: String, val previewUrl: String? = null, val previewAdvertised: Boolean = previewUrl != null,
-        val previewHost: String? = null, val previewRejected: String? = null)
+        val previewHost: String? = null, val previewRejected: String? = null,
+        val metadataSources: Map<String, String> = emptyMap())
     data class Result(val service: Service, val tracks: List<Track>, val issue: String? = null)
     internal class MetadataIncompleteException : IllegalStateException()
     private val client = Http.client.newBuilder().cookieJar(CookieJar.NO_COOKIES)
@@ -164,7 +165,10 @@ object MusicSearch {
             } == true
         }
         return Track(Service.YOUTUBE_MUSIC, id, title.take(500), artist.take(300), thumbnail,
-            "https://music.youtube.com/watch?v=$id")
+            "https://music.youtube.com/watch?v=$id", metadataSources = mapOf(
+                "title" to "youtube.com/oembed.title",
+                "artist" to "youtube.com/oembed.author_name",
+                "cover" to if (thumbnail != null) "youtube.com/oembed.thumbnail_url" else "unavailable:youtube.com/oembed.thumbnail_url-empty-or-untrusted"))
     }
 
     internal fun parseDeezer(root: JSONObject, single: Boolean = false): List<Track> {
@@ -179,10 +183,23 @@ object MusicSearch {
             val previewHost = runCatching { URI(rawPreview).host }.getOrNull()
                 ?.takeIf { it.length <= 100 && it.matches(Regex("[A-Za-z0-9.-]+")) }
             val previewRejected = rawPreview.takeIf { it.isNotEmpty() }?.let(::deezerPreviewRejection)
-            Track(Service.DEEZER, id, title, row.optJSONObject("artist")?.optString("name").orEmpty(),
-                row.optJSONObject("album")?.let { it.optString("cover_xl").ifBlank { it.optString("cover_big") } }
-                    ?.takeIf { it.startsWith("https://") }, "https://www.deezer.com/track/$id",
-                rawPreview.takeIf(::isValidDeezerPreview), rawPreview.isNotEmpty(), previewHost, previewRejected)
+            val artist = row.optJSONObject("artist")?.optString("name").orEmpty()
+            val cover = row.optJSONObject("album")?.let {
+                it.optString("cover_xl").ifBlank { it.optString("cover_big") }
+                    .ifBlank { it.optString("cover_medium") }.ifBlank { it.optString("cover") }
+            }?.takeIf { value -> runCatching { URI(value) }.getOrNull()?.let { uri ->
+                uri.scheme == "https" && uri.userInfo == null && uri.port == -1 &&
+                    uri.host?.lowercase(java.util.Locale.ROOT) in setOf("e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net")
+            } == true }
+            val sourceObject = row.optJSONObject("metadata_sources")
+            val sources = listOf("title", "artist", "cover").associateWith { field ->
+                sourceObject?.optString(field)?.takeIf { it.isNotBlank() }
+                    ?: if (field == "artist" && artist.isBlank()) "unavailable:deezer.artist.name-empty"
+                    else if (field == "cover" && cover == null) "unavailable:deezer.album-cover-empty"
+                    else "deezer.search.$field"
+            }
+            Track(Service.DEEZER, id, title, artist, cover, "https://www.deezer.com/track/$id",
+                rawPreview.takeIf(::isValidDeezerPreview), rawPreview.isNotEmpty(), previewHost, previewRejected, sources)
         }.distinctBy { it.id }
     }
 
@@ -229,9 +246,25 @@ object MusicSearch {
             }.firstOrNull() ?: return@mapNotNull null
             val id = row.optString("id").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
             val title = row.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: return@mapNotNull null
-            Track(Service.SOUNDCLOUD, id, title,
-                row.optString("artist").ifBlank { row.optString("uploader") }.take(240),
-                row.optString("thumbnail").takeIf { it.startsWith("https://") }, url)
+            val directArtist = row.optString("artist").takeIf { it.isNotBlank() && it != "null" }
+            val uploader = row.optString("uploader").takeIf { it.isNotBlank() && it != "null" }
+            val artist = (directArtist ?: uploader).orEmpty().take(240)
+            val thumbnail = row.optString("thumbnail").takeIf { raw -> runCatching { URI(raw) }.getOrNull()?.let { uri ->
+                val host = uri.host?.lowercase(java.util.Locale.ROOT).orEmpty()
+                uri.scheme == "https" && uri.userInfo == null && uri.port == -1 &&
+                    (host.endsWith(".soundcloud.com") || host == "sndcdn.com" || host.endsWith(".sndcdn.com") ||
+                        host == "scdn.co" || host.endsWith(".scdn.co"))
+            } == true }
+            val metadataSources = mapOf(
+                "title" to "yt-dlp.extractor.title",
+                "artist" to when {
+                    directArtist != null -> "yt-dlp.extractor.artist"
+                    uploader != null -> "yt-dlp.extractor.uploader"
+                    else -> "unavailable:yt-dlp.artist-and-uploader-empty"
+                },
+                "cover" to if (thumbnail != null) "yt-dlp.extractor.thumbnail"
+                    else "unavailable:yt-dlp.extractor.thumbnail-empty")
+            Track(Service.SOUNDCLOUD, id, title, artist, thumbnail, url, metadataSources = metadataSources)
         }.distinctBy { it.url }
     }
 }

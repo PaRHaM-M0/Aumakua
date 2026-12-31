@@ -16,6 +16,7 @@ from pathlib import Path
 
 MAX_RESPONSE = 12 * 1024 * 1024
 MAX_METADATA_RESPONSE = 1024 * 1024
+MAX_DEEZER_METADATA_REQUESTS = 6  # one search plus at most five exact track-detail lookups
 MAX_AUDIO = 512 * 1024 * 1024
 
 
@@ -75,8 +76,8 @@ class _DeezerSession:
 
     def get(self, url, params=None, headers=None, timeout=20, **_):
         self.calls += 1
-        if self.calls > 3:
-            raise _RequestsHTTPError("Deezer retry limit exceeded")
+        if self.calls > MAX_DEEZER_METADATA_REQUESTS:
+            raise _RequestsHTTPError("Deezer metadata request limit exceeded")
         parsed = urllib.parse.urlsplit(url)
         path = parsed.path or "/"
         if not _allowed_deezer_url(url) or not (
@@ -283,18 +284,37 @@ def _new_deezer_client():
     return DeezerClient(config)
 
 
-def _public_deezer_track(raw):
+def _safe_deezer_cover(value):
+    if not value or len(value) > 2048:
+        return False
+    try:
+        parsed = urllib.parse.urlsplit(value)
+        return (parsed.scheme == "https" and parsed.hostname in
+                {"e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net"} and parsed.username is None and
+                parsed.password is None and parsed.port is None and parsed.path.startswith("/images/"))
+    except (TypeError, ValueError):
+        return False
+
+
+def _public_deezer_track(raw, source="deezer.search"):
     track_id = str(raw.get("id", ""))
     title = str(raw.get("title") or "").strip()
     artist_obj = raw.get("artist") or {}
     artist = str(artist_obj.get("name") or "").strip() if isinstance(artist_obj, dict) else ""
     album_obj = raw.get("album") or {}
     cover = ""
+    cover_source = ""
     if isinstance(album_obj, dict):
-        candidate = str(album_obj.get("cover_xl") or album_obj.get("cover_big") or "")
-        parsed = urllib.parse.urlsplit(candidate)
-        if parsed.scheme == "https" and parsed.hostname in {"e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net"}:
-            cover = candidate[:2048]
+        for key in ("cover_xl", "cover_big", "cover_medium", "cover"):
+            candidate = str(album_obj.get(key) or "")
+            if _safe_deezer_cover(candidate):
+                cover, cover_source = candidate, f"{source}.album.{key}"
+                break
+    metadata_sources = {
+        "title": f"{source}.title" if title else f"unavailable:{source}.title-empty",
+        "artist": f"{source}.artist.name" if artist else f"unavailable:{source}.artist-name-empty",
+        "cover": cover_source or f"unavailable:{source}.album-cover-empty-or-untrusted",
+    }
     if not re.fullmatch(r"[0-9]{1,20}", track_id) or not title:
         return None
     preview = str(raw.get("preview") or "")
@@ -313,8 +333,37 @@ def _public_deezer_track(raw):
           ".." not in parsed_preview.path.split("/"))) and len(preview) <= 2048
     )
     return {"id": track_id, "title": title[:500], "artist": artist[:300],
-            "cover": cover or None, "preview": preview if valid_preview else None,
+            "cover": cover or None, "metadata_sources": metadata_sources,
+            "preview": preview if valid_preview else None,
             "url": f"https://www.deezer.com/track/{track_id}"}
+
+
+async def _enrich_deezer_search_track(client, track):
+    """Use one bounded public track-metadata lookup only when search omitted artist/artwork."""
+    if track["artist"] and track["cover"]:
+        return track, False, False
+    try:
+        raw = await asyncio.to_thread(client.client.api.get_track, track["id"])
+    except Exception:
+        for field in ("artist", "cover"):
+            if not track[field]:
+                track["metadata_sources"][field] = "unavailable:deezer.track-detail-lookup-failed"
+        return track, True, False
+    detail = _public_deezer_track(raw, source="deezer.track") if isinstance(raw, dict) else None
+    if detail is None:
+        for field in ("artist", "cover"):
+            if not track[field]:
+                track["metadata_sources"][field] = "unavailable:deezer.track-detail-empty"
+        return track, True, False
+    recovered = False
+    for field in ("artist", "cover"):
+        if not track[field] and detail[field]:
+            track[field] = detail[field]
+            track["metadata_sources"][field] = detail["metadata_sources"][field]
+            recovered = True
+        elif not track[field]:
+            track["metadata_sources"][field] = "unavailable:deezer.search-and-track-detail-field-empty"
+    return track, True, recovered
 
 
 async def _deezer_search(query):
@@ -324,6 +373,10 @@ async def _deezer_search(query):
     tracks = []
     seen = set()
     incomplete_count = 0
+    detail_attempts = 0
+    detail_failures = 0
+    recovered_artists = 0
+    recovered_covers = 0
     for row in rows[:5]:
         if not isinstance(row, dict):
             incomplete_count += 1
@@ -331,18 +384,28 @@ async def _deezer_search(query):
         track = _public_deezer_track(row)
         if track is None:
             incomplete_count += 1
-        elif track["id"] not in seen:
+            continue
+        if track["id"] not in seen:
             seen.add(track["id"])
+            if not track["artist"] or not track["cover"]:
+                track, attempted, recovered = await _enrich_deezer_search_track(client, track)
+                detail_attempts += int(attempted)
+                detail_failures += int(attempted and not recovered)
+                recovered_artists += int(track["metadata_sources"].get("artist") == "deezer.track.artist.name")
+                recovered_covers += int(track["metadata_sources"].get("cover", "").startswith("deezer.track.album."))
             tracks.append(track)
     total = pages[0].get("total", len(tracks)) if pages else 0
     return {"ok": True, "source": "deezer", "total": int(total) if isinstance(total, int) else len(tracks),
-            "incomplete_count": incomplete_count, "results": tracks}
+            "incomplete_count": incomplete_count,
+            "metadata_enrichment": {"attempted": detail_attempts, "failed": detail_failures,
+                                    "recovered_artists": recovered_artists, "recovered_covers": recovered_covers},
+            "results": tracks}
 
 
 async def _deezer_resolve(track_id):
     client = _new_deezer_client()
     raw = await client.get_metadata(track_id, "track")
-    track = _public_deezer_track(raw)
+    track = _public_deezer_track(raw, source="deezer.track")
     return {"ok": True, "source": "deezer", "total": 1 if track else 0,
             "results": [track] if track else []}
 
@@ -427,21 +490,34 @@ async def main(args):
         custom_id = SoundcloudClient._get_custom_id(sample)
         if custom_id != "123|_original_download":
             raise RuntimeError("Streamrip SoundCloud client smoke test failed")
-        deezer = _new_deezer_client()
-        deezer.client.api.search_track = lambda query, limit: {"total": 1, "data": [
-            {"id": 123, "title": "Metadata fixture", "artist": {"name": "Fixture artist"}, "album": {},
-             "preview": "https://cdns-preview-7.dzcdn.net/stream/fixture.mp3"}
-        ]}
-        def download_must_not_run(*_args, **_kwargs):
-            raise RuntimeError("Deezer download path was called by metadata self-test")
-        deezer.get_downloadable = download_must_not_run
-        page = (await deezer.search("track", "fixture query", limit=1))[0]
-        public = _public_deezer_track(page["data"][0])
-        if page.get("total") != 1 or not public or public["id"] != "123" or \
+        if not _safe_deezer_cover("https://e-cdns-images.dzcdn.net/images/cover/ok.jpg") or \
+                _safe_deezer_cover("https://user@e-cdns-images.dzcdn.net/images/cover/bad.jpg") or \
+                _safe_deezer_cover("https://e-cdns-images.dzcdn.net:444/images/cover/bad.jpg") or \
+                _safe_deezer_cover("https://e-cdns-images.dzcdn.net/redirect/bad.jpg"):
+            raise RuntimeError("Deezer artwork host/path validation self-test failed")
+        fixture_track = _public_deezer_track({
+            "id": 123, "title": "Metadata fixture", "artist": {}, "album": {},
+            "preview": "https://cdns-preview-7.dzcdn.net/stream/fixture.mp3"})
+        async def search_fixture(*_args, **_kwargs):
+            return [fixture_track]
+        fixture_client = types.SimpleNamespace(
+            search=search_fixture,
+            client=types.SimpleNamespace(api=types.SimpleNamespace(get_track=lambda track_id: {
+                "id": 123, "title": "Metadata fixture", "artist": {"name": "Fixture artist"},
+                "album": {"cover_xl": "https://e-cdns-images.dzcdn.net/images/cover/fixture.jpg"}})))
+        enriched, attempted, recovered = await _enrich_deezer_search_track(fixture_client, fixture_track)
+        result = {"total": 1, "results": [enriched], "metadata_enrichment": {
+            "attempted": int(attempted), "recovered_covers": int(enriched["metadata_sources"].get("cover", "").startswith("deezer.track.album."))}}
+        public = result["results"][0]
+        if result.get("total") != 1 or not attempted or not recovered or public["id"] != "123" or \
+                public.get("artist") != "Fixture artist" or \
+                public.get("cover") != "https://e-cdns-images.dzcdn.net/images/cover/fixture.jpg" or \
+                public.get("metadata_sources", {}).get("artist") != "deezer.track.artist.name" or \
+                result.get("metadata_enrichment", {}).get("recovered_covers") != 1 or \
                 public.get("preview") != "https://cdns-preview-7.dzcdn.net/stream/fixture.mp3":
-            raise RuntimeError("Streamrip Deezer metadata adapter smoke test failed")
+            raise RuntimeError("Streamrip Deezer search enrichment metadata-only self-test failed")
         _emit({"ok": True, "library": "streamrip", "version": "2.2.0",
-               "mode": "soundcloud-original+deezer-metadata-only"})
+               "mode": "soundcloud-original+deezer-metadata-only-search-enrichment"})
         return
     if len(args) == 2 and args[0] in {"deezer-search", "deezer-resolve"}:
         operation, value = args

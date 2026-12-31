@@ -228,7 +228,8 @@ class MusicSearchLiveTest {
         assertTrue("YouTube Music channel/creator missing", track.artist.isNotBlank())
         assertEquals("https://music.youtube.com/watch?v=dQw4w9WgXcQ", track.url)
         if (track.cover != null) assertTrue("Untrusted YouTube thumbnail host", track.cover.startsWith("https://i.ytimg.com/"))
-        StageTwoEvidence.report("YouTube Music metadata: title=true source=youtube.com/oembed title; creator=true source=youtube.com/oembed author_name; thumbnail=${if (track.cover != null) "present" else "not-provided"} source=youtube.com/oembed thumbnail_url; audio/media URL not fetched")
+        assertTrue("YouTube Music metadata source evidence missing", track.metadataSources.keys.containsAll(setOf("title", "artist", "cover")))
+        StageTwoEvidence.report("YouTube Music metadata: title=${track.title.isNotBlank()} source=${track.metadataSources["title"]}; creator=${track.artist.isNotBlank()} source=${track.metadataSources["artist"]}; thumbnail=${if (track.cover != null) "present" else "not-provided"} source=${track.metadataSources["cover"]}; audio/media URL not fetched")
     }
 
     @Test fun realSearchReturnsSoundCloudAndDeezerTracksAndSpotifyLinkRequiresAuthorization() = runBlocking {
@@ -248,6 +249,12 @@ class MusicSearchLiveTest {
             assertTrue("Discovery exceeded the expected result cap: $service count=${result.tracks.size}", result.tracks.size <= 5)
             assertTrue("Title/HTTPS URL missing: $service title_missing=${result.tracks.count { it.title.isBlank() }} invalid_url=${result.tracks.count { !it.url.startsWith("https://") }}",
                 result.tracks.all { it.title.isNotBlank() && it.url.startsWith("https://") })
+            if (service == MusicSearch.Service.DEEZER) {
+                assertTrue("Deezer artist enrichment incomplete: ${result.tracks.count { it.artist.isBlank() }}/${result.tracks.size}; sources=${result.tracks.map { it.metadataSources["artist"] }.distinct()}",
+                    result.tracks.all { it.artist.isNotBlank() })
+                assertTrue("Deezer album artwork enrichment incomplete: ${result.tracks.count { it.cover == null }}/${result.tracks.size}; sources=${result.tracks.map { it.metadataSources["cover"] }.distinct()}",
+                    result.tracks.all { it.cover != null })
+            }
             assertTrue("Provider returned an untrusted image URL: $service hosts=$coverHosts", result.tracks.all {
                 it.cover == null || (it.cover.startsWith("https://") && when (service) {
                     MusicSearch.Service.DEEZER -> java.net.URI(it.cover).host.orEmpty().endsWith(".dzcdn.net")
@@ -257,10 +264,11 @@ class MusicSearchLiveTest {
                     else -> false
                 })
             })
-            val (titleSource, creatorSource, coverSource) = if (service == MusicSearch.Service.DEEZER)
-                Triple("Deezer track API title", "Deezer artist.name", "Deezer album cover_xl/cover_big")
-            else Triple("yt-dlp extractor title", "yt-dlp artist/uploader", "yt-dlp thumbnail")
-            StageTwoEvidence.report("$service metadata: title_present=${result.tracks.count { it.title.isNotBlank() }}/${result.tracks.size} source=$titleSource; creator_present=${result.tracks.count { it.artist.isNotBlank() }}/${result.tracks.size} source=$creatorSource absent_reason=source_field_empty_or_missing; cover_present=${result.tracks.count { it.cover != null }}/${result.tracks.size} source=$coverSource absent_reason=source_field_empty_or_missing hosts=${coverHosts.ifEmpty { listOf("none") }.joinToString(",")}; no audio fetched")
+            val titleSources = result.tracks.mapNotNull { it.metadataSources["title"] }.distinct().joinToString(",").ifBlank { "unknown" }
+            val creatorSources = result.tracks.mapNotNull { it.metadataSources["artist"] }.distinct().joinToString(",").ifBlank { "unknown" }
+            val coverSources = result.tracks.mapNotNull { it.metadataSources["cover"] }.distinct().joinToString(",").ifBlank { "unknown" }
+            assertTrue("Provider metadata source evidence missing: $service", result.tracks.all { it.metadataSources.keys.containsAll(setOf("title", "artist", "cover")) })
+            StageTwoEvidence.report("$service metadata: title_present=${result.tracks.count { it.title.isNotBlank() }}/${result.tracks.size} source=$titleSources; creator_present=${result.tracks.count { it.artist.isNotBlank() }}/${result.tracks.size} source=$creatorSources; cover_present=${result.tracks.count { it.cover != null }}/${result.tracks.size} source=$coverSources hosts=${coverHosts.ifEmpty { listOf("none") }.joinToString(",")}; no audio fetched")
         }
         val spotify = MusicSearch.search(context,
             "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC").single()

@@ -308,7 +308,7 @@ object ExternalEngine {
             val req = YoutubeDLRequest(target).addOption("--ignore-config").addOption("--no-plugin-dirs")
                 .addOption("--no-update").addOption("--no-cache-dir").addOption("--socket-timeout", 20)
                 .addOption("--retries", 1).addOption("--use-extractors", "soundcloud.*")
-                .addOption("--dump-single-json").addOption("--skip-download").addOption("--flat-playlist")
+                .addOption("--dump-single-json").addOption("--skip-download")
                 .addOption("--playlist-end", resultLimit)
             val payload = withTimeout(90_000) { execute(req) }
             if (payload.length > 4 * 1024 * 1024)

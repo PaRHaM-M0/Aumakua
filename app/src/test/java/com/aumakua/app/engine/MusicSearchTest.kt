@@ -9,6 +9,9 @@ class MusicSearchTest {
         val track = MusicSearch.parseDeezer(JSONObject("""{"data":[{"id":123,"title":"Track","artist":{"name":"Artist"},"preview":"https://preview.invalid/30sec.mp3","album":{"cover_xl":"https://art.invalid/cover.jpg"}}]}""")).single()
         assertEquals("https://www.deezer.com/track/123", track.url)
         assertEquals("Artist", track.artist)
+        assertEquals("deezer.search.artist", track.metadataSources["artist"])
+        assertEquals("deezer.search.cover", track.metadataSources["cover"])
+        assertEquals("deezer.search.title", track.metadataSources["title"])
         assertEquals(MusicSearch.Service.DEEZER, track.service)
         assertNull("Untrusted host must not become a preview action", track.previewUrl)
         assertTrue("Do not erase the fact that the API advertised an unusable preview", track.previewAdvertised)
@@ -120,12 +123,23 @@ class MusicSearchTest {
         assertEquals("https://www.deezer.com/track/123", track.url)
         val untrusted = JSONObject("""{"data":[{"id":124,"title":"Track","preview":"https://evil.invalid/full-track.mp3"}]}""")
         assertNull(MusicSearch.parseDeezer(untrusted).single().previewUrl)
+        val untrustedCover = JSONObject("""{"data":[{"id":125,"title":"Track","album":{"cover_xl":"https://evil.invalid/cover.jpg"}}]}""")
+        val noCover = MusicSearch.parseDeezer(untrustedCover).single()
+        assertNull(noCover.cover)
+        assertEquals("unavailable:deezer.album-cover-empty", noCover.metadataSources["cover"])
+        val mediumCover = JSONObject("""{"data":[{"id":126,"title":"Track","album":{"cover_medium":"https://e-cdns-images.dzcdn.net/images/cover/medium.jpg"}}]}""")
+        assertEquals("https://e-cdns-images.dzcdn.net/images/cover/medium.jpg", MusicSearch.parseDeezer(mediumCover).single().cover)
     }
 
     @Test fun `soundcloud search never accepts arbitrary extractor URLs`() {
         val tracks = MusicSearch.parseSoundCloud(JSONObject("""{"entries":[{"id":"1","title":"Good","url":"https://soundcloud.com/artist/track?utm_source=share"},{"id":"2","url":"https://evil.invalid/file"}]}"""))
         assertEquals(1, tracks.size)
         assertFalse(tracks.single().url.contains("utm_source"))
+        assertEquals("unavailable:yt-dlp.extractor.thumbnail-empty", tracks.single().metadataSources["cover"])
+        val unsafeThumbnail = JSONObject("""{"entries":[{"id":"3","title":"No image","url":"https://soundcloud.com/artist/no-image","thumbnail":"https://evil.invalid/c.jpg"}]}""")
+        val untrusted = MusicSearch.parseSoundCloud(unsafeThumbnail).single()
+        assertNull(untrusted.cover)
+        assertEquals("unavailable:yt-dlp.extractor.thumbnail-empty", untrusted.metadataSources["cover"])
     }
     @Test fun `soundcloud parser supports wider bounded probes without changing UI default`() {
         val entries = org.json.JSONArray()
