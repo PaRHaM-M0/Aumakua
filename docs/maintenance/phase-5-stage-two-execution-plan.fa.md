@@ -30,8 +30,9 @@
 - YouTube Music: title و creator از oEmbed و thumbnail حاضر؛ هیچ audio/media fetch نشده.
 - Deezer preview: `479827` بایت، decode شد، `duration_ms=29989`, `audio_track=true`, `full_track=false`. این فقط قبولی preview است.
 - SoundCloud metadata: `5/5` title و creator، `3/5` artwork از `i1.sndcdn.com`; دو artwork همچنان مفقودند.
-- Deezer: `5/5` title اما در آن اجرا `0/5` artist و `0/5` cover؛ پیگیری کد نشان داد bridge فیلدهای normalized و تخت (`artist`, `cover`) می‌فرستاد، اما parser اندروید فقط شکل تو‌در‌تو را می‌خواند. parser اکنون هر دو قرارداد را می‌خواند؛ bridge نیز artist/album lookup عمومی بر اساس ID و علت شکست مجزا دارد. نتیجهٔ live پس از این دو اصلاح هنوز اجرا نشده و باید دوباره سنجیده شود.
-- SoundCloud full-track acceptance: هیچ کاندیدای مجاز از ۵۳ نتیجه پیدا نشد؛ `0` original؛ بیشترین bitrate دیده‌شده 160 kbps (46 نتیجه)، 128 (2)، و 96 (1). این گیت شکست خورده است؛ 320/256 یا انتقال موفق ادعا نمی‌شود.
+- Deezer: اجرای بعدی پس از اصلاح parser نشان داد artist `5/5` شد؛ cover هنوز `0/5` و album API پاسخ قابل‌استفاده‌ای نداد. bridge اکنون فقط نام keyهای خام و امنِ search/track/album را در علت شکست ثبت می‌کند و فیلدهای cover جایگزین `picture_*` را هم می‌شناسد؛ این تشخیص/فالبک تازه هنوز live rerun نشده.
+- SoundCloud پس از خواندن `thumbnails[]`: `5/5` title، creator و artwork مجاز (`i1.sndcdn.com`) ثبت شد؛ URL تصویر گزارش شد، decode تصاویر در این گیت metadata انجام نشده.
+- SoundCloud full-track acceptance: اجرای بعدی در ۵۳ نتیجه هنوز هیچ کاندیدای مجاز نیافت؛ `0` original؛ بیشترین bitrate دیده‌شده 160 kbps (44 نتیجه)، 128 (2)، و 96 (2). این گیت شکست خورده است؛ 320/256 یا انتقال موفق ادعا نمی‌شود.
 - Spotify: `spotify-authorization-required`, بدون metadata ساختگی.
 
 ## دستور اجرای نهایی

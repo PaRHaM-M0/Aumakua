@@ -285,6 +285,13 @@ def _new_deezer_client():
     return DeezerClient(config)
 
 
+def _metadata_key_summary(value):
+    if not isinstance(value, dict):
+        return "none"
+    keys = [str(key) for key in value if re.fullmatch(r"[A-Za-z0-9_]{1,24}", str(key))]
+    return ",".join(sorted(keys)[:6]) or "none"
+
+
 def _safe_deezer_cover(value):
     if not value or len(value) > 2048:
         return False
@@ -306,7 +313,7 @@ def _public_deezer_track(raw, source="deezer.search"):
     cover = ""
     cover_source = ""
     if isinstance(album_obj, dict):
-        for key in ("cover_xl", "cover_big", "cover_medium", "cover"):
+        for key in ("cover_xl", "cover_big", "cover_medium", "cover", "picture_xl", "picture_big", "picture_medium", "picture"):
             candidate = str(album_obj.get(key) or "")
             if _safe_deezer_cover(candidate):
                 cover, cover_source = candidate, f"{source}.album.{key}"
@@ -335,6 +342,8 @@ def _public_deezer_track(raw, source="deezer.search"):
     )
     return {"id": track_id, "title": title[:500], "artist": artist[:300],
             "cover": cover or None, "metadata_sources": metadata_sources,
+            "metadata_debug": {"artist_keys": _metadata_key_summary(artist_obj),
+                               "album_keys": _metadata_key_summary(album_obj)},
             "preview": preview if valid_preview else None,
             "url": f"https://www.deezer.com/track/{track_id}"}
 
@@ -351,6 +360,15 @@ async def _enrich_deezer_search_track(client, track):
                 track["metadata_sources"][field] = "unavailable:deezer.track-detail-lookup-failed"
         return track, True, False
     detail = _public_deezer_track(raw, source="deezer.track") if isinstance(raw, dict) else None
+    search_debug = track.get("metadata_debug") or {}
+    debug = {
+        "search_artist_keys": search_debug.get("artist_keys", "none"),
+        "search_album_keys": search_debug.get("album_keys", "none"),
+        "track_artist_keys": _metadata_key_summary(raw.get("artist")) if isinstance(raw, dict) else "none",
+        "track_album_keys": _metadata_key_summary(raw.get("album")) if isinstance(raw, dict) else "none",
+        "artist_lookup_keys": "not-requested", "album_lookup_keys": "not-requested",
+    }
+    track["metadata_debug"] = debug
     if detail is None:
         for field in ("artist", "cover"):
             if not track[field]:
@@ -373,6 +391,7 @@ async def _enrich_deezer_search_track(client, track):
         artist_lookup = "empty"
         try:
             artist_detail = await asyncio.to_thread(client.client.api.get_artist, artist_id)
+            debug["artist_lookup_keys"] = _metadata_key_summary(artist_detail)
             artist_name = str(artist_detail.get("name") or "").strip() if isinstance(artist_detail, dict) else ""
             if artist_name:
                 track["artist"] = artist_name[:300]
@@ -390,6 +409,7 @@ async def _enrich_deezer_search_track(client, track):
         album_lookup = "empty"
         try:
             album_detail = await asyncio.to_thread(client.client.api.get_album, album_id)
+            debug["album_lookup_keys"] = _metadata_key_summary(album_detail)
             if isinstance(album_detail, dict):
                 album_track = _public_deezer_track({"id": track["id"], "title": track["title"],
                     "artist": {}, "album": album_detail}, source="deezer")
@@ -404,10 +424,12 @@ async def _enrich_deezer_search_track(client, track):
 
     if not track["artist"]:
         reason = "artist-id-missing" if artist_lookup == "not-attempted" else f"artist-lookup-{artist_lookup}"
-        track["metadata_sources"]["artist"] = f"unavailable:deezer.{reason}"
+        track["metadata_sources"]["artist"] = (
+            f"unavailable:deezer.{reason}:search={debug['search_artist_keys']}:track={debug['track_artist_keys']}:lookup={debug['artist_lookup_keys']}")
     if not track["cover"]:
         reason = "album-id-missing" if album_lookup == "not-attempted" else f"album-lookup-{album_lookup}"
-        track["metadata_sources"]["cover"] = f"unavailable:deezer.{reason}"
+        track["metadata_sources"]["cover"] = (
+            f"unavailable:deezer.{reason}:search={debug['search_album_keys']}:track={debug['track_album_keys']}:lookup={debug['album_lookup_keys']}")
     return track, True, recovered
 
 
