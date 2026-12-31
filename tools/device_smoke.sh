@@ -84,6 +84,7 @@ for case in cases_all:
                             'fiveSectionPinterestBoardEnumerationOnly',
                             'mixedPinterestBoardEnumerationOnly',
                             'mixedPinterestBoardTransfersAndDecodesAllItemsWithoutZip',
+                            'phoneReportedImageStoryBoardDownloadsEveryImage',
                             'pinterestFullAndShortBoardResolveSameCollection',
                             'realSearchReturnsSoundCloudAndDeezerTracksAndSpotifyLinkRequiresAuthorization',
                             'realYouTubeMusicLinkReturnsMetadataFromPublicOEmbed',
@@ -150,6 +151,9 @@ if os.environ.get('LIVE_PINTEREST_TRANSFER') == 'true':
     require_pass('com.aumakua.app.LiveExternalSamplesTest',
         'mixedPinterestBoardTransfersAndDecodesAllItemsWithoutZip', 'Live Pinterest transfer',
         'All enumerated mixed-board items transferred and decoded, or an exact classified upstream refusal stopped the transfer; this step never creates a ZIP.')
+    require_pass('com.aumakua.app.LiveExternalSamplesTest',
+        'phoneReportedImageStoryBoardDownloadsEveryImage', 'Pinterest photo metadata and decode',
+        'Every enumerated image pin retained field-level metadata sources and transferred non-empty bytes that decoded to bitmap pixels; see Stage 2 live evidence for counts and dimensions.')
 if os.environ.get('LIVE_PINTEREST_ARCHIVE') == 'true':
     require_pass('com.aumakua.app.LiveExternalSamplesTest',
         'pinterestFullAndShortBoardResolveSameCollection', 'Live Pinterest full/short ZIP equivalence',
