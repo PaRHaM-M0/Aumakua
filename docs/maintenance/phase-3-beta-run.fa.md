@@ -1,6 +1,6 @@
 # مرحلهٔ ۳ — گزارش freeze و آزمون بتا
 
-**وضعیت: بتای بعدی در حال ساخت است؛ پذیرش نهایی باز می‌ماند.** به‌درخواست صریح کاربر، شمارهٔ بتا یک‌بار افزایش داده شد تا candidate قابل نصب برای آزمون فراهم شود. این اقدام به‌معنی پاس‌شدن آزمون دستی یا گیت‌های upstream نیست؛ CI نسخهٔ جدید و checksum آن هنوز باید تکمیل شوند.
+**وضعیت: beta.3 ساخته شد؛ پذیرش نهایی باز می‌ماند.** به‌درخواست صریح کاربر، شمارهٔ بتا یک‌بار افزایش داده شد تا candidate قابل نصب برای آزمون فراهم شود. CI و ساخت APK موفق‌اند؛ آزمون دستی و گیت‌های upstream هنوز پاس/تعیین تکلیف نشده‌اند.
 
 ## Freeze و محافظت از دانلود موسیقی
 
@@ -11,7 +11,7 @@
 
 ## آزمون خودکار و artifactها
 
-CI مربوط به همین SHA: [run 52997095338](https://github.com/PaRHaM-M0/Aumakua/actions/runs/52997095338) — نتیجهٔ کلی **success**.
+CI مربوط به beta.3 و SHA `0112444d3a008df0ff84997cb59b76996ecbea32`: [run 53001777188](https://github.com/PaRHaM-M0/Aumakua/actions/runs/53001777188) — نتیجهٔ کلی **success**.
 
 | آزمون | دستگاه/محیط | نتیجه |
 |---|---|---|
@@ -19,7 +19,7 @@ CI مربوط به همین SHA: [run 52997095338](https://github.com/PaRHaM-M0/
 | Device smoke regression | Android emulator، profile `Pixel 6`، API 29 | موفق |
 | Device smoke regression | Android emulator، profile `Pixel 6`، API 33 | موفق |
 
-Artifactهای run بالا مربوط به beta.2 هستند و برای تحویل beta.3 استفاده نمی‌شوند. ساخت beta.3 از همین workflow، بعد از push نسخهٔ `3.2.0-beta.3`, artifact مستقل `Aumakua-3.2.0-beta.3-arm64-v8a-apk` می‌سازد؛ workflow اکنون فایل `.sha256` همان APK را نیز در artifact می‌گذارد. لینک نهایی run/artifact و checksum پس از موفقیت CI در همین گزارش افزوده خواهد شد.
+Artifact نصب beta.3: [دانلود artifact](https://github.com/PaRHaM-M0/Aumakua/actions/runs/53001777188/artifacts/18345591783) — `Aumakua-3.2.0-beta.3-arm64-v8a-apk`، فایل APK و فایل `.apk.sha256` درون ZIP artifact؛ حجم ZIP برابر 79,151,234 بایت است. artifactهای instrumented و گزارش‌ها نیز در [همان run](https://github.com/PaRHaM-M0/Aumakua/actions/runs/53001777188) هستند. GitHub Actions این artifactها را با retention محدود نگه می‌دارد.
 
 این workflow در حالت PR اجرا شد و گیت‌های provider زنده را فعال نکرد؛ سبز بودن emulator smoke اثبات انتقال زنده یا پذیرش provider نیست. دریافت مستقیم artifact در محیط این گزارش به‌علت محدودیت دسترسی به host ذخیره‌سازی GitHub انجام نشد.
 
@@ -43,8 +43,8 @@ Artifactهای run بالا مربوط به beta.2 هستند و برای تحو
 
 - وضعیت این run دربارهٔ providerها خنثی است؛ هیچ live probe اجرا نشد. گزارش‌های پیشین هنوز upstream refusal یا پوشش ناقص را ثبت می‌کنند: YouTube به `youtube-verification`، Instagram به محدودیت upstream، و Pinterest board پنج‌بخشی به پاسخ `BoardResource`/404 رسیده است. Pinterest mixed-board نیز تا وقتی اجرای live متناظر روی revision نهایی انجام نشود، از این CI سبز تأیید تازه نمی‌گیرد. جزئیات و معیارها در `phase-2-acceptance-matrix.fa.md` و `phase-5-stage-two-execution-plan.fa.md` هستند.
 - آزمون tester برای metadata چهار سرویس موسیقی و جریان‌های اپ هنوز تکمیل نشده است؛ محدودیت‌های ثبت‌شدهٔ SoundCloud/Spotify هم با build سبز رفع نمی‌شوند.
-- به‌درخواست کاربر، beta.3 با code 41 به‌عنوان **candidate آزمایشی، نه نسخهٔ پذیرفته‌شده** ساخته می‌شود. هیچ ادعای رفع upstream یا قبولی دستی از این شماره‌گذاری نتیجه نمی‌شود.
-- تا وقتی CI build و artifact checksum را تحویل نداده، لینک دانلود نهایی هنوز ثبت‌شدنی نیست. انتشار production امضا‌شده اجرا نمی‌شود؛ candidate این مرحله همان APK debug ایزولهٔ `.trial.b41` برای نصب کنار نسخه‌های دیگر است.
+- به‌درخواست کاربر، beta.3 با code 41 به‌عنوان **candidate آزمایشی، نه نسخهٔ پذیرفته‌شده** ساخته شد. هیچ ادعای رفع upstream یا قبولی دستی از این شماره‌گذاری نتیجه نمی‌شود.
+- APK debug ایزولهٔ `.trial.b41` و checksum همراهش در artifact بالا هستند؛ انتشار production امضا‌شده اجرا نشد.
 
 ### شرط بستن مرحله
 
