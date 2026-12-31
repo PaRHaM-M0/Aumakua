@@ -18,7 +18,7 @@ class ExternalRuntimeTest {
         assertEquals("2026.12.12", ExternalEngine.runtimeVersion(context))
         val streamrip = ExternalEngine.streamripSelfTest(context)
         assertEquals("2.2.0", streamrip.optString("version"))
-        assertEquals("soundcloud-original+deezer-metadata-only", streamrip.optString("mode"))
+        assertEquals("soundcloud-original+deezer-metadata-only-search-enrichment", streamrip.optString("mode"))
         val directory = File(context.cacheDir, "offline-native-smoke")
         try {
             val merged = ExternalEngine.offlinePipelineSmoke(context, directory)

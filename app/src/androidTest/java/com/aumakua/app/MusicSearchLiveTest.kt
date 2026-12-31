@@ -238,24 +238,25 @@ class MusicSearchLiveTest {
             InstrumentationRegistry.getArguments().getString("liveMusicMetadata") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val results = MusicSearch.search(context, "Daft Punk")
+        val acceptanceFailures = mutableListOf<String>()
         for (service in listOf(MusicSearch.Service.SOUNDCLOUD, MusicSearch.Service.DEEZER)) {
             val result = results.single { it.service == service }
             val coverHosts = result.tracks.mapNotNull { track -> track.cover?.let { cover ->
                 runCatching { java.net.URI(cover).host }.getOrNull() ?: "invalid-url"
             } }.distinct()
             StageTwoEvidence.report("$service metadata observed: issue=${result.issue ?: "none"}; tracks=${result.tracks.size}; title_missing=${result.tracks.count { it.title.isBlank() }}; creator_missing=${result.tracks.count { it.artist.isBlank() }}; cover_present=${result.tracks.count { it.cover != null }}; cover_hosts=${coverHosts.ifEmpty { listOf("none") }.joinToString(",")}; no audio fetched")
-            assertNull("Discovery provider unavailable: $service issue=${result.issue}", result.issue)
-            assertTrue("Discovery returned no tracks: $service issue=${result.issue}", result.tracks.isNotEmpty())
-            assertTrue("Discovery exceeded the expected result cap: $service count=${result.tracks.size}", result.tracks.size <= 5)
-            assertTrue("Title/HTTPS URL missing: $service title_missing=${result.tracks.count { it.title.isBlank() }} invalid_url=${result.tracks.count { !it.url.startsWith("https://") }}",
-                result.tracks.all { it.title.isNotBlank() && it.url.startsWith("https://") })
+            if (result.issue != null) acceptanceFailures += "$service unavailable=${result.issue}"
+            if (result.tracks.isEmpty()) acceptanceFailures += "$service returned no tracks"
+            if (result.tracks.size > 5) acceptanceFailures += "$service exceeded result cap=${result.tracks.size}"
+            if (!result.tracks.all { it.title.isNotBlank() && it.url.startsWith("https://") })
+                acceptanceFailures += "$service title-or-https-url-missing"
             if (service == MusicSearch.Service.DEEZER) {
-                assertTrue("Deezer artist enrichment incomplete: ${result.tracks.count { it.artist.isBlank() }}/${result.tracks.size}; sources=${result.tracks.map { it.metadataSources["artist"] }.distinct()}",
-                    result.tracks.all { it.artist.isNotBlank() })
-                assertTrue("Deezer album artwork enrichment incomplete: ${result.tracks.count { it.cover == null }}/${result.tracks.size}; sources=${result.tracks.map { it.metadataSources["cover"] }.distinct()}",
-                    result.tracks.all { it.cover != null })
+                if (!result.tracks.all { it.artist.isNotBlank() })
+                    acceptanceFailures += "Deezer artist enrichment incomplete=${result.tracks.count { it.artist.isBlank() }}/${result.tracks.size}"
+                if (!result.tracks.all { it.cover != null })
+                    acceptanceFailures += "DEEZER artwork enrichment incomplete=${result.tracks.count { it.cover == null }}/${result.tracks.size}"
             }
-            assertTrue("Provider returned an untrusted image URL: $service hosts=$coverHosts", result.tracks.all {
+            val allCoversTrusted = result.tracks.all {
                 it.cover == null || (it.cover.startsWith("https://") && when (service) {
                     MusicSearch.Service.DEEZER -> java.net.URI(it.cover).host.orEmpty().endsWith(".dzcdn.net")
                     MusicSearch.Service.SOUNDCLOUD -> java.net.URI(it.cover).host.orEmpty().let { host ->
@@ -263,12 +264,14 @@ class MusicSearchLiveTest {
                     }
                     else -> false
                 })
-            })
+            }
+            if (!allCoversTrusted) acceptanceFailures += "$service returned untrusted image URL hosts=$coverHosts"
             val titleSources = result.tracks.mapNotNull { it.metadataSources["title"] }.distinct().joinToString(",").ifBlank { "unknown" }
             val creatorSources = result.tracks.mapNotNull { it.metadataSources["artist"] }.distinct().joinToString(",").ifBlank { "unknown" }
             val coverSources = result.tracks.mapNotNull { it.metadataSources["cover"] }.distinct().joinToString(",").ifBlank { "unknown" }
-            assertTrue("Provider metadata source evidence missing: $service", result.tracks.all { it.metadataSources.keys.containsAll(setOf("title", "artist", "cover")) })
-            StageTwoEvidence.report("$service metadata: title_present=${result.tracks.count { it.title.isNotBlank() }}/${result.tracks.size} source=$titleSources; creator_present=${result.tracks.count { it.artist.isNotBlank() }}/${result.tracks.size} source=$creatorSources; cover_present=${result.tracks.count { it.cover != null }}/${result.tracks.size} source=$coverSources hosts=${coverHosts.ifEmpty { listOf("none") }.joinToString(",")}; no audio fetched")
+            if (!result.tracks.all { it.metadataSources.keys.containsAll(setOf("title", "artist", "cover")) })
+                acceptanceFailures += "$service metadata source evidence missing"
+            StageTwoEvidence.report("$service metadata: issue=${result.issue ?: "none"}; title_present=${result.tracks.count { it.title.isNotBlank() }}/${result.tracks.size} source=$titleSources; creator_present=${result.tracks.count { it.artist.isNotBlank() }}/${result.tracks.size} source=$creatorSources; cover_present=${result.tracks.count { it.cover != null }}/${result.tracks.size} source=$coverSources hosts=${coverHosts.ifEmpty { listOf("none") }.joinToString(",")}; no audio fetched")
         }
         val spotify = MusicSearch.search(context,
             "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC").single()
@@ -276,5 +279,6 @@ class MusicSearchLiveTest {
         assertEquals("spotify-authorization-required", spotify.issue)
         assertTrue("Spotify metadata must not be fabricated without authorization", spotify.tracks.isEmpty())
         StageTwoEvidence.report("Spotify metadata: title/creator/cover unavailable; source=none; reason=spotify-authorization-required; fabricated=false")
+        assertTrue("Live discovery acceptance failed: ${acceptanceFailures.joinToString(";")}", acceptanceFailures.isEmpty())
     }
 }

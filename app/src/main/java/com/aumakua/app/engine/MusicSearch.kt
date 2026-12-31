@@ -236,7 +236,7 @@ object MusicSearch {
         }
     }
 
-    internal fun parseSoundCloud(root: JSONObject, limit: Int = 5): List<Track> {
+    internal fun parseSoundCloud(root: JSONObject, limit: Int = 5, sourcePrefix: String = "yt-dlp.extractor"): List<Track> {
         require(limit in 1..50) { "SoundCloud search result limit must be between 1 and 50" }
         val entries = root.optJSONArray("entries") ?: return emptyList()
         return (0 until minOf(limit, entries.length())).mapNotNull { i ->
@@ -256,14 +256,14 @@ object MusicSearch {
                         host == "scdn.co" || host.endsWith(".scdn.co"))
             } == true }
             val metadataSources = mapOf(
-                "title" to "yt-dlp.extractor.title",
+                "title" to "$sourcePrefix.title",
                 "artist" to when {
-                    directArtist != null -> "yt-dlp.extractor.artist"
-                    uploader != null -> "yt-dlp.extractor.uploader"
-                    else -> "unavailable:yt-dlp.artist-and-uploader-empty"
+                    directArtist != null -> "$sourcePrefix.artist"
+                    uploader != null -> "$sourcePrefix.uploader"
+                    else -> "unavailable:$sourcePrefix.artist-and-uploader-empty"
                 },
-                "cover" to if (thumbnail != null) "yt-dlp.extractor.thumbnail"
-                    else "unavailable:yt-dlp.extractor.thumbnail-empty")
+                "cover" to if (thumbnail != null) "$sourcePrefix.thumbnail"
+                    else "unavailable:$sourcePrefix.thumbnail-empty")
             Track(Service.SOUNDCLOUD, id, title, artist, thumbnail, url, metadataSources = metadataSources)
         }.distinctBy { it.url }
     }

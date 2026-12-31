@@ -308,14 +308,40 @@ object ExternalEngine {
             val req = YoutubeDLRequest(target).addOption("--ignore-config").addOption("--no-plugin-dirs")
                 .addOption("--no-update").addOption("--no-cache-dir").addOption("--socket-timeout", 20)
                 .addOption("--retries", 1).addOption("--use-extractors", "soundcloud.*")
-                .addOption("--dump-single-json").addOption("--skip-download")
+                .addOption("--dump-single-json").addOption("--skip-download").addOption("--flat-playlist")
                 .addOption("--playlist-end", resultLimit)
             val payload = withTimeout(90_000) { execute(req) }
             if (payload.length > 4 * 1024 * 1024)
                 throw AppError.ExternalAccessBlocked("soundcloud-search-response-size")
             val root = JSONObject(payload)
-            MusicSearch.parseSoundCloud(if (root.has("entries")) root else
-                JSONObject().put("entries", org.json.JSONArray().put(root)), resultLimit)
+            val candidates = MusicSearch.parseSoundCloud(if (root.has("entries")) root else
+                JSONObject().put("entries", org.json.JSONArray().put(root)), resultLimit, "yt-dlp.search")
+            candidates.map { candidate ->
+                if (candidate.artist.isNotBlank() && candidate.cover != null) return@map candidate
+                val detail = try {
+                    val detailRequest = YoutubeDLRequest(candidate.url).addOption("--ignore-config").addOption("--no-plugin-dirs")
+                        .addOption("--no-update").addOption("--no-cache-dir").addOption("--socket-timeout", 20)
+                        .addOption("--retries", 1).addOption("--use-extractors", "soundcloud.*")
+                        .addOption("--dump-single-json").addOption("--skip-download").addOption("--no-playlist")
+                    val detailPayload = withTimeout(25_000) { execute(detailRequest) }
+                    if (detailPayload.length > 4 * 1024 * 1024) null else {
+                        val detailRoot = JSONObject(detailPayload)
+                        MusicSearch.parseSoundCloud(JSONObject().put("entries", org.json.JSONArray().put(detailRoot)),
+                            1, "yt-dlp.track").singleOrNull()?.takeIf { it.id == candidate.id }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null // retain the real search row and its explicit missing-field provenance
+                }
+                if (detail == null) candidate else candidate.copy(
+                    artist = detail.artist.ifBlank { candidate.artist },
+                    cover = detail.cover ?: candidate.cover,
+                    metadataSources = mapOf(
+                        "title" to candidate.metadataSources.getValue("title"),
+                        "artist" to if (detail.artist.isNotBlank()) detail.metadataSources.getValue("artist") else candidate.metadataSources.getValue("artist"),
+                        "cover" to if (detail.cover != null) detail.metadataSources.getValue("cover") else candidate.metadataSources.getValue("cover")))
+            }
         }
     }
 
