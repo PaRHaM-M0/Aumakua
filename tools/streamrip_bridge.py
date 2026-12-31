@@ -296,26 +296,28 @@ def _cover_field_diagnostics(album):
     if not isinstance(album, dict):
         return "none"
     statuses = []
-    for key in ("cover_xl", "cover_big", "cover_medium", "cover", "picture_xl", "picture_big", "picture_medium", "picture"):
+    aliases = {"cover_xl": "xl", "cover_big": "big", "cover_medium": "med", "cover": "cover",
+               "picture_xl": "pxl", "picture_big": "pbig", "picture_medium": "pmed", "picture": "pic"}
+    for key, alias in aliases.items():
         if key not in album:
             continue
         value = str(album.get(key) or "")
         if not value:
             status = "empty"
         elif len(value) > 2048:
-            status = "too-long"
+            status = "long"
         else:
             try:
                 parsed = urllib.parse.urlsplit(value)
                 if parsed.scheme != "https": status = "scheme"
-                elif parsed.username is not None or parsed.password is not None: status = "credentials"
+                elif parsed.username is not None or parsed.password is not None: status = "auth"
                 elif parsed.port is not None: status = "port"
                 elif parsed.hostname not in {"e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net"}: status = "host"
                 elif not parsed.path.startswith("/images/"): status = "path"
                 else: status = "valid"
             except (TypeError, ValueError):
-                status = "malformed"
-        statuses.append(f"{key}={status}")
+                status = "bad"
+        statuses.append(f"{alias}-{status}")
     return ",".join(statuses) or "none"
 
 
@@ -461,8 +463,8 @@ async def _enrich_deezer_search_track(client, track):
     if not track["cover"]:
         reason = "album-id-missing" if album_lookup == "not-attempted" else f"album-lookup-{album_lookup}"
         track["metadata_sources"]["cover"] = (
-            f"unavailable:deezer.{reason}:search={debug['search_album_keys']}:track={debug['track_album_keys']}:lookup={debug['album_lookup_keys']}:"
-            f"cover-fields={debug['search_cover_fields']}/{debug['track_cover_fields']}/{debug['album_lookup_cover_fields']}")
+            f"unavailable:deezer.{reason}:cover-fields={debug['search_cover_fields']}/{debug['track_cover_fields']}/{debug['album_lookup_cover_fields']}:"
+            f"keys={debug['search_album_keys']}/{debug['track_album_keys']}/{debug['album_lookup_keys']}")
     return track, True, recovered
 
 
@@ -593,8 +595,9 @@ async def main(args):
         if not _safe_deezer_cover("https://e-cdns-images.dzcdn.net/images/cover/ok.jpg") or \
                 _safe_deezer_cover("https://user@e-cdns-images.dzcdn.net/images/cover/bad.jpg") or \
                 _safe_deezer_cover("https://e-cdns-images.dzcdn.net:444/images/cover/bad.jpg") or \
-                _safe_deezer_cover("https://e-cdns-images.dzcdn.net/redirect/bad.jpg"):
-            raise RuntimeError("Deezer artwork host/path validation self-test failed")
+                _safe_deezer_cover("https://e-cdns-images.dzcdn.net/redirect/bad.jpg") or \
+                _cover_field_diagnostics({"cover_xl": "", "cover": "http://example.invalid/a"}) != "xl-empty,cover-scheme":
+            raise RuntimeError("Deezer artwork host/path/empty-field diagnostics self-test failed")
         fixture_track = _public_deezer_track({
             "id": 123, "title": "Metadata fixture", "artist": {}, "album": {},
             "preview": "https://cdns-preview-7.dzcdn.net/stream/fixture.mp3"})
