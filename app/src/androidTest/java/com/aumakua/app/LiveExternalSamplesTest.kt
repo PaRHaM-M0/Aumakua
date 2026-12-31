@@ -416,7 +416,8 @@ class LiveExternalSamplesTest {
     }
     @Test fun phoneReportedImageStoryBoardDownloadsEveryImage() = runBlocking {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
-            InstrumentationRegistry.getArguments().getString("livePinterestTransfer") == "true")
+            InstrumentationRegistry.getArguments().getString("livePinterestTransfer") == "true" ||
+            InstrumentationRegistry.getArguments().getString("livePinterestPhotos") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val link = ServiceLinks.parse("https://pin.it/7pL57llg8")!!
         val media = ExternalEngine.metadata(context, link)
