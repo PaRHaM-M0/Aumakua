@@ -10,7 +10,7 @@ class MusicSearchTest {
         assertEquals("https://www.deezer.com/track/123", track.url)
         assertEquals("Artist", track.artist)
         assertEquals("deezer.search.artist", track.metadataSources["artist"])
-        assertEquals("deezer.search.cover", track.metadataSources["cover"])
+        assertEquals("unavailable:deezer.album-cover-empty", track.metadataSources["cover"])
         assertEquals("deezer.search.title", track.metadataSources["title"])
         assertEquals(MusicSearch.Service.DEEZER, track.service)
         assertNull("Untrusted host must not become a preview action", track.previewUrl)
