@@ -105,7 +105,9 @@ class PinterestResourceProbeTest(unittest.TestCase):
             ['123'], ['image_abc'], ['image_abc', 'image_xyz'])
         self.assertEqual({
             'listed_items': 2, 'valid_pin_links': 1, 'unique_pin_links': 1,
-            'photo_items': 1, 'unique_photo_image_keys': 1,
+            'photo_items': 1, 'items_without_photo': 1,
+            'link_kinds': {'e1_pin': 1, 'external_or_missing': 1},
+            'unique_photo_image_keys': 1,
             'feed_pin_id_overlap': 1, 'widget_pin_id_overlap': 0,
             'feed_image_key_overlap': 1, 'widget_image_key_overlap': 1,
         }, result)
