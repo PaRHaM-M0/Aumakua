@@ -17,7 +17,9 @@ UA = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
 ALLOWED_HOSTS = {'pin.it', 'pinterest.com', 'www.pinterest.com', 'api.pinterest.com'}
 SAMPLES = (
-    ('five-section', 'https://pin.it/35bsZ6sJQ', '35bsZ6sJQ'),
+    # User-provided public five-section board; diagnostics never transfer its media.
+    ('user-public-five-section', 'https://pin.it/jEvDHcdap', 'jEvDHcdap'),
+    ('five-section-control', 'https://pin.it/35bsZ6sJQ', '35bsZ6sJQ'),
     ('mixed-control', 'https://www.pinterest.com/Parhamofficial/cool-crafts/', '3SS11K4sJ'),
     # gallery-dl's own regression fixture for a public board with sections.
     ('section-control', 'https://www.pinterest.com/g1952849/stuff/', None),
