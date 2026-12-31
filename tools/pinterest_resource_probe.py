@@ -639,7 +639,7 @@ def widget_probe(sample, feed_image_keys=None):
             feed_image_keys, pins, str(board.get('id') or ''), sample['path'])
         result['_unmatched_pin_ids'] = [str(pin.get('id')) for pin in
             unmatched_widget_rows(feed_image_keys, pins)
-            if isinstance(pin, dict) and re.fullmatch(r'\d+', str(pin.get('id', '')))]
+            if isinstance(pin, dict) and re.fullmatch(r'\d{1,32}', str(pin.get('id', '')))]
     return result
 
 
@@ -868,9 +868,13 @@ def main():
             if control_feed_image_keys and widget_image_keys:
                 widget['image_crosscheck'] = image_key_crosscheck(control_feed_image_keys, widget_image_keys)
                 widget['unmatched_pin_summaries'] = unmatched_metadata
-                if control_feed_ids:
+                numeric_control_id = next((pin_id for pin_id in control_feed_ids
+                                           if re.fullmatch(r'\d{1,32}', str(pin_id))), None)
+                if numeric_control_id is not None:
                     widget['board_pin_detail_control'] = pin_detail_probe(
-                        primary, control_feed_ids[0], str(control_board_id or ''))
+                        primary, numeric_control_id, str(control_board_id or ''))
+                else:
+                    widget['board_pin_detail_control'] = {'result': 'no-numeric-control-pin-id'}
                 detail_checks = []
                 control_check = widget.get('board_pin_detail_control', {})
                 if control_check.get('stopped') != 'rate-limited-no-retry':
