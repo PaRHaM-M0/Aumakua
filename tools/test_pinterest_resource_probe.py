@@ -99,14 +99,17 @@ class PinterestResourceProbeTest(unittest.TestCase):
             <description>&lt;img src="https://i.pinimg.com/originals/a/image_abc.jpg"&gt;</description></item>
           <item><link>http://www.pinterest.com/pin/123/</link>
             <description>&lt;img src="https://notpinimg.com/a/image_xyz.jpg"&gt;</description></item>
+          <item><link>https://www.pinterest.com/pin/opaque-title--456/</link>
+            <description>no image</description></item>
         </channel></rss>'''
         result = probe.parse_rss_summary(
             xml, ['e1_AAAAAAAAAAAAAAAAAAAA', 'e1_BBBBBBBBBBBBBBBBBBBB'],
             ['123'], ['image_abc'], ['image_abc', 'image_xyz'])
         self.assertEqual({
-            'listed_items': 2, 'valid_pin_links': 1, 'unique_pin_links': 1,
-            'photo_items': 1, 'items_without_photo': 1,
-            'link_kinds': {'e1_pin': 1, 'external_or_missing': 1},
+            'listed_items': 3, 'valid_pin_links': 1, 'unique_pin_links': 1,
+            'photo_items': 1, 'items_without_photo': 2,
+            'link_kinds': {'e1_pin': 1, 'external_or_missing': 1, 'other_pinterest_path': 1},
+            'other_pinterest_path_shapes': {'/pin/opaque-other': 1},
             'unique_photo_image_keys': 1,
             'feed_pin_id_overlap': 1, 'widget_pin_id_overlap': 0,
             'feed_image_key_overlap': 1, 'widget_image_key_overlap': 1,

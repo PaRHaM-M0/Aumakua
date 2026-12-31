@@ -741,6 +741,7 @@ def parse_rss_summary(raw, feed_ids, widget_ids, feed_image_keys, widget_image_k
     image_keys = []
     valid_photo_items = 0
     link_kinds = {}
+    other_path_shapes = {}
     items_without_photo = 0
     for item in items:
         link = html.unescape(item.findtext('link', '') or '')
@@ -755,6 +756,18 @@ def parse_rss_summary(raw, feed_ids, widget_ids, feed_image_keys, widget_image_k
             link_kind = 'e1_pin' if pin_id.startswith('e1_') else 'numeric_pin'
         elif valid_pinterest_host:
             link_kind = 'other_pinterest_path'
+            shape = []
+            for segment in parsed.path.strip('/').split('/') if parsed.path.strip('/') else []:
+                if segment in ('pin', 'sent'):
+                    shape.append(segment)
+                elif segment.isdigit():
+                    shape.append('numeric')
+                elif re.fullmatch(r'e1_[A-Za-z0-9_-]{16,256}', segment):
+                    shape.append('opaque-e1')
+                else:
+                    shape.append('opaque-other')
+            path_shape = '/' + '/'.join(shape)
+            other_path_shapes[path_shape] = other_path_shapes.get(path_shape, 0) + 1
         else:
             link_kind = 'external_or_missing'
         link_kinds[link_kind] = link_kinds.get(link_kind, 0) + 1
@@ -775,6 +788,7 @@ def parse_rss_summary(raw, feed_ids, widget_ids, feed_image_keys, widget_image_k
         'listed_items': len(items), 'valid_pin_links': len(pin_ids),
         'unique_pin_links': len(rss_pins), 'photo_items': valid_photo_items,
         'items_without_photo': items_without_photo, 'link_kinds': link_kinds,
+        'other_pinterest_path_shapes': other_path_shapes,
         'unique_photo_image_keys': len(rss_images),
         'feed_pin_id_overlap': len(rss_pins & set(feed_ids)),
         'widget_pin_id_overlap': len(rss_pins & set(widget_ids)),
