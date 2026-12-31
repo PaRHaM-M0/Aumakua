@@ -726,22 +726,23 @@ def parse_rss_summary(raw, feed_ids, widget_ids, feed_image_keys, widget_image_k
     import html
     import xml.etree.ElementTree as ET
     if len(raw) > 4_000_000 or re.search(rb'<!\s*(?:DOCTYPE|ENTITY)', raw, re.IGNORECASE):
-        return {'stopped': 'unsafe-rss-response'}
+        return {'stopped': 'unsafe-rss-response'}, []
     try:
         root = ET.fromstring(raw)
     except ET.ParseError:
-        return {'stopped': 'invalid-rss-xml'}
+        return {'stopped': 'invalid-rss-xml'}, []
     if root.tag != 'rss':
-        return {'stopped': 'not-rss'}
+        return {'stopped': 'not-rss'}, []
     channels = root.findall('./channel')
     if len(channels) != 1:
-        return {'stopped': 'invalid-rss-channel-count'}
+        return {'stopped': 'invalid-rss-channel-count'}, []
     items = channels[0].findall('./item')
     pin_ids = []
     image_keys = []
     valid_photo_items = 0
     link_kinds = {}
     other_path_shapes = {}
+    numeric_slug_pin_ids = []
     items_without_photo = 0
     for item in items:
         link = html.unescape(item.findtext('link', '') or '')
@@ -756,6 +757,9 @@ def parse_rss_summary(raw, feed_ids, widget_ids, feed_image_keys, widget_image_k
             link_kind = 'e1_pin' if pin_id.startswith('e1_') else 'numeric_pin'
         elif valid_pinterest_host:
             link_kind = 'other_pinterest_path'
+            slug_match = re.fullmatch(r'/pin/[A-Za-z0-9_-]{1,160}--([0-9]{1,32})/?', parsed.path)
+            if slug_match:
+                numeric_slug_pin_ids.append(slug_match.group(1))
             shape = []
             for segment in parsed.path.strip('/').split('/') if parsed.path.strip('/') else []:
                 if segment in ('pin', 'sent'):
@@ -789,15 +793,16 @@ def parse_rss_summary(raw, feed_ids, widget_ids, feed_image_keys, widget_image_k
         'unique_pin_links': len(rss_pins), 'photo_items': valid_photo_items,
         'items_without_photo': items_without_photo, 'link_kinds': link_kinds,
         'other_pinterest_path_shapes': other_path_shapes,
+        'numeric_slug_pin_items': len(numeric_slug_pin_ids),
         'unique_photo_image_keys': len(rss_images),
         'feed_pin_id_overlap': len(rss_pins & set(feed_ids)),
         'widget_pin_id_overlap': len(rss_pins & set(widget_ids)),
         'feed_image_key_overlap': len(rss_images & set(feed_image_keys)),
         'widget_image_key_overlap': len(rss_images & set(widget_image_keys)),
-    }
+    }, numeric_slug_pin_ids
 
 
-def pinterest_rss_probe(sample, feed_ids, widget_ids, feed_image_keys, widget_image_keys):
+def pinterest_rss_probe(sample, board_id, feed_ids, widget_ids, feed_image_keys, widget_image_keys):
     url = f"https://www.pinterest.com/{sample['username']}/{sample['slug']}.rss"
     headers = {'Accept': 'application/rss+xml, application/xml, text/xml, */*',
                'Referer': 'https://www.pinterest.com' + sample['path']}
@@ -809,8 +814,21 @@ def pinterest_rss_probe(sample, feed_ids, widget_ids, feed_image_keys, widget_im
         raw = response.read(4_000_001)
         if len(raw) > 4_000_000:
             return {'http': response.code, 'stopped': 'response-size-limit'}
-    return {'http': 200, **parse_rss_summary(
-        raw, feed_ids, widget_ids, feed_image_keys, widget_image_keys)}
+    summary, numeric_slug_pin_ids = parse_rss_summary(
+        raw, feed_ids, widget_ids, feed_image_keys, widget_image_keys)
+    if summary.get('stopped'):
+        return {'http': 200, **summary}
+    detail_checks = []
+    for pin_id in numeric_slug_pin_ids[:5]:
+        check = pin_detail_probe(sample, pin_id, board_id, contract='public-gallery-dl')
+        detail_checks.append(check)
+        if check.get('stopped') == 'rate-limited-no-retry':
+            break
+    result = {'http': 200, **summary,
+              'unsupported_rss_item_detail_checks': detail_checks}
+    if any(check.get('stopped') == 'rate-limited-no-retry' for check in detail_checks):
+        result['stopped'] = 'rate-limited-no-retry'
+    return result
 
 
 def pin_detail_probe(sample, pin_id, expected_board_id, contract='app-current'):
@@ -1111,7 +1129,8 @@ def main():
                 return
             if label == 'mixed-control':
                 result['public-rss-image-crosscheck'] = pinterest_rss_probe(
-                    primary, control_feed_ids, widget_ids, control_feed_image_keys, widget_image_keys)
+                    primary, str(control_board_id or ''), control_feed_ids, widget_ids,
+                    control_feed_image_keys, widget_image_keys)
                 if result['public-rss-image-crosscheck'].get('stopped') == 'rate-limited-no-retry':
                     result.update(result='stopped', stopped_at='rate-limited-no-retry')
                     print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
