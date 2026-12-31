@@ -93,6 +93,29 @@ class PinterestResourceProbeTest(unittest.TestCase):
         self.assertEqual([], rows)
         self.assertEqual([], bookmarks)
 
+    def test_rss_summary_crosschecks_public_photo_metadata_without_exposing_ids(self):
+        xml = b'''<rss><channel>
+          <item><link>https://www.pinterest.com/pin/e1_AAAAAAAAAAAAAAAAAAAA/</link>
+            <description>&lt;img src="https://i.pinimg.com/originals/a/image_abc.jpg"&gt;</description></item>
+          <item><link>http://www.pinterest.com/pin/123/</link>
+            <description>&lt;img src="https://notpinimg.com/a/image_xyz.jpg"&gt;</description></item>
+        </channel></rss>'''
+        result = probe.parse_rss_summary(
+            xml, ['e1_AAAAAAAAAAAAAAAAAAAA', 'e1_BBBBBBBBBBBBBBBBBBBB'],
+            ['123'], ['image_abc'], ['image_abc', 'image_xyz'])
+        self.assertEqual({
+            'listed_items': 2, 'valid_pin_links': 1, 'unique_pin_links': 1,
+            'photo_items': 1, 'unique_photo_image_keys': 1,
+            'feed_pin_id_overlap': 1, 'widget_pin_id_overlap': 0,
+            'feed_image_key_overlap': 1, 'widget_image_key_overlap': 1,
+        }, result)
+        self.assertNotIn('e1_AAAAAAAAAAAAAAAAAAAA', str(result))
+
+    def test_rss_summary_rejects_dtd_and_entity_payloads(self):
+        result = probe.parse_rss_summary(
+            b'<!DOCTYPE rss [<!ENTITY x "bad">]><rss><channel/></rss>', [], [], [], [])
+        self.assertEqual({'stopped': 'unsafe-rss-response'}, result)
+
     def test_pin_detail_probe_returns_membership_signals_without_pin_id(self):
         class Response:
             code = 200

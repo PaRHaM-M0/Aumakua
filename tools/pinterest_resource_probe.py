@@ -722,6 +722,68 @@ def widget_probe(sample, feed_image_keys=None):
     return result
 
 
+def parse_rss_summary(raw, feed_ids, widget_ids, feed_image_keys, widget_image_keys):
+    import html
+    import xml.etree.ElementTree as ET
+    if len(raw) > 4_000_000 or re.search(rb'<!\s*(?:DOCTYPE|ENTITY)', raw, re.IGNORECASE):
+        return {'stopped': 'unsafe-rss-response'}
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        return {'stopped': 'invalid-rss-xml'}
+    if root.tag != 'rss':
+        return {'stopped': 'not-rss'}
+    channels = root.findall('./channel')
+    if len(channels) != 1:
+        return {'stopped': 'invalid-rss-channel-count'}
+    items = channels[0].findall('./item')
+    pin_ids = []
+    image_keys = []
+    valid_photo_items = 0
+    for item in items:
+        link = html.unescape(item.findtext('link', '') or '')
+        parsed = urllib.parse.urlsplit(link)
+        match = re.fullmatch(r'/pin/([0-9]+|e1_[A-Za-z0-9_-]{16,256})/?', parsed.path)
+        if parsed.scheme == 'https' and parsed.hostname in {'www.pinterest.com', 'pinterest.com'} and not parsed.username and not parsed.password and parsed.port in (None, 443) and match:
+            pin_ids.append(match.group(1))
+        description = item.findtext('description', '') or ''
+        for _ in range(3):
+            description = html.unescape(description)
+        image_urls = re.findall(r"""<img\b[^>]*\bsrc\s*=\s*['"]([^'"]+)['"]""", description, re.IGNORECASE)
+        keys = [image_key({'images': {'orig': {'url': url}}}) for url in image_urls]
+        keys = [key for key in keys if key is not None]
+        if keys:
+            valid_photo_items += 1
+            image_keys.extend(keys)
+    rss_pins = set(pin_ids)
+    rss_images = set(image_keys)
+    return {
+        'listed_items': len(items), 'valid_pin_links': len(pin_ids),
+        'unique_pin_links': len(rss_pins), 'photo_items': valid_photo_items,
+        'unique_photo_image_keys': len(rss_images),
+        'feed_pin_id_overlap': len(rss_pins & set(feed_ids)),
+        'widget_pin_id_overlap': len(rss_pins & set(widget_ids)),
+        'feed_image_key_overlap': len(rss_images & set(feed_image_keys)),
+        'widget_image_key_overlap': len(rss_images & set(widget_image_keys)),
+    }
+
+
+def pinterest_rss_probe(sample, feed_ids, widget_ids, feed_image_keys, widget_image_keys):
+    url = f"https://www.pinterest.com/{sample['username']}/{sample['slug']}.rss"
+    headers = {'Accept': 'application/rss+xml, application/xml, text/xml, */*',
+               'Referer': 'https://www.pinterest.com' + sample['path']}
+    with request(url, headers) as response:
+        if response.code == 429:
+            return {'http': response.code, 'stopped': 'rate-limited-no-retry'}
+        if response.code >= 400:
+            return {'http': response.code, 'stopped': 'http-refusal'}
+        raw = response.read(4_000_001)
+        if len(raw) > 4_000_000:
+            return {'http': response.code, 'stopped': 'response-size-limit'}
+    return {'http': 200, **parse_rss_summary(
+        raw, feed_ids, widget_ids, feed_image_keys, widget_image_keys)}
+
+
 def pin_detail_probe(sample, pin_id, expected_board_id, contract='app-current'):
     """Check public PinResource metadata for one transient numeric pin ID."""
     app_contract = contract == 'app-current'
@@ -1018,6 +1080,13 @@ def main():
                 result.update(result='stopped', stopped_at='rate-limited-no-retry')
                 print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
                 return
+            if label == 'mixed-control':
+                result['public-rss-image-crosscheck'] = pinterest_rss_probe(
+                    primary, control_feed_ids, widget_ids, control_feed_image_keys, widget_image_keys)
+                if result['public-rss-image-crosscheck'].get('stopped') == 'rate-limited-no-retry':
+                    result.update(result='stopped', stopped_at='rate-limited-no-retry')
+                    print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
+                    return
             result['result'] = 'request-contracts-compared'
             widget_result = result.get('public-widget', {})
             if widget_result.get('unmatched_pin_detail_checks') is not None:
@@ -1035,6 +1104,7 @@ def main():
                     'unmatched_pin_detail_checks': widget_result.get('unmatched_pin_detail_checks'),
                     'unmatched_pin_detail_checks_gallery': widget_result.get(
                         'unmatched_pin_detail_checks_gallery'),
+                    'public_rss_image_crosscheck': result.get('public-rss-image-crosscheck'),
                 }, sort_keys=True), flush=True)
         except ValueError as exc:
             code = str(exc) if str(exc) in {'redirect-host-rejected'} else 'value-error'
