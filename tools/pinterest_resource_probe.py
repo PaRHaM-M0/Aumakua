@@ -506,6 +506,22 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
     }
 
 
+def pin_id_shape_summary(pin_ids):
+    ids = [str(pin_id) for pin_id in pin_ids if pin_id]
+    lengths = [len(pin_id) for pin_id in ids]
+    return {
+        'total': len(ids),
+        'numeric': sum(bool(re.fullmatch(r'\d{1,32}', pin_id)) for pin_id in ids),
+        'numeric_delimited': sum(bool(re.fullmatch(r'[0-9_-]{1,64}', pin_id)) and
+                                 not re.fullmatch(r'\d{1,32}', pin_id) for pin_id in ids),
+        'alphanumeric': sum(bool(re.fullmatch(r'[A-Za-z0-9_-]{1,64}', pin_id)) and
+                            not re.fullmatch(r'[0-9_-]{1,64}', pin_id) for pin_id in ids),
+        'other': sum(not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', pin_id) for pin_id in ids),
+        'min_length': min(lengths) if lengths else None,
+        'max_length': max(lengths) if lengths else None,
+    }
+
+
 def identity_crosscheck(feed_ids, widget_ids):
     feed = set(feed_ids)
     widget = set(widget_ids)
@@ -631,7 +647,8 @@ def widget_probe(sample, feed_image_keys=None):
                             len({str(pin.get('id')) for pin in pins if isinstance(pin, dict) and re.fullmatch(r'\d+', str(pin.get('id', '')))}),
         result='widget-metadata-returned',
         # Keep IDs transient for exact cross-listing only; main() strips this field.
-        _pin_ids=sorted({str(pin.get('id')) for pin in pins if isinstance(pin, dict) and re.fullmatch(r'\d+', str(pin.get('id', '')))}),
+        _pin_ids=sorted({str(pin.get('id')) for pin in pins if isinstance(pin, dict)
+                         and re.fullmatch(r'[A-Za-z0-9_-]{1,64}', str(pin.get('id', '')))}),
         _image_keys=sorted(key for pin in pins if (key := image_key(pin)) is not None),
     )
     if feed_image_keys:
@@ -865,6 +882,8 @@ def main():
             unmatched_pin_ids = widget.pop('_unmatched_pin_ids', [])
             if control_feed_ids and widget_ids:
                 widget['identity_crosscheck'] = identity_crosscheck(control_feed_ids, widget_ids)
+                widget['feed_pin_id_shape'] = pin_id_shape_summary(control_feed_ids)
+                widget['widget_pin_id_shape'] = pin_id_shape_summary(widget_ids)
             if control_feed_image_keys and widget_image_keys:
                 widget['image_crosscheck'] = image_key_crosscheck(control_feed_image_keys, widget_image_keys)
                 widget['unmatched_pin_summaries'] = unmatched_metadata
@@ -907,6 +926,9 @@ def main():
                 print('::notice title=Pinterest widget-only pin checks::' + json.dumps({
                     'sample': result.get('sample'),
                     'image_crosscheck': widget_result.get('image_crosscheck'),
+                    'identity_crosscheck': widget_result.get('identity_crosscheck'),
+                    'feed_pin_id_shape': widget_result.get('feed_pin_id_shape'),
+                    'widget_pin_id_shape': widget_result.get('widget_pin_id_shape'),
                     'board_pin_detail_control': widget_result.get('board_pin_detail_control'),
                     'unmatched_pin_detail_checks': widget_result.get('unmatched_pin_detail_checks'),
                 }, sort_keys=True), flush=True)

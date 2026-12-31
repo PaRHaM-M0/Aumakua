@@ -30,6 +30,14 @@ class PinterestResourceProbeTest(unittest.TestCase):
         self.assertEqual(0, result['feed_only'])
         self.assertTrue(result['same_identity_set'])
 
+    def test_pin_id_shape_summary_reports_only_counts_and_lengths(self):
+        summary = probe.pin_id_shape_summary(['12345', '12_34', 'abc-9', 'unsafe:id'])
+        self.assertEqual({
+            'total': 4, 'numeric': 1, 'numeric_delimited': 1,
+            'alphanumeric': 1, 'other': 1, 'min_length': 5, 'max_length': 9,
+        }, summary)
+        self.assertNotIn('ids', summary)
+
     def test_pin_image_key_accepts_only_https_pinimg_renditions(self):
         self.assertEqual('image_123', probe.image_key({'images': {'orig': {
             'url': 'https://i.pinimg.com/originals/a/image_123.jpg'}}}))
