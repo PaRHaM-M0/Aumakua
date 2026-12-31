@@ -93,7 +93,7 @@ class PinterestBoardsTest {
         assertEquals(2, result.size)
         assertTrue(result.all { it.collectionSection == "Art" })
         assertTrue(result.all { it.collectionSectionPages == 1 && it.collectionSectionCursors == 0 })
-        assertTrue(result.all { it.collectionFeedPages == 3 && it.collectionFeedCursors == 1 })
+        assertTrue(result.all { it.collectionFeedPages == 5 && it.collectionFeedCursors == 1 })
         try {
             PinterestBoards.resolve(ServiceLinks.parse("https://www.pinterest.com/user/board/")!!,
                 resource = { name, _ -> if (name == "Board") JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 1).put("section_count", 1))
@@ -429,8 +429,8 @@ class PinterestBoardsTest {
             }, { error("No pin-page refetch expected") })
             fail("Opaque media must block complete-board export")
         } catch (e: AppError.ExternalAccessBlocked) {
-            assertEquals(3, feedPages)
-            assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=3:sections=2:opaque=1:section_mismatches=0:section_pages=1:section_cursors=0:feed_pages=3:feed_cursors=0", e.stage)
+            assertEquals(5, feedPages)
+            assertEquals("pinterest-board-opaque-media-unavailable:expected=2:seen=2:pages=5:sections=2:opaque=1:section_mismatches=0:section_pages=1:section_cursors=0:feed_pages=5:feed_cursors=0", e.stage)
         }
     }
     @Test fun `section count mismatches are reported only after every section feed is consumed`() = runBlocking {
@@ -453,8 +453,8 @@ class PinterestBoardsTest {
             }, { error("Images are already served") })
             fail("Section count mismatch must prevent full-board export")
         } catch (e: AppError.ExternalAccessBlocked) {
-            assertEquals(3, feedPages)
-            assertEquals("pinterest-board-incomplete:expected=2:board_feed_expected=2:base_seen=0:seen=2:pages=3:sections=2:opaque=0:section_mismatches=2:board_feed_overrun=false:aggregate_mismatch=false:section_pages=1:section_cursors=0:feed_pages=3:feed_cursors=0", e.stage)
+            assertEquals(5, feedPages)
+            assertEquals("pinterest-board-incomplete:expected=2:board_feed_expected=2:base_seen=0:seen=2:pages=5:sections=2:opaque=0:section_mismatches=2:board_feed_overrun=false:aggregate_mismatch=false:section_pages=1:section_cursors=0:feed_pages=5:feed_cursors=0", e.stage)
         }
     }
     @Test fun `pagination cursor survives full resource envelope and array variants`() {
