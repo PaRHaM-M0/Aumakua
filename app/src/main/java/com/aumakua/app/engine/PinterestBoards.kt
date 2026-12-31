@@ -26,8 +26,9 @@ object PinterestBoards {
         if (!id.matches(Regex("[0-9]+"))) throw AppError.ExternalAccessBlocked("pinterest-board-id")
         if (board.optBoolean("is_secret")) throw AppError.PrivateContent
         val name = board.optString("name").ifBlank { parts[1] }
-        // Use Board.pin_count as the board-wide authoritative target. Section feeds
-        // are independently enumerated and can overlap the main BoardFeed.
+        // Board.pin_count is the board-wide target. Section pin counts describe
+        // subsets of that board and section feeds may overlap BoardFeed; never add
+        // section counters to the board counter.
         val expectedBoardPins = board.optLong("pin_count", -1)
         if (expectedBoardPins < 0) throw AppError.ExternalAccessBlocked("pinterest-board-pin-count-missing")
         if (!board.has("section_count") || board.isNull("section_count"))
@@ -74,13 +75,11 @@ object PinterestBoards {
             if (sections.size != advertisedSections)
                 throw AppError.ExternalAccessBlocked("pinterest-sections-incomplete")
         }
-        val expectedTotalPins = try {
-            sections.fold(expectedBoardPins) { total, section -> Math.addExact(total, section.getLong("pin_count")) }
-        } catch (_: ArithmeticException) {
-            throw AppError.ExternalAccessBlocked("pinterest-board-pin-count-overflow")
-        }
-        // BoardFeed and each section have separate advertised counts; section pins are
-        // enumerated independently, then identities are deduplicated across all feeds.
+        val expectedTotalPins = expectedBoardPins
+        // BoardFeed and section feeds are independently enumerated. A section feed
+        // can repeat IDs already present in BoardFeed, so completeness is based on
+        // the unique union matching the board-wide counter, while each section's
+        // own count is checked against that feed separately.
         val baseFeedPins = mutableSetOf<String>()
         val feeds = listOf<JSONObject?>(null) + sections
         var totalPages = 0
@@ -182,8 +181,11 @@ object PinterestBoards {
             if (section != null && feedPins.size.toLong() != section.getLong("pin_count"))
                 sectionCountMismatches++
         }
-        val boardFeedMismatch = baseFeedPins.size.toLong() != expectedBoardPins
-        if (boardFeedMismatch || sectionCountMismatches > 0) {
+        // The board feed may include section pins (overlap) or omit them (union).
+        // It is only contradictory when it alone exceeds the board-wide count.
+        val boardFeedOverrun = baseFeedPins.size.toLong() > expectedBoardPins
+        val aggregateListingMismatch = seenPins.size.toLong() != expectedTotalPins
+        if (boardFeedOverrun || sectionCountMismatches > 0 || aggregateListingMismatch) {
             // A widget is only a bounded supplement for an unsectioned small board;
             // it must match the authoritative count exactly and contain no unavailable pin.
             val extra = if (sections.isEmpty() && expectedBoardPins <= 50) try {
@@ -193,8 +195,13 @@ object PinterestBoards {
             } catch (_: AppError) {
                 emptyList()
             } else emptyList()
-            val listed = extra.mapNotNull { it.sourceUrl }.distinct().size
-            if (listed.toLong() == expectedTotalPins && extra.none { it.unavailableSources.isNotEmpty() })
+            val extraPinIds = extra.map { it.id.substringBefore(':') }.toSet()
+            val listed = extraPinIds.size
+            // A second feed may repair an omitted item, but it may not silently replace
+            // contradictory IDs from the primary source just because the counts match.
+            val identitiesReconcile = baseFeedPins.all(extraPinIds::contains)
+            if (listed.toLong() == expectedTotalPins && identitiesReconcile &&
+                extra.none { it.unavailableSources.isNotEmpty() })
                 return extra.map { it.copy(collectionName = name, collectionOwner = parts[0],
                     collectionId = id, collectionExpected = expectedTotalPins, collectionSectionCount = sections.size,
                     collectionSectionPages = sectionPages, collectionSectionCursors = sectionCursorCount,
@@ -202,10 +209,11 @@ object PinterestBoards {
         }
         val paginationEvidence = "section_pages=$sectionPages:section_cursors=$sectionCursorCount:" +
             "feed_pages=$feedPages:feed_cursors=$feedCursorCount"
-        if (boardFeedMismatch || sectionCountMismatches > 0) throw AppError.ExternalAccessBlocked(
+        if (boardFeedOverrun || sectionCountMismatches > 0 || aggregateListingMismatch) throw AppError.ExternalAccessBlocked(
             "pinterest-board-incomplete:expected=$expectedTotalPins:board_feed_expected=$expectedBoardPins:" +
                 "base_seen=${baseFeedPins.size}:seen=${seenPins.size}:pages=$totalPages:" +
-                "sections=${sections.size}:opaque=$opaqueMediaUnavailable:section_mismatches=$sectionCountMismatches:$paginationEvidence")
+                "sections=${sections.size}:opaque=$opaqueMediaUnavailable:section_mismatches=$sectionCountMismatches:" +
+                "board_feed_overrun=$boardFeedOverrun:aggregate_mismatch=$aggregateListingMismatch:$paginationEvidence")
         if (opaqueMediaUnavailable > 0) throw AppError.ExternalAccessBlocked(
             "pinterest-board-opaque-media-unavailable:expected=$expectedTotalPins:seen=${seenPins.size}:pages=$totalPages:" +
                 "sections=${sections.size}:opaque=$opaqueMediaUnavailable:section_mismatches=$sectionCountMismatches:$paginationEvidence")

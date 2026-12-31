@@ -34,26 +34,43 @@ class PinterestBoardsTest {
                 }
             }, video = { error("Images already served") })
         assertEquals(2, result.size)
-        assertTrue(result.all { it.collectionExpected == 3L })
+        assertTrue(result.all { it.collectionExpected == 2L })
         assertEquals(1, result.count { it.collectionSection == "Pictures" })
         assertTrue(result.all { it.collectionSectionCount == 1 && it.collectionSectionPages == 1 })
         assertTrue(result.all { it.collectionSectionCursors == 0 && it.collectionFeedPages == 2 && it.collectionFeedCursors == 0 })
         assertTrue("BoardSectionPins" in calls)
     }
 
-    @Test fun `section feed pins add to board feed while duplicate pin identities stay unique`() = runBlocking {
+    @Test fun `section feed fills a missing board feed item to match the board-wide count`() = runBlocking {
         val result = PinterestBoards.resolve(ServiceLinks.parse("https://www.pinterest.com/user/board/")!!,
             resource = { name, _ -> when (name) {
                 "Board" -> JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 2).put("section_count", 1))
                 "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject()
                     .put("id", "456").put("title", "Pictures").put("pin_count", 1)))
-                "BoardFeed" -> JSONObject().put("data", JSONArray().put(pin(1)).put(pin(2)))
-                "BoardSectionPins" -> JSONObject().put("data", JSONArray().put(pin(3)))
+                "BoardFeed" -> JSONObject().put("data", JSONArray().put(pin(1)))
+                "BoardSectionPins" -> JSONObject().put("data", JSONArray().put(pin(2)))
                 else -> error("Unexpected resource")
             } }, video = { error("Images already served") })
-        assertEquals(3, result.size)
-        assertTrue(result.all { it.collectionExpected == 3L })
+        assertEquals(2, result.size)
+        assertTrue(result.all { it.collectionExpected == 2L })
         assertEquals(1, result.count { it.collectionSection == "Pictures" })
+    }
+
+    @Test fun `duplicate identity across individually complete feeds cannot hide a missing archive item`() = runBlocking {
+        try {
+            PinterestBoards.resolve(ServiceLinks.parse("https://www.pinterest.com/user/board/")!!,
+                resource = { name, _ -> when (name) {
+                    "Board" -> JSONObject().put("data", JSONObject().put("id", "123").put("pin_count", 2).put("section_count", 1))
+                    "BoardSections" -> JSONObject().put("data", JSONArray().put(JSONObject()
+                        .put("id", "456").put("title", "Pictures").put("pin_count", 1)))
+                    "BoardFeed", "BoardSectionPins" -> JSONObject().put("data", JSONArray().put(pin(1)))
+                    else -> error("Unexpected resource")
+                } }, video = { error("Images already served") })
+            fail("Per-feed counts must not conceal a duplicate identity across feeds")
+        } catch (e: AppError.ExternalAccessBlocked) {
+            assertTrue(e.stage.startsWith("pinterest-board-incomplete:expected=2:"))
+            assertTrue(e.stage.contains("seen=1"))
+        }
     }
 
     @Test fun `section cursors paginate independently and incomplete sections fail closed`() = runBlocking {

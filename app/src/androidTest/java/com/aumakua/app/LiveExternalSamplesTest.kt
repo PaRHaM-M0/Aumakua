@@ -230,6 +230,7 @@ class LiveExternalSamplesTest {
                 InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
                     putString("stream", "Pinterest transfer: board=mixed stopped_at=enumeration:$code; no transfer attempted; no ZIP created")
                 })
+                assumeTrue("UNAVAILABLE: mixed-board enumeration was refused before transfer ($code)", false)
                 return@runBlocking
             }
             assertTrue("Mixed-board listing is empty", media.isNotEmpty())
@@ -280,6 +281,7 @@ class LiveExternalSamplesTest {
                 else putString("stream", "Pinterest transfer: board=mixed enumerated=$listed/$expected " +
                     "transferred_decoded=${files.size}/${media.size} stopped_at=$refusal; incomplete transfer; no ZIP created")
             })
+            if (refusal != null) assumeTrue("UNAVAILABLE: mixed-board transfer was incomplete ($refusal)", false)
         } finally { directory.deleteRecursively() }
     }
 
@@ -335,6 +337,7 @@ class LiveExternalSamplesTest {
             InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
                 putString("stream", "Pinterest cursors consumed: expected=$expected seen=$seen pages=$pages sections=$sections; opaque=$opaque section_missing=$sectionMissing item_unavailable=$unavailable; incomplete board explicitly refused; no ZIP offered")
             })
+            assumeTrue("UNAVAILABLE: board enumeration or media completeness was refused", false)
             return@runBlocking
         } catch (e: AppError) {
             val code = pinterestFailureCode(e) ?: throw e
@@ -343,6 +346,7 @@ class LiveExternalSamplesTest {
             InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
                 putString("stream", "Pinterest listing pipeline unavailable before complete coverage evidence: reason=$code; board coverage unproven; no ZIP offered")
             })
+            assumeTrue("UNAVAILABLE: Pinterest board enumeration was explicitly refused ($code)", false)
             return@runBlocking
         }
         assertTrue("Reported board listing is empty", media.isNotEmpty())
@@ -393,6 +397,7 @@ class LiveExternalSamplesTest {
                     InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
                         putString("stream", "Pinterest full listing covered ${sections.size} sections and $listedPins/$expected pins; section sample transfers decoded=${files.size}/${sample.size}; unavailable=${unavailable.joinToString(";")}; incomplete ZIP refused")
                     })
+                    assumeTrue("UNAVAILABLE: one or more section media transfers were refused", false)
                     return@withTimeout
                 }
                 assertEquals("Each section must produce one decoded transfer", sample.size, files.size)
@@ -471,6 +476,7 @@ class LiveExternalSamplesTest {
             InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
                 putString("stream", "Blue board listing unavailable: reason=$code; no media ZIP offered")
             })
+            assumeTrue("UNAVAILABLE: Blue board enumeration was refused ($code)", false)
             return@runBlocking
         }
         assertTrue("Blue board must not be a truncated sample", media.size >= 47)
@@ -512,6 +518,7 @@ class LiveExternalSamplesTest {
                     InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
                         putString("stream", "Blue board listing: expected=$expected enumerated=$seen; decoded_transfers=${files.size}/${media.size}; upstream_unavailable=${unavailable.joinToString(",")}; no ZIP offered")
                     })
+                    assumeTrue("UNAVAILABLE: one or more Blue board media transfers were refused", false)
                     return@withTimeout
                 }
                 assertEquals("All listed Blue board pins must transfer before complete ZIP", media.size, files.size)
@@ -551,6 +558,7 @@ class LiveExternalSamplesTest {
             InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
                 putString("stream", "Mixed Pinterest board listing unavailable: reason=$code; no media ZIP offered")
             })
+            assumeTrue("UNAVAILABLE: full/short board enumeration was refused ($code)", false)
             return@runBlocking
         }
         assertTrue("Full Pinterest board listing is empty", full.isNotEmpty())
@@ -581,6 +589,7 @@ class LiveExternalSamplesTest {
                     InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
                         putString("stream", "Mixed Pinterest board video thumbnail unavailable: reason=$code; no media ZIP offered")
                     })
+                    assumeTrue("UNAVAILABLE: mixed-board video thumbnail transfer was refused ($code)", false)
                     return@withTimeout
                 }
                 val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -609,6 +618,7 @@ class LiveExternalSamplesTest {
                     InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
                         putString("stream", "Mixed Pinterest listing: expected=$expected enumerated=$seen; decoded_transfers=${files.size}/${full.size}; unavailable=${unavailable.joinToString(",")}; no ZIP offered")
                     })
+                    assumeTrue("UNAVAILABLE: one or more mixed-board media transfers were refused", false)
                     return@withTimeout
                 }
                 assertEquals("Every mixed-board item must transfer before a complete ZIP", full.size, files.size)
