@@ -312,7 +312,7 @@ def _cover_field_diagnostics(album):
                 if parsed.scheme != "https": status = "scheme"
                 elif parsed.username is not None or parsed.password is not None: status = "auth"
                 elif parsed.port is not None: status = "port"
-                elif parsed.hostname not in {"e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net"}: status = "host"
+                elif parsed.hostname not in {"e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net", "cdn-images.dzcdn.net"}: status = "host"
                 elif not parsed.path.startswith("/images/"): status = "path"
                 else: status = "valid"
             except (TypeError, ValueError):
@@ -327,7 +327,7 @@ def _safe_deezer_cover(value):
     try:
         parsed = urllib.parse.urlsplit(value)
         return (parsed.scheme == "https" and parsed.hostname in
-                {"e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net"} and parsed.username is None and
+                {"e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net", "cdn-images.dzcdn.net"} and parsed.username is None and
                 parsed.password is None and parsed.port is None and parsed.path.startswith("/images/"))
     except (TypeError, ValueError):
         return False
@@ -593,6 +593,7 @@ async def main(args):
         if custom_id != "123|_original_download":
             raise RuntimeError("Streamrip SoundCloud client smoke test failed")
         if not _safe_deezer_cover("https://e-cdns-images.dzcdn.net/images/cover/ok.jpg") or \
+                not _safe_deezer_cover("https://cdn-images.dzcdn.net/images/cover/ok.jpg") or \
                 _safe_deezer_cover("https://user@e-cdns-images.dzcdn.net/images/cover/bad.jpg") or \
                 _safe_deezer_cover("https://e-cdns-images.dzcdn.net:444/images/cover/bad.jpg") or \
                 _safe_deezer_cover("https://e-cdns-images.dzcdn.net/redirect/bad.jpg") or \
