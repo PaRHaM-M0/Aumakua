@@ -384,6 +384,7 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
         cursors = set()
         pages = 0
         duplicate_rows = 0
+        identifier_field_shapes = {}
         cursor = None
         while pages < 30:
             options = dict(base_options)
@@ -392,10 +393,26 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
             page, rows, bookmark = _resource_page(sample, name, options, contract)
             pages += 1
             if page.get('stopped'):
-                return {'stopped': page['stopped'], 'pages': pages, '_image_keys': image_keys}, ids
+                return {'stopped': page['stopped'], 'pages': pages, '_image_keys': image_keys,
+                        'identifier_field_shapes': identifier_field_shapes}, ids
             for row in rows or []:
                 if not isinstance(row, dict) or row.get('type') != 'pin':
                     continue
+                for field, value in row.items():
+                    if not isinstance(field, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,39}', field) or 'id' not in field.casefold():
+                        continue
+                    if isinstance(value, int):
+                        value_kind = 'integer'
+                    elif isinstance(value, str) and re.fullmatch(r'\d{1,32}', value):
+                        value_kind = 'numeric_string'
+                    elif isinstance(value, str):
+                        value_kind = 'opaque_string'
+                    elif value is None:
+                        value_kind = 'null'
+                    else:
+                        value_kind = 'non_scalar'
+                    kinds = identifier_field_shapes.setdefault(field, {})
+                    kinds[value_kind] = kinds.get(value_kind, 0) + 1
                 pin_id = str(row.get('id', ''))
                 if not pin_id:
                     continue
@@ -406,14 +423,17 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
                     duplicate_rows += 1
                 ids.add(pin_id)
             if not bookmark or bookmark == '-end-' or str(bookmark).startswith('Y2JOb25lO'):
-                return {'pages': pages, 'duplicates': duplicate_rows, '_image_keys': image_keys}, ids
+                return {'pages': pages, 'duplicates': duplicate_rows, '_image_keys': image_keys,
+                        'identifier_field_shapes': identifier_field_shapes}, ids
             if bookmark in cursors:
                 return {'stopped': 'cursor-repeated', 'pages': pages,
-                        'duplicates': duplicate_rows}, ids
+                        'duplicates': duplicate_rows,
+                        'identifier_field_shapes': identifier_field_shapes}, ids
             cursors.add(bookmark)
             cursor = bookmark
         return {'stopped': 'page-limit-hit', 'pages': pages,
-                'duplicates': duplicate_rows, '_image_keys': image_keys}, ids
+                'duplicates': duplicate_rows, '_image_keys': image_keys,
+                'identifier_field_shapes': identifier_field_shapes}, ids
 
     section_options = {'board_id': board_id}
     if app_contract:
@@ -929,6 +949,8 @@ def main():
                     'identity_crosscheck': widget_result.get('identity_crosscheck'),
                     'feed_pin_id_shape': widget_result.get('feed_pin_id_shape'),
                     'widget_pin_id_shape': widget_result.get('widget_pin_id_shape'),
+                    'feed_identifier_field_shapes': result.get('control-full-listing', {}).get(
+                        'app-current', {}).get('board_feed', {}).get('identifier_field_shapes'),
                     'board_pin_detail_control': widget_result.get('board_pin_detail_control'),
                     'unmatched_pin_detail_checks': widget_result.get('unmatched_pin_detail_checks'),
                 }, sort_keys=True), flush=True)
