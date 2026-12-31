@@ -5,15 +5,44 @@ import org.json.JSONObject
 
 /** Parsers shared by authenticated discovery and deterministic fixtures. No inferred users. */
 object InstagramDiscovery {
-    data class User(val id: String, val username: String, val name: String, val avatar: String?, val followers: Long? = null)
+    data class User(val id: String, val username: String, val name: String, val avatar: String?, val followers: Long? = null,
+                    val metadataSources: Map<String, String> = emptyMap())
     data class Reel(val user: User, val latestAt: Long)
 
     private fun user(json: JSONObject): User? {
-        val id = json.optString("pk").ifBlank { json.optString("id") }
+        val idField = if (json.optString("pk").isNotBlank()) "pk" else "id"
+        val id = json.optString(idField)
         val username = json.optString("username")
         if (id.isBlank() || !id.all(Char::isDigit) || LinkParser.looksLikeUsername(username) != username) return null
-        return User(id, username, json.optString("full_name").takeUnless { it == "null" }.orEmpty(), ProfileParser.avatarUrl(json), (json.opt("follower_count") as? Number)?.toLong()
-            ?: json.optJSONObject("edge_followed_by")?.optLong("count"))
+        val name = json.optString("full_name").takeUnless { it == "null" }.orEmpty()
+        val avatar = ProfileParser.avatarUrl(json)
+        val followers = (json.opt("follower_count") as? Number)?.toLong()
+            ?: json.optJSONObject("edge_followed_by")?.optLong("count")
+        val metadataSources = mapOf(
+            "id" to "instagram.search.user.$idField",
+            "username" to if (username.isNotBlank()) "instagram.search.user.username" else "unavailable:instagram.search.user.username-empty",
+            "name" to if (name.isNotBlank()) "instagram.search.user.full_name" else "unavailable:instagram.search.user.full_name-empty",
+            "avatar" to avatarSource(json, avatar),
+            "followers" to when {
+                json.opt("follower_count") is Number -> "instagram.search.user.follower_count"
+                json.optJSONObject("edge_followed_by")?.has("count") == true -> "instagram.search.user.edge_followed_by.count"
+                else -> "unavailable:instagram.search.user.followers-empty"
+            },
+        )
+        return User(id, username, name, avatar, followers, metadataSources)
+    }
+
+    private fun avatarSource(json: JSONObject, avatar: String?): String {
+        if (avatar == null) return "unavailable:instagram.search.user.avatar-empty"
+        val info = json.optJSONObject("hd_profile_pic_url_info")
+        if (info?.optString("url") == avatar) return "instagram.search.user.hd_profile_pic_url_info.url"
+        json.optJSONArray("hd_profile_pic_versions")?.let { versions ->
+            if ((0 until versions.length()).any { versions.optJSONObject(it)?.optString("url") == avatar })
+                return "instagram.search.user.hd_profile_pic_versions.url"
+        }
+        if (json.optString("profile_pic_url_hd") == avatar) return "instagram.search.user.profile_pic_url_hd"
+        if (json.optString("profile_pic_url") == avatar) return "instagram.search.user.profile_pic_url"
+        return "unavailable:instagram.search.user.avatar-source-unmatched"
     }
 
     fun search(root: JSONObject): List<User> = AccountSearch.rank(users(root))

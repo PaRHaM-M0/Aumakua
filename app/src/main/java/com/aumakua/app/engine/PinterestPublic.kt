@@ -214,16 +214,35 @@ object PinterestPublic {
         if (data.optBoolean("is_video") || data.optString("media_type") == "video" ||
             data.optJSONObject("videos") != null || hasStory || hasEmbed) return null
         val images = data.optJSONObject("images") ?: throw AppError.NotFound
-        val candidates = images.keys().asSequence().mapNotNull { key -> images.optJSONObject(key) }
-            .filter { validImage(it.optString("url")) }
-        val ordered = candidates.sortedByDescending { it.optLong("width").coerceIn(0, 100_000) * it.optLong("height").coerceIn(0, 100_000) }.toList()
+        val candidates = images.keys().asSequence().mapNotNull { key -> images.optJSONObject(key)?.let { key to it } }
+            .filter { (_, rendition) -> validImage(rendition.optString("url")) }
+        val ordered = candidates.sortedByDescending { (_, rendition) ->
+            rendition.optLong("width").coerceIn(0, 100_000) * rendition.optLong("height").coerceIn(0, 100_000)
+        }.toList()
         val image = ordered.firstOrNull() ?: throw AppError.NotFound
-        val preview = ordered.firstOrNull { !java.net.URI(it.getString("url")).path.startsWith("/originals/") } ?: image
-        return listOf(ExternalMedia(id = id, title = data.optString("title").ifBlank { "Pinterest $id" },
-            owner = owner(data),
-            thumbnail = preview.getString("url"), formats = emptyList(), hasAudio = false, isVideo = false,
-            directUrl = image.getString("url"), caption = data.optString("description").takeIf { it.isNotBlank() },
-            imageRenditions = ordered.map { ExternalImage(it.getString("url"), it.optInt("width"), it.optInt("height")) }.distinctBy { it.url }))
+        val preview = ordered.filter { (_, rendition) ->
+            !java.net.URI(rendition.getString("url")).path.startsWith("/originals/")
+        }.minByOrNull { (_, rendition) ->
+            rendition.optLong("width").coerceIn(0, 100_000) * rendition.optLong("height").coerceIn(0, 100_000)
+        } ?: image
+        val explicitTitle = data.optString("title").takeIf { it.isNotBlank() && it != "null" }
+        val (pinOwner, ownerSource) = ownerWithSource(data)
+        val description = data.optString("description").takeIf { it.isNotBlank() && it != "null" }
+        val sources = mapOf(
+            "title" to if (explicitTitle != null) "pinterest.pin.title" else "unavailable:pinterest.pin.title-empty",
+            "owner" to ownerSource,
+            "caption" to if (description != null) "pinterest.pin.description" else "unavailable:pinterest.pin.description-empty",
+            "cover" to "pinterest.pin.images.${safeRenditionKey(image.first)}.url",
+            "thumbnail" to "pinterest.pin.images.${safeRenditionKey(preview.first)}.url",
+            "imageRenditions" to "pinterest.pin.images",
+        )
+        return listOf(ExternalMedia(id = id, title = explicitTitle ?: "Pinterest $id",
+            owner = pinOwner,
+            thumbnail = preview.second.getString("url"), formats = emptyList(), hasAudio = false, isVideo = false,
+            directUrl = image.second.getString("url"), caption = description,
+            imageRenditions = ordered.map { (_, rendition) ->
+                ExternalImage(rendition.getString("url"), rendition.optInt("width"), rendition.optInt("height"))
+            }.distinctBy { it.url }, metadataSources = sources))
     }
 
     /** Use the actual feed payload: opaque IDs cannot be resolved through PinResource. */
@@ -309,9 +328,20 @@ object PinterestPublic {
             .firstOrNull { validImage(it) }
     }
 
-    private fun owner(data: JSONObject): String = listOf("closeup_attribution", "native_creator", "pinner", "origin_pinner")
-        .asSequence().mapNotNull { data.optJSONObject(it)?.optString("username") }
-        .firstOrNull { it.isNotBlank() && it != "null" && !it.all(Char::isDigit) }.orEmpty()
+    private fun owner(data: JSONObject): String = ownerWithSource(data).first
+
+    private fun ownerWithSource(data: JSONObject): Pair<String, String> {
+        val fields = listOf("closeup_attribution", "native_creator", "pinner", "origin_pinner")
+        for (field in fields) {
+            val username = data.optJSONObject(field)?.optString("username")
+                ?.takeIf { it.isNotBlank() && it != "null" && !it.all(Char::isDigit) }
+            if (username != null) return username to "pinterest.pin.$field.username"
+        }
+        return "" to "unavailable:pinterest.pin.owner-empty"
+    }
+
+    private fun safeRenditionKey(value: String): String =
+        value.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,32}")) } ?: "rendition"
 
     internal fun servedVideo(item: ExternalMedia, edge: Int?): String? = item.directVariants
         .filter { (edge == null || minOf(it.width, it.height) == edge) && validImage(it.url) }

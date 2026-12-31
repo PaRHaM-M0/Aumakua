@@ -19,6 +19,12 @@ class ExternalFeedbackTest {
         assertFalse(item.isVideo)
         assertEquals("https://i.pinimg.com/736x/a.jpg?sig=x", item.directUrl)
         assertEquals("Caption", item.caption)
+        assertEquals("pinterest.pin.title", item.metadataSources["title"])
+        assertEquals("unavailable:pinterest.pin.owner-empty", item.metadataSources["owner"])
+        assertEquals("pinterest.pin.description", item.metadataSources["caption"])
+        assertEquals("pinterest.pin.images.large.url", item.metadataSources["cover"])
+        assertEquals("pinterest.pin.images.small.url", item.metadataSources["thumbnail"])
+        assertFalse(item.metadataSources.values.any { it.contains("sig=x") || it.startsWith("https:") })
         assertNull(PinterestPublic.parseImages(data.put("videos", JSONObject()), "123"))
     }
     @Test fun `readable names retain Unicode and real container and exclude path controls`() {

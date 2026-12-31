@@ -22,7 +22,9 @@ data class ExternalMedia(val id: String, val title: String, val owner: String, v
                          val collectionSection: String? = null, val durationMs: Long? = null,
                          val collectionSectionCount: Int? = null, val collectionSectionPages: Int? = null,
                          val collectionSectionCursors: Int? = null, val collectionFeedPages: Int? = null,
-                         val collectionFeedCursors: Int? = null) {
+                         val collectionFeedCursors: Int? = null,
+                         /** Field-level provider paths for catalog metadata; never stores signed URLs. */
+                         val metadataSources: Map<String, String> = emptyMap()) {
     fun resolutions(minimum: Int): List<Int> = formats.map { it.edge }.filter { it >= minimum }.distinct().sorted()
 }
 

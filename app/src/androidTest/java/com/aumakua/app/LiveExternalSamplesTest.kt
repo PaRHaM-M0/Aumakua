@@ -415,7 +415,8 @@ class LiveExternalSamplesTest {
         } finally { directory.deleteRecursively() }
     }
     @Test fun phoneReportedImageStoryBoardDownloadsEveryImage() = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true")
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveExternal") == "true" ||
+            InstrumentationRegistry.getArguments().getString("livePinterestTransfer") == "true")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val link = ServiceLinks.parse("https://pin.it/7pL57llg8")!!
         val media = ExternalEngine.metadata(context, link)
@@ -428,14 +429,34 @@ class LiveExternalSamplesTest {
                 media.mapNotNull { it.sourceUrl }.distinct().size.toLong() >= expected)
         }
         assertTrue(media.all { !it.isVideo && !it.rssPhoto })
+        val sourceFields = setOf("title", "owner", "caption", "cover", "thumbnail", "imageRenditions")
+        assertTrue("Pinterest image metadata must preserve field-level provenance",
+            media.all { it.metadataSources.keys.containsAll(sourceFields) &&
+                it.metadataSources.values.none { source -> "://" in source || '?' in source } })
         val directory = File(context.cacheDir, "live-phone-story-board").apply { deleteRecursively(); mkdirs() }
+        var decodedCount = 0
+        var totalBytes = 0L
+        val decodedSizes = mutableListOf<String>()
         try {
             for ((index, item) in media.withIndex()) {
                 val file = ExternalEngine.download(context, link, item, null, File(directory, "$index").apply { mkdirs() }) { }
+                assertTrue("Pinterest image payload must be non-empty", file.isFile && file.length() > 0)
+                totalBytes += file.length()
                 val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeFile(file.path, bounds)
                 assertTrue("Story pin $index must decode as an image", bounds.outWidth > 0 && bounds.outHeight > 0)
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+                val pixels = android.graphics.BitmapFactory.decodeFile(file.path,
+                    android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                    ?: error("Pinterest image pixels failed to decode: index=$index")
+                try {
+                    assertTrue("Decoded image dimensions must be non-empty", pixels.width > 0 && pixels.height > 0)
+                    decodedSizes += "${pixels.width}x${pixels.height}"
+                    decodedCount++
+                } finally { pixels.recycle() }
             }
+            StageTwoEvidence.report("Pinterest photo metadata and image transfer: listed=${media.size}; expected=${media.firstOrNull()?.collectionExpected ?: -1}; provenance_fields=title,owner,caption,cover,thumbnail,imageRenditions; payloads=$decodedCount/${media.size}; bytes=$totalBytes; decoded_dimensions=${decodedSizes.distinct().size}; source_urls_redacted=true")
         } finally { directory.deleteRecursively() }
     }
 

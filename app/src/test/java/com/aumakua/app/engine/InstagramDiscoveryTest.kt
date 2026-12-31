@@ -21,9 +21,16 @@ class InstagramDiscoveryTest {
     }
     @Test(expected = AppError.PublicAccessBlocked::class)
     fun `malformed tray is not successful empty state`() { InstagramDiscovery.tray(JSONObject("""{"status":"ok"}""")) }
-    @Test fun `current web search connection is parsed without treating a valid response as unexpected`() {
-        val root = JSONObject("""{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"nasa"}}]}}}""")
-        assertEquals("nasa", InstagramDiscovery.search(root).single().username)
+    @Test fun `current web search connection preserves source paths for profile metadata and avatar`() {
+        val root = JSONObject("""{"data":{"xdt_api__v1__fbsearch__topsearch_connection":{"users":[{"user":{"pk":"123","username":"nasa","full_name":"NASA","profile_pic_url_hd":"https://cdn.example.test/nasa.jpg","edge_followed_by":{"count":42}}}]}}}""")
+        val user = InstagramDiscovery.search(root).single()
+        assertEquals("nasa", user.username)
+        assertEquals("instagram.search.user.pk", user.metadataSources["id"])
+        assertEquals("instagram.search.user.username", user.metadataSources["username"])
+        assertEquals("instagram.search.user.full_name", user.metadataSources["name"])
+        assertEquals("instagram.search.user.profile_pic_url_hd", user.metadataSources["avatar"])
+        assertEquals("instagram.search.user.edge_followed_by.count", user.metadataSources["followers"])
+        assertFalse(user.metadataSources.values.any { it.contains("cdn.example") })
     }
 
 }

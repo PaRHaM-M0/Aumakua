@@ -108,7 +108,11 @@ object PinterestRss {
             ExternalMedia("$id:rss:$index", "${feed.title} · ${index + 1}", parts[0], entry.image,
                 emptyList(), false, isVideo = false, directUrl = entry.image, sourceUrl = entry.pin,
                 collectionName = feed.title + "_RSS", collectionOwner = parts[0], collectionId = "rss:${parts.joinToString("/")}",
-                rssPhoto = true, rssListed = feed.listed, rssMissing = feed.missing)
+                rssPhoto = true, rssListed = feed.listed, rssMissing = feed.missing,
+                metadataSources = mapOf("title" to "pinterest.rss.channel.title+item-index",
+                    "owner" to "pinterest.rss.board-path", "cover" to "pinterest.rss.item.description.img-src",
+                    "thumbnail" to "pinterest.rss.item.description.img-src",
+                    "caption" to "unavailable:pinterest.rss.caption-not-exposed"))
         }
     }
 }
