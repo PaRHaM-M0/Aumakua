@@ -868,15 +868,21 @@ def main():
             if control_feed_image_keys and widget_image_keys:
                 widget['image_crosscheck'] = image_key_crosscheck(control_feed_image_keys, widget_image_keys)
                 widget['unmatched_pin_summaries'] = unmatched_metadata
+                if control_feed_ids:
+                    widget['board_pin_detail_control'] = pin_detail_probe(
+                        primary, control_feed_ids[0], str(control_board_id or ''))
                 detail_checks = []
-                for pin_id in unmatched_pin_ids[:5]:
-                    check = pin_detail_probe(primary, pin_id, str(control_board_id or ''))
-                    detail_checks.append(check)
-                    if check.get('stopped') == 'rate-limited-no-retry':
-                        break
+                control_check = widget.get('board_pin_detail_control', {})
+                if control_check.get('stopped') != 'rate-limited-no-retry':
+                    for pin_id in unmatched_pin_ids[:5]:
+                        check = pin_detail_probe(primary, pin_id, str(control_board_id or ''))
+                        detail_checks.append(check)
+                        if check.get('stopped') == 'rate-limited-no-retry':
+                            break
                 widget['unmatched_pin_detail_checks'] = detail_checks
             result['public-widget'] = widget
             detail_checks = result['public-widget'].get('unmatched_pin_detail_checks', [])
+            detail_checks.append(result['public-widget'].get('board_pin_detail_control', {}))
             if any(check.get('stopped') == 'rate-limited-no-retry' for check in detail_checks):
                 result.update(result='stopped', stopped_at='rate-limited-no-retry')
                 print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
@@ -892,6 +898,14 @@ def main():
                 print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
                 return
             result['result'] = 'request-contracts-compared'
+            widget_result = result.get('public-widget', {})
+            if widget_result.get('unmatched_pin_detail_checks') is not None:
+                print('::notice title=Pinterest widget-only pin checks::' + json.dumps({
+                    'sample': result.get('sample'),
+                    'image_crosscheck': widget_result.get('image_crosscheck'),
+                    'board_pin_detail_control': widget_result.get('board_pin_detail_control'),
+                    'unmatched_pin_detail_checks': widget_result.get('unmatched_pin_detail_checks'),
+                }, sort_keys=True), flush=True)
         except ValueError as exc:
             code = str(exc) if str(exc) in {'redirect-host-rejected'} else 'value-error'
             result.update(result='probe-error', error_type=type(exc).__name__, error_code=code)
