@@ -254,8 +254,14 @@ def _resource_page(sample, name, options, contract):
     board_path = '/' + sample['username'] + '/' + sample['slug'] + '/'
     app_contract = contract == 'app-current'
     pinterest_contract = contract == 'pinterest-dl-options'
-    if app_contract:
+    if app_contract and name == 'Board':
         source_url = board_path
+    elif app_contract and name == 'BoardFeed' and options.get('board_url') == board_path:
+        source_url = board_path
+    elif app_contract and name == 'BoardSectionPins':
+        source_url = f"/board/section/{options.get('section_id', '')}/"
+    elif app_contract:
+        source_url = '/'
     elif pinterest_contract and name == 'BoardFeed':
         source_url = board_path
     elif pinterest_contract and name == 'BoardSectionPins':
@@ -276,8 +282,9 @@ def _resource_page(sample, name, options, contract):
         'Referer': 'https://www.pinterest.com' + (source_url or '/'),
         'X-Requested-With': 'XMLHttpRequest',
         'X-Pinterest-AppState': 'active',
-        'X-Pinterest-PWS-Handler': ('www/[username]/[slug].js' if app_contract else
-                                    'www/pin/[id].js' if pinterest_contract else 'www/[username].js'),
+        'X-Pinterest-PWS-Handler': ('www/[username]/[slug].js' if app_contract and name == 'Board' else
+                                    'www/pin/[id].js' if app_contract or pinterest_contract else
+                                    'www/[username].js'),
         'X-App-Version': sample['app_version'] or 'a89153f' if app_contract else 'a89153f',
         'X-CSRFToken': csrf_token(),
     }
@@ -307,16 +314,21 @@ def _resource_page(sample, name, options, contract):
             return report, None, None
         resource_options = ((root.get('resource') or {}).get('options') or {})
         bookmarks = resource_options.get('bookmarks') or envelope.get('bookmarks') or []
-        bookmark = bookmarks[0] if isinstance(bookmarks, list) and bookmarks else bookmarks
-        if not bookmark:
-            bookmark = envelope.get('bookmark')
+        if isinstance(bookmarks, str):
+            bookmarks = [bookmarks]
+        if not isinstance(bookmarks, list):
+            bookmarks = []
+        single_bookmark = envelope.get('bookmark')
+        if isinstance(single_bookmark, str):
+            bookmarks.append(single_bookmark)
+        bookmarks = list(dict.fromkeys(value for value in bookmarks if isinstance(value, str)))
         pins = [row for row in rows if isinstance(row, dict) and row.get('type') == 'pin']
         pin_ids = [str(row.get('id')) for row in pins if row.get('id') is not None]
         report.update(result='page-returned', rows=len(rows), pin_rows=len(pins),
                       unique_pin_ids=len(set(pin_ids)), duplicate_pin_ids=len(pin_ids) - len(set(pin_ids)),
-                      next_cursor=bool(bookmark and bookmark != '-end-' and
-                                       not str(bookmark).startswith('Y2JOb25lO')))
-        return report, rows, bookmark
+                      next_cursor=bool(bookmarks and not any(value == '-end-' or
+                                       value.startswith('Y2JOb25lO') for value in bookmarks)))
+        return report, rows, bookmarks
     except (ValueError, TypeError, AttributeError):
         report['stopped'] = 'invalid-resource-response'
         return report, None, None
@@ -332,9 +344,10 @@ def pagination_contract_probe(sample, board_id):
         board_options = {'board_id': board_id, 'field_set_key': 'react_grid_pin', 'prepend': False}
         sections_options = {'board_id': board_id}
         if app_contract:
-            board_options['board_url'] = board_url
-            sections_options.update(page_size=100, board_url=board_url,
-                                    isPrefetch=False, redux_normalize_feed=True)
+            board_options.update(board_url=board_url, page_size=50, bookmarks=[],
+                                 currentFilter=-1, filter_section_pins=True, sort='default',
+                                 layout='default', redux_normalize_feed=True)
+            sections_options.update(page_size=50, bookmarks=[], redux_normalize_feed=True)
         elif pinterest_contract:
             board_options.update(board_url=board_url, page_size=50, bookmarks=None,
                                  currentFilter=-1, filter_section_pins=True, sort='default',
@@ -358,8 +371,7 @@ def pagination_contract_probe(sample, board_id):
         if section_id:
             section_options = {'section_id': section_id}
             if app_contract:
-                section_options.update(board_id=board_id, board_url=board_url,
-                                       field_set_key='react_grid_pin', currentFilter=-1,
+                section_options.update(field_set_key='react_grid_pin',
                                        redux_normalize_feed=True)
             elif pinterest_contract:
                 section_options.update(page_size=50, bookmarks=None,
@@ -387,9 +399,12 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
         duplicate_rows = 0
         identifier_field_shapes = {}
         cursor = None
+        bookmark_window = []
         while pages < 30:
             options = dict(base_options)
-            if cursor is not None:
+            if app_contract:
+                options['bookmarks'] = list(bookmark_window)
+            elif cursor is not None:
                 options['bookmarks'] = [cursor]
             page, rows, bookmark = _resource_page(sample, name, options, contract)
             pages += 1
@@ -427,17 +442,23 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
                 if pin_id in ids:
                     duplicate_rows += 1
                 ids.add(pin_id)
-            if not bookmark or bookmark == '-end-' or str(bookmark).startswith('Y2JOb25lO'):
+            returned = bookmark if isinstance(bookmark, list) else [bookmark] if bookmark else []
+            if not returned or any(value == '-end-' or str(value).startswith('Y2JOb25lO')
+                                   for value in returned):
                 return {'pages': pages, 'duplicates': duplicate_rows, '_image_keys': image_keys,
                         'identifier_field_shapes': identifier_field_shapes,
                         '_story_pin_data_ids': sorted(story_pin_data_ids)}, ids
-            if bookmark in cursors:
+            fresh = [value for value in returned if value not in cursors]
+            if not fresh:
                 return {'stopped': 'cursor-repeated', 'pages': pages,
                         'duplicates': duplicate_rows,
                         'identifier_field_shapes': identifier_field_shapes,
                         '_story_pin_data_ids': sorted(story_pin_data_ids)}, ids
-            cursors.add(bookmark)
-            cursor = bookmark
+            cursors.update(fresh)
+            if app_contract:
+                bookmark_window = (bookmark_window + fresh)[-3:]
+            else:
+                cursor = fresh[-1]
         return {'stopped': 'page-limit-hit', 'pages': pages,
                 'duplicates': duplicate_rows, '_image_keys': image_keys,
                         'identifier_field_shapes': identifier_field_shapes,
@@ -445,16 +466,18 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
 
     section_options = {'board_id': board_id}
     if app_contract:
-        section_options.update(page_size=100, board_url=board_path,
-                               isPrefetch=False, redux_normalize_feed=True)
+        section_options.update(page_size=50, bookmarks=[], redux_normalize_feed=True)
     sections = []
     section_cursors = set()
     section_pages = 0
     section_cursor = None
+    section_bookmark_window = []
     section_stop = None
     while section_pages < 30:
         options = dict(section_options)
-        if section_cursor is not None:
+        if app_contract:
+            options['bookmarks'] = list(section_bookmark_window)
+        elif section_cursor is not None:
             options['bookmarks'] = [section_cursor]
         page, rows, bookmark = _resource_page(sample, 'BoardSections', options, contract)
         section_pages += 1
@@ -467,19 +490,27 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
                 if all(existing['id'] != section_id for existing in sections):
                     sections.append({'id': section_id, 'pin_count': row.get('pin_count')
                                      if isinstance(row.get('pin_count'), int) else None})
-        if not bookmark or bookmark == '-end-' or str(bookmark).startswith('Y2JOb25lO'):
+        returned = bookmark if isinstance(bookmark, list) else [bookmark] if bookmark else []
+        if not returned or any(value == '-end-' or str(value).startswith('Y2JOb25lO')
+                               for value in returned):
             break
-        if bookmark in section_cursors:
+        fresh = [value for value in returned if value not in section_cursors]
+        if not fresh:
             section_stop = 'cursor-repeated'
             break
-        section_cursors.add(bookmark)
-        section_cursor = bookmark
+        section_cursors.update(fresh)
+        if app_contract:
+            section_bookmark_window = (section_bookmark_window + fresh)[-3:]
+        else:
+            section_cursor = fresh[-1]
     else:
         section_stop = 'page-limit-hit'
 
     base_feed = {'board_id': board_id, 'field_set_key': 'react_grid_pin', 'prepend': False}
     if app_contract:
-        base_feed['board_url'] = board_path
+        base_feed.update(board_url=board_path, page_size=50, bookmarks=[],
+                         currentFilter=-1, filter_section_pins=True, sort='default',
+                         layout='default', redux_normalize_feed=True)
     elif pinterest_contract:
         base_feed.update(board_url=board_path, page_size=50, bookmarks=None,
                          currentFilter=-1, filter_section_pins=True, sort='default',
@@ -494,9 +525,8 @@ def full_listing_probe(sample, board_id, expected_pins, expected_sections, contr
     for section in sections:
         section_feed = {'section_id': section['id']}
         if app_contract:
-            section_feed.update(board_id=board_id, board_url=board_path,
-                                field_set_key='react_grid_pin', currentFilter=-1,
-                                redux_normalize_feed=True)
+            section_feed.update(page_size=50, bookmarks=[],
+                                field_set_key='react_grid_pin', redux_normalize_feed=True)
         elif pinterest_contract:
             section_feed.update(page_size=50, bookmarks=None,
                                 field_set_key='react_grid_pin', redux_normalize_feed=True)

@@ -1,4 +1,6 @@
+import json
 import unittest
+import urllib.parse
 from unittest.mock import patch
 
 import pinterest_resource_probe as probe
@@ -52,6 +54,42 @@ class PinterestResourceProbeTest(unittest.TestCase):
         self.assertEqual(1, result['feed_only_image_occurrences'])
         self.assertEqual(1, result['widget_only_image_occurrences'])
         self.assertFalse(result['same_image_multiset'])
+
+    def test_current_app_resource_request_uses_production_path_and_handler_shape(self):
+        class Response:
+            code = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self, _limit):
+                return (b'{"resource_response":{"data":[],"bookmarks":[]},'
+                        b'"resource":{"options":{"bookmarks":[]}}}')
+
+        sample = {'username': 'u', 'slug': 'b', 'app_version': 'abc'}
+        board_path = '/u/b/'
+        board_options = {
+            'board_id': '99', 'field_set_key': 'react_grid_pin', 'prepend': False,
+            'board_url': board_path, 'page_size': 50, 'bookmarks': [],
+            'currentFilter': -1, 'filter_section_pins': True, 'sort': 'default',
+            'layout': 'default', 'redux_normalize_feed': True,
+        }
+        with patch.object(probe, 'request', return_value=Response()) as request:
+            report, rows, bookmarks = probe._resource_page(
+                sample, 'BoardFeed', board_options, 'app-current')
+        url, headers = request.call_args.args
+        parsed = urllib.parse.urlsplit(url)
+        query = urllib.parse.parse_qs(parsed.query)
+        self.assertEqual('/resource/BoardFeedResource/get/', parsed.path)
+        self.assertEqual(board_path, query['source_url'][0])
+        self.assertEqual(board_options, json.loads(query['data'][0])['options'])
+        self.assertEqual('www/pin/[id].js', headers['X-Pinterest-PWS-Handler'])
+        self.assertEqual('page-returned', report['result'])
+        self.assertEqual([], rows)
+        self.assertEqual([], bookmarks)
 
     def test_pin_detail_probe_returns_membership_signals_without_pin_id(self):
         class Response:
