@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 import pinterest_resource_probe as probe
 
@@ -43,6 +44,38 @@ class PinterestResourceProbeTest(unittest.TestCase):
         self.assertEqual(1, result['feed_only_image_occurrences'])
         self.assertEqual(1, result['widget_only_image_occurrences'])
         self.assertFalse(result['same_image_multiset'])
+
+    def test_pin_detail_probe_returns_membership_signals_without_pin_id(self):
+        class Response:
+            code = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self, _limit):
+                return (b'{"resource_response":{"data":{"id":"123","type":"pin",'
+                        b'"board":{"id":"99","url":"https://www.pinterest.com/u/b/"},'
+                        b'"images":{"orig":{}},"is_video":false}}}')
+
+        sample = {'path': '/u/b/', 'app_version': 'abc'}
+        with patch.object(probe, 'request', return_value=Response()) as request:
+            result = probe.pin_detail_probe(sample, '123', '99')
+        self.assertEqual('pin-detail-returned', result['result'])
+        self.assertTrue(result['id_matches_request'])
+        self.assertTrue(result['board_id_match'])
+        self.assertTrue(result['board_path_match'])
+        self.assertEqual(1, result['image_renditions'])
+        self.assertNotIn('id', result)
+        self.assertIn('/resource/PinResource/get/', request.call_args.args[0])
+
+    def test_pin_detail_probe_rejects_non_numeric_ids_before_request(self):
+        with patch.object(probe, 'request') as request:
+            result = probe.pin_detail_probe({'path': '/u/b/'}, 'not-an-id', '99')
+        self.assertEqual({'result': 'invalid-pin-id'}, result)
+        request.assert_not_called()
 
     def test_unmatched_widget_summary_only_exposes_safe_booleans_and_counts(self):
         pins = [

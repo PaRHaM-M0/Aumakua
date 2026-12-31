@@ -550,15 +550,24 @@ def image_key_crosscheck(feed_keys, widget_keys):
     }
 
 
-def unmatched_widget_metadata(feed_keys, pins, expected_board_id, expected_path):
+def unmatched_widget_rows(feed_keys, pins):
     from collections import Counter
     available = Counter(feed_keys)
     unmatched = []
     for pin in pins:
         key = image_key(pin)
-        if key is not None and available[key] > 0:
-            available[key] -= 1
+        if key is None:
             continue
+        if available[key] > 0:
+            available[key] -= 1
+        else:
+            unmatched.append(pin)
+    return unmatched
+
+
+def unmatched_widget_metadata(feed_keys, pins, expected_board_id, expected_path):
+    unmatched = []
+    for pin in unmatched_widget_rows(feed_keys, pins):
         board = pin.get('board') if isinstance(pin.get('board'), dict) else {}
         board_id = str(board.get('id') or '')
         board_path = urllib.parse.urlsplit(str(board.get('url') or '')).path.rstrip('/')
@@ -628,7 +637,63 @@ def widget_probe(sample, feed_image_keys=None):
     if feed_image_keys:
         result['_unmatched_metadata'] = unmatched_widget_metadata(
             feed_image_keys, pins, str(board.get('id') or ''), sample['path'])
+        result['_unmatched_pin_ids'] = [str(pin.get('id')) for pin in
+            unmatched_widget_rows(feed_image_keys, pins)
+            if isinstance(pin, dict) and re.fullmatch(r'\d+', str(pin.get('id', '')))]
     return result
+
+
+def pin_detail_probe(sample, pin_id, expected_board_id):
+    """Check public PinResource metadata for one transient widget-only pin ID."""
+    if not re.fullmatch(r'\d{1,32}', str(pin_id)):
+        return {'result': 'invalid-pin-id'}
+    query = urllib.parse.urlencode({
+        'source_url': '',
+        'data': json.dumps({'options': {'id': str(pin_id), 'field_set_key': 'detailed'},
+                            'context': {}}, separators=(',', ':')),
+    })
+    endpoint = f"https://www.pinterest.com/resource/PinResource/get/?{query}"
+    headers = {
+        'Referer': 'https://www.pinterest.com' + sample['path'],
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-Pinterest-AppState': 'active',
+        'X-Pinterest-PWS-Handler': 'www/pin/[id].js',
+        'X-App-Version': sample['app_version'] or 'a89153f',
+        'X-CSRFToken': csrf_token(),
+    }
+    with request(endpoint, headers) as response:
+        status = response.code
+        if status == 429:
+            return {'http': status, 'stopped': 'rate-limited-no-retry'}
+        if status >= 400:
+            return {'http': status, 'stopped': 'http-refusal'}
+        raw = response.read(1_000_001)
+        if len(raw) > 1_000_000:
+            return {'http': status, 'stopped': 'response-size-limit'}
+    try:
+        root = json.loads(raw)
+        envelope = root.get('resource_response') or {}
+        pin = envelope.get('data')
+        if envelope.get('error') or not isinstance(pin, dict):
+            return {'http': status, 'result': 'pin-detail-unavailable'}
+        board = pin.get('board') if isinstance(pin.get('board'), dict) else {}
+        board_id = str(board.get('id') or pin.get('board_id') or '')
+        board_url = urllib.parse.urlsplit(str(board.get('url') or '')).path.rstrip('/')
+        images = pin.get('images') if isinstance(pin.get('images'), dict) else {}
+        pin_type = str(pin.get('type') or 'missing')
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,32}', pin_type):
+            pin_type = 'other'
+        returned_id = str(pin.get('id') or '')
+        return {
+            'http': status, 'result': 'pin-detail-returned',
+            'id_matches_request': returned_id == str(pin_id) if returned_id else None,
+            'board_id_match': board_id == expected_board_id if board_id else None,
+            'board_path_match': board_url.casefold() == sample['path'].rstrip('/').casefold() if board_url else None,
+            'type': pin_type, 'image_renditions': len(images),
+            'is_video': bool(pin.get('is_video')),
+        }
+    except (ValueError, TypeError, AttributeError):
+        return {'result': 'invalid-pin-detail-response'}
 
 
 def boards_resource(username, wanted_slug, app_version):
@@ -797,12 +862,25 @@ def main():
             widget_ids = widget.pop('_pin_ids', [])
             widget_image_keys = widget.pop('_image_keys', [])
             unmatched_metadata = widget.pop('_unmatched_metadata', [])
+            unmatched_pin_ids = widget.pop('_unmatched_pin_ids', [])
             if control_feed_ids and widget_ids:
                 widget['identity_crosscheck'] = identity_crosscheck(control_feed_ids, widget_ids)
             if control_feed_image_keys and widget_image_keys:
                 widget['image_crosscheck'] = image_key_crosscheck(control_feed_image_keys, widget_image_keys)
                 widget['unmatched_pin_summaries'] = unmatched_metadata
+                detail_checks = []
+                for pin_id in unmatched_pin_ids[:5]:
+                    check = pin_detail_probe(primary, pin_id, str(control_board_id or ''))
+                    detail_checks.append(check)
+                    if check.get('stopped') == 'rate-limited-no-retry':
+                        break
+                widget['unmatched_pin_detail_checks'] = detail_checks
             result['public-widget'] = widget
+            detail_checks = result['public-widget'].get('unmatched_pin_detail_checks', [])
+            if any(check.get('stopped') == 'rate-limited-no-retry' for check in detail_checks):
+                result.update(result='stopped', stopped_at='rate-limited-no-retry')
+                print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
+                return
             if result['public-widget'].get('stopped') == 'rate-limited-no-retry':
                 result.update(result='stopped', stopped_at='rate-limited-no-retry')
                 print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
