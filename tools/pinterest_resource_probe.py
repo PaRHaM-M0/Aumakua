@@ -979,6 +979,73 @@ def boards_resource(username, wanted_slug, app_version):
     return report
 
 
+def safe_listing_summary(listings):
+    summary = {}
+    for contract, listing in listings.items():
+        board = listing.get('board_feed', {})
+        sections = listing.get('section_feeds', [])
+        summary[contract] = {
+            'expected_pins': listing.get('expected_pins'),
+            'expected_sections': listing.get('expected_sections'),
+            'advertised_section_pin_total': listing.get('advertised_section_pin_total'),
+            'advertised_board_plus_sections': listing.get('advertised_board_plus_sections'),
+            'sections_seen': listing.get('sections_seen'),
+            'sections_pages': listing.get('sections_pages'),
+            'section_stopped': listing.get('section_stopped'),
+            'section_count_matches': listing.get('section_count_matches'),
+            'board_feed_unique_ids': listing.get('board_feed_unique_ids'),
+            'board_feed_pages': board.get('pages'),
+            'board_feed_stopped': board.get('stopped'),
+            'board_feed_duplicates': board.get('duplicates'),
+            'advertised_feeds_each_match': listing.get('advertised_feeds_each_match'),
+            'union_unique_ids': listing.get('union_unique_ids'),
+            'board_count_matches_union': listing.get('board_count_matches_union'),
+            'union_matches_advertised_feed_total': listing.get('union_matches_advertised_feed_total'),
+            'section_feeds': [{
+                'expected': section.get('expected'), 'seen': section.get('seen'),
+                'matches': section.get('matches'), 'pages': section.get('pages'),
+                'stopped': section.get('stopped'), 'duplicates': section.get('duplicates'),
+            } for section in sections if isinstance(section, dict)],
+        }
+    return summary
+
+
+def safe_pagination_summary(pagination):
+    summary = {}
+    for contract, resources in pagination.items():
+        summary[contract] = {
+            name: {key: value for key, value in report.items() if key in
+                   ('http', 'result', 'stopped', 'resource_http', 'rows', 'pin_rows',
+                    'unique_pin_ids', 'duplicate_pin_ids', 'next_cursor', 'section_pin_counts')}
+            for name, report in resources.items() if isinstance(report, dict)
+        }
+    return summary
+
+
+def safe_public_diagnostic_summary(result):
+    widget = result.get('public-widget', {})
+    return {
+        'sample': result.get('sample'),
+        'result': result.get('result'),
+        'pin_it_resolution': result.get('pin-it-resolution'),
+        'board_resource': [{
+            'resolution': row.get('resolution'), 'path': row.get('path'),
+            'requests': [{key: request.get(key) for key in
+                          ('contract', 'http', 'result', 'stopped', 'pin_count', 'section_count',
+                           'board_id_present', 'board_path_matches') if key in request}
+                         for request in row.get('requests', [])],
+        } for row in result.get('board_resource', [])],
+        'pagination_contracts': safe_pagination_summary(result.get('pagination-contracts', {})),
+        'full_listing': safe_listing_summary(result.get('control-full-listing', {})),
+        'public_widget': {key: widget.get(key) for key in
+                          ('http', 'stopped', 'result', 'board_id_present', 'board_path_matches',
+                           'pin_count', 'section_count', 'pins_returned', 'numeric_pin_ids',
+                           'unique_pin_ids', 'duplicate_pin_rows', 'identity_crosscheck',
+                           'image_crosscheck', 'story_pin_data_id_crosscheck') if key in widget},
+        'owner_board_listing': result.get('owner_board_listing'),
+    }
+
+
 def main():
     for label, url, short_code in SAMPLES:
         result = {'sample': label, 'authenticated': False}
@@ -1161,6 +1228,10 @@ def main():
             result.update(result='probe-error', error_type=type(exc).__name__, error_code=code)
         except Exception as exc:
             result.update(result='probe-error', error_type=type(exc).__name__)
+        if label == 'user-public-five-section':
+            compact = safe_public_diagnostic_summary(result)
+            print('::notice title=User board diagnostic summary::' +
+                  json.dumps(compact, sort_keys=True), flush=True)
         print('::notice title=Pinterest BoardResource contract::' + json.dumps(result, sort_keys=True), flush=True)
 
 
