@@ -61,7 +61,7 @@ def convert(text):
         'Mixed Pinterest board listing:', 'Mixed Pinterest board video thumbnail unavailable:',
         'SoundCloud transfer validated:',
         'DEEZER metadata observed:', 'DEEZER metadata:', 'SOUNDCLOUD metadata observed:', 'SOUNDCLOUD metadata:',
-        'DEEZER artwork:', 'SOUNDCLOUD artwork:',
+        'DEEZER artwork:', 'SOUNDCLOUD artwork:', 'YouTube Music artwork:',
         'Spotify metadata:', 'YouTube Music metadata:',
         'Instagram guest search:', 'Instagram guest search unavailable:',
         'Instagram guest posts/covers:', 'Instagram guest posts/covers unavailable:',

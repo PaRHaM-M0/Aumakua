@@ -232,9 +232,35 @@ class MusicSearchLiveTest {
         assertTrue("YouTube Music title missing", track.title.isNotBlank())
         assertTrue("YouTube Music channel/creator missing", track.artist.isNotBlank())
         assertEquals("https://music.youtube.com/watch?v=dQw4w9WgXcQ", track.url)
-        if (track.cover != null) assertTrue("Untrusted YouTube thumbnail host", track.cover.startsWith("https://i.ytimg.com/"))
+        val cover = track.cover ?: error("YouTube Music artwork missing from public oEmbed")
+        val coverUri = java.net.URI(cover)
+        assertTrue("Untrusted YouTube thumbnail host", coverUri.scheme == "https" &&
+            coverUri.host == "i.ytimg.com" && coverUri.userInfo == null && coverUri.port in listOf(-1, 443))
         assertTrue("YouTube Music metadata source evidence missing", track.metadataSources.keys.containsAll(setOf("title", "artist", "cover")))
-        StageTwoEvidence.report("YouTube Music metadata: title=${track.title.isNotBlank()} source=${track.metadataSources["title"]}; creator=${track.artist.isNotBlank()} source=${track.metadataSources["artist"]}; thumbnail=${if (track.cover != null) "present" else "not-provided"} source=${track.metadataSources["cover"]}; audio/media URL not fetched")
+        val artwork = java.io.File.createTempFile("live-youtube-music-artwork-", ".img", context.cacheDir)
+        var artworkDimensions = "unavailable"
+        try {
+            withContext(Dispatchers.IO) {
+                ResumableFile.download(
+                    Http.client.newBuilder().followRedirects(false).followSslRedirects(false).build(),
+                    cover, artwork,
+                    headers = mapOf("User-Agent" to Http.WEB_USER_AGENT),
+                    acceptContentType = { it?.startsWith("image/") == true },
+                    progress = { bytes, _ -> check(bytes in 0..20_000_000L) }
+                )
+            }
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(artwork.path, bounds)
+            check(bounds.outWidth > 0 && bounds.outHeight > 0) { "YouTube Music artwork did not decode" }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+            val bitmap = android.graphics.BitmapFactory.decodeFile(artwork.path,
+                android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: error("YouTube Music artwork pixel decode failed")
+            try { artworkDimensions = "${bitmap.width}x${bitmap.height}" } finally { bitmap.recycle() }
+            StageTwoEvidence.report("YouTube Music artwork: transferred_decoded=true; bytes=${artwork.length()}; dimensions=$artworkDimensions; image_only=true; audio_fetched=false")
+        } finally { artwork.delete() }
+        StageTwoEvidence.report("YouTube Music metadata: title=${track.title.isNotBlank()} source=${track.metadataSources["title"]}; creator=${track.artist.isNotBlank()} source=${track.metadataSources["artist"]}; thumbnail=present source=${track.metadataSources["cover"]}; audio/media URL not fetched")
     }
 
     @Test fun realSearchReturnsSoundCloudAndDeezerTracksAndSpotifyLinkRequiresAuthorization() = runBlocking {

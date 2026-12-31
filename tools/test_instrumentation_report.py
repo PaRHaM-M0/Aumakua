@@ -51,6 +51,7 @@ class InstrumentationReportTest(unittest.TestCase):
             'DEEZER metadata observed: issue=none; tracks=5; title_missing=0; creator_missing=5; cover_present=5; cover_hosts=cdns-images.dzcdn.net; no audio fetched',
             'DEEZER artwork: transferred_decoded=5/5; bytes=512000; dimensions=1; image_only=true; audio_fetched=false',
             'SOUNDCLOUD artwork: transferred_decoded=5/5; bytes=512000; dimensions=1; image_only=true; audio_fetched=false',
+            'YouTube Music artwork: transferred_decoded=true; bytes=128000; dimensions=640x480; image_only=true; audio_fetched=false',
             'SOUNDCLOUD metadata: title_present=5/5 source=yt-dlp extractor title; creator_present=5/5 source=yt-dlp artist/uploader; cover_present=4/5 source=yt-dlp thumbnail absent_reason=source_field_empty_or_missing; no audio fetched',
             'Spotify metadata: title/creator/cover unavailable; source=none; reason=spotify-authorization-required; fabricated=false',
             'YouTube Music metadata: title=true source=youtube.com/oembed title; creator=true source=youtube.com/oembed author_name; thumbnail=present source=youtube.com/oembed thumbnail_url; audio/media URL not fetched',
