@@ -249,12 +249,23 @@ object MusicSearch {
             val directArtist = row.optString("artist").takeIf { it.isNotBlank() && it != "null" }
             val uploader = row.optString("uploader").takeIf { it.isNotBlank() && it != "null" }
             val artist = (directArtist ?: uploader).orEmpty().take(240)
-            val thumbnail = row.optString("thumbnail").takeIf { raw -> runCatching { URI(raw) }.getOrNull()?.let { uri ->
+            val thumbnailCandidates = buildList {
+                row.optString("thumbnail").takeIf { it.isNotBlank() && it != "null" }?.let { add(it to "thumbnail") }
+                row.optJSONArray("thumbnails")?.let { thumbnails ->
+                    for (index in 0 until thumbnails.length()) {
+                        thumbnails.optJSONObject(index)?.optString("url")
+                            ?.takeIf { it.isNotBlank() && it != "null" }?.let { add(it to "thumbnails") }
+                    }
+                }
+            }
+            val safeThumbnail = thumbnailCandidates.firstOrNull { (raw, _) -> runCatching { URI(raw) }.getOrNull()?.let { uri ->
                 val host = uri.host?.lowercase(java.util.Locale.ROOT).orEmpty()
                 uri.scheme == "https" && uri.userInfo == null && uri.port == -1 &&
                     (host.endsWith(".soundcloud.com") || host == "sndcdn.com" || host.endsWith(".sndcdn.com") ||
                         host == "scdn.co" || host.endsWith(".scdn.co"))
             } == true }
+            val thumbnail = safeThumbnail?.first
+            val thumbnailSource = safeThumbnail?.second ?: "thumbnail"
             val metadataSources = mapOf(
                 "title" to "$sourcePrefix.title",
                 "artist" to when {
@@ -262,7 +273,7 @@ object MusicSearch {
                     uploader != null -> "$sourcePrefix.uploader"
                     else -> "unavailable:$sourcePrefix.artist-and-uploader-empty"
                 },
-                "cover" to if (thumbnail != null) "$sourcePrefix.thumbnail"
+                "cover" to if (thumbnail != null) "$sourcePrefix.$thumbnailSource"
                     else "unavailable:$sourcePrefix.thumbnail-empty")
             Track(Service.SOUNDCLOUD, id, title, artist, thumbnail, url, metadataSources = metadataSources)
         }.distinctBy { it.url }

@@ -145,6 +145,10 @@ class MusicSearchTest {
             sourcePrefix = "yt-dlp.track").single()
         assertEquals("yt-dlp.track.uploader", detail.metadataSources["artist"])
         assertEquals("yt-dlp.track.thumbnail", detail.metadataSources["cover"])
+        val thumbnailList = JSONObject("""{"entries":[{"id":"5","title":"Thumbnails list","url":"https://soundcloud.com/owner/list","thumbnails":[{"url":"https://evil.invalid/fake.jpg"},{"url":"https://cf-media.sndcdn.com/artwork.jpg"}]}]}""")
+        val thumbnailTrack = MusicSearch.parseSoundCloud(thumbnailList).single()
+        assertEquals("https://cf-media.sndcdn.com/artwork.jpg", thumbnailTrack.cover)
+        assertEquals("yt-dlp.extractor.thumbnails", thumbnailTrack.metadataSources["cover"])
     }
     @Test fun `soundcloud parser supports wider bounded probes without changing UI default`() {
         val entries = org.json.JSONArray()
